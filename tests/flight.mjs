@@ -6,7 +6,9 @@ export function watchCamera() {
   const original = prototype.getUniformLocation
   prototype.getUniformLocation = function (program, name) {
     const loc = original.call(this, program, name)
-    if (loc && name === 'eye') {
+    // Sky, dust and fog also have an eye uniform. The last two passes are
+    // skipped high above the church, leaving their last indoor view cached.
+    if (loc && name === 'eye' && original.call(this, program, 'roofDepth')) {
       window.readEye = () => Array.from(this.getUniform(program, loc))
     }
     return loc
