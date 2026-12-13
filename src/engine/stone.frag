@@ -338,7 +338,7 @@ void main(){
     vec3 city=abs((sunMatrix*vec4(point,1.)).xyz);
     float distant=smoothstep(.902,.996,max(max(city.x,city.y),city.z));
     if(distant>0.)direct=mix(direct,visibility(districtDepth,districtVP,point+n*.106,.000051),distant);
-    if(finish==NEIGHBOURHOOD){
+    if(finish==NEIGHBOURHOOD||finish==STREET){
         vec3 reach=abs((districtVP*vec4(point,1.)).xyz);
         float outer=smoothstep(.85,.99,max(max(reach.x,reach.y),reach.z));
         if(outer>0.)direct=mix(direct,districtSun(n),outer);

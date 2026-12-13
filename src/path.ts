@@ -1,12 +1,29 @@
-import type { Bounds } from './fabric'
+import type { Ground, Point } from './ground'
+import { streetPath } from './streetPath'
 import { upperStep } from './levels'
 
-export type Point = [number, number]
+export type { Point } from './ground'
 
 // A temporary navigation grid only for the optional walking directions.
 // Obstacles are rasterised once per search. The continuous line checks use
 // the same wall and stair limits as the manual walker, including landings.
-export function footpath(start: Point, end: Point, bounds: Bounds[], height = 0): Point[] | null {
+export function footpath(start: Point, end: Point, ground: Ground, height = 0): Point[] | null {
+  const outside = ([x, z]: Point) => Math.max(Math.abs(x), Math.abs(z + 45)) > 150
+  if (!height && outside(start)) {
+    if (outside(end)) return streetPath(start, ground, end)
+    const outer = streetPath(start, ground)
+    if (!outer) return null
+    const inner = footpath(outer[outer.length - 1], end, ground)
+    return inner && outer.concat(inner)
+  }
+  if (!height && outside(end)) {
+    const inward = streetPath(end, ground)
+    if (!inward) return null
+    const transition = inward.pop()!
+    const inner = footpath(start, transition, ground)
+    return inner && inner.concat(inward.reverse(), [end])
+  }
+  let bounds = ground.walls
   // Reserve more than one (x,z)-split manual step around corners, except
   // when leaving a wall the visitor already stands against.
   if (!height)
@@ -44,10 +61,11 @@ export function footpath(start: Point, end: Point, bounds: Bounds[], height = 0)
   }
   if (walk(start, end)) return [end]
   const scale = height ? 10 : 3
-  const left = height ? Math.floor(Math.min(start[0], end[0])) - 7 : -201
-  const top = height ? Math.floor(Math.min(start[1], end[1])) - 8 : -246
-  const w = height ? Math.ceil((Math.max(start[0], end[0]) - left + 7) * scale) : 402 * scale
-  const h = height ? Math.ceil((Math.max(start[1], end[1]) - top + 8) * scale) : 402 * scale
+  // Stay within the eight central blocks (all axis-aligned solids).
+  const left = height ? Math.floor(Math.min(start[0], end[0])) - 7 : -164
+  const top = height ? Math.floor(Math.min(start[1], end[1])) - 8 : -209
+  const w = height ? Math.ceil((Math.max(start[0], end[0]) - left + 7) * scale) : 328 * scale
+  const h = height ? Math.ceil((Math.max(start[1], end[1]) - top + 8) * scale) : 328 * scale
   const at = (x: number, z: number) => Math.round((z - top) * scale) * w + Math.round((x - left) * scale)
   const position = (i: number): Point => [left + (i % w) / scale, top + Math.floor(i / w) / scale]
   const blocked = new Uint8Array(w * h)

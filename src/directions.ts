@@ -1,5 +1,5 @@
-import type { Bounds } from './fabric'
-import { route } from './route'
+import type { Ground } from './ground'
+import { route, cityStarts } from './route'
 import { footpath, type Point } from './path'
 import { stairTrack, stairX, stairZ, liftX, liftZ } from './ascent'
 import { bridge, gallery, turns } from './levels'
@@ -9,7 +9,15 @@ export interface Destination {
   index: number
   point: Point
   height: number
+  street?: string
 }
+export const cityDestinations: Destination[] = Object.entries(cityStarts).map(([street, [name, x, z]]) => ({
+  name,
+  street,
+  point: [x, z],
+  index: 11,
+  height: 0,
+}))
 const place = (i: number): Destination => ({
   name: route[i][0],
   index: i,
@@ -41,7 +49,7 @@ export const destinations: Destination[] = [
   { name: 'Plaça de Gaudí', index: 8, point: [95.6, -63.4], height: 0 },
 ]
 export type Leg = { x: number; z: number; h: number; kind: 'walk' | 'steps' | 'lift' }
-export function journey(start: Point, h: number, dest: Destination, bounds: Bounds[]) {
+export function journey(start: Point, h: number, dest: Destination, bounds: Ground) {
   const legs: Leg[] = []
   const side = Math.sign(start[0])
   let p = start

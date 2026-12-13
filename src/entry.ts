@@ -11,7 +11,9 @@ import * as T from 'three'
 import { site } from './site'
 import { engine } from './engine/render'
 import { landing, upperStep } from './levels'
-import { route, free, slide, studies, minFov } from './route'
+import { elevation, onLand } from './land'
+import { cityMap } from './cityMap'
+import { route, free, slide, studies, cityStarts, minFov } from './route'
 const ui = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
 const progress = ui<HTMLProgressElement>('progress')
 const status = ui('aside p')
@@ -22,7 +24,7 @@ async function open() {
   const { scene, palette, fabric, field } = await site((p) => (progress.value = p * 75))
   status.textContent = 'Gewölbe und Licht werden aufgebaut'
   progress.value = 84
-  const pipeline = engine(canvas, scene, camera, palette, field)
+  const pipeline = engine(canvas, scene, camera, palette, field, fabric.bounds)
   let dirty = true,
     index = 0,
     fly = false
@@ -73,13 +75,17 @@ async function open() {
   for (const event of ['pointermove', 'keydown', 'focusin', 'click']) addEventListener(event, wake)
   wake()
   const p = camera.position
+  let streetStart = ''
+  const landingHint = ui('#landing-hint')
+  let landingTimer = 0
   let level = 0
   const setFlight = (flight: boolean) => {
+    landingHint.hidden = true
     gait.reset()
     fly = flight
     if (!fly) {
       level = landing(p.x, p.z, p.y)
-      p.y = level + 1.67
+      p.y = level + 1.67 + elevation(p.x, p.z)
     }
     ui('#mode span').textContent = fly ? 'Fliegen' : 'Gehen'
     ui('#mode').title = fly ? 'Leertaste steigt · Strg sinkt · F zum Landen' : 'Fliegen (F)'
@@ -214,6 +220,7 @@ async function open() {
     halt()
     takeControl()
     index = (next + route.length) % route.length
+    streetStart = ''
     const [title, eye, target] = route[index]
     const outside = index === 7 && detail === 0
     arrival.hidden = !outside || !!walk
@@ -351,7 +358,7 @@ async function open() {
     keys.clear()
     controls.hidden = false
     showTime(false)
-    if (section === 'places') openDirectory(index, !fly && !escort?.riding)
+    if (section === 'places') openDirectory(index, !fly && !escort?.riding, streetStart)
     if (section === 'foot') {
       ui('#explain').textContent = fly
         ? 'Du bist im Flugmodus. Geh mit F an einer freien Stelle zu Boden oder wähle auf der Ortskarte einen Ausgangspunkt.'
@@ -361,13 +368,12 @@ async function open() {
       ui('#targets').hidden = fly || !!escort?.riding
     }
     const local = Math.abs(p.x) < 32 && p.z < 5 && p.z > -94
-    document.querySelector('#map')!.setAttribute('viewBox', local ? '-66 -65 132 130' : '-178 -180 356 360')
+    if (section === 'places') cityMap(document.querySelector('#map')!, fabric.bounds, p.x, p.z, local)
     Array.from(dots.children).forEach((g, i) => {
       g.classList.toggle('current', i === index)
       g.setAttribute('display', local && i !== index && i >= 5 && i !== 12 && i !== 14 ? 'none' : 'inline')
       g.querySelector('circle')!.setAttribute('r', local ? '5.4' : '12')
     })
-    document.querySelector('#map')!.classList.toggle('inside', local)
     for (const part of dialog.querySelectorAll('section')) part.hidden = part.id !== section
     dialog.setAttribute('aria-label', ui('#' + section + ' h2').textContent!)
     dialog.scrollTop = 0
@@ -384,12 +390,17 @@ async function open() {
     if (escort?.riding) return
     halt()
     takeControl()
-    if (fly && !landing(p.x, p.z, p.y) && (!free(p.x, p.z, fabric.bounds) || upperStep(p.x, p.z, 0) !== 0))
-      panel()
-    else {
+    if (fly && !landing(p.x, p.z, p.y) && (!free(p.x, p.z, fabric.bounds) || upperStep(p.x, p.z, 0) !== 0)) {
+      landingHint.textContent = onLand(p.x, p.z)
+        ? 'Landung blockiert · Fliege über eine freie Fläche und drücke F.'
+        : 'Über dem Meer · Fliege zum Ufer und drücke F.'
+      landingHint.hidden = false
+      clearTimeout(landingTimer)
+      landingTimer = window.setTimeout(() => (landingHint.hidden = true), 3200)
+    } else {
       setFlight(!fly)
-      canvas.focus()
     }
+    canvas.focus()
   }
   ui('#mode').onclick = toggle
   ui('#menu').onclick = () => panel()
@@ -526,7 +537,7 @@ async function open() {
     if (e.code === 'KeyG') panel('selection')
     if (e.code === 'KeyP') step(-1)
     if (e.code === 'KeyN') step(1)
-    if (e.code === 'KeyR') visit(index)
+    if (e.code === 'KeyR') streetStart ? startInCity(streetStart) : visit(index)
     if (e.code === 'KeyH') {
       ui('main').hidden = !ui('main').hidden
       canvas.focus()
@@ -555,16 +566,14 @@ async function open() {
       Math.max(1, Math.hypot(side, fwd, vertical))
     const dx = guided ? -Math.min(p.x, speed) : (side * Math.cos(yaw) - fwd * Math.sin(yaw)) * speed,
       dz = guided ? 0 : (-fwd * Math.cos(yaw) - side * Math.sin(yaw)) * speed
-    if (fly)
-      p.set(
-        T.MathUtils.clamp(p.x + dx, -200, 200),
-        T.MathUtils.clamp(p.y + vertical * speed, 1, 230),
-        T.MathUtils.clamp(p.z + dz, -245, 155),
-      )
-    else {
+    if (fly) {
+      const x = p.x + dx,
+        z = p.z + dz
+      p.set(x, T.MathUtils.clamp(p.y + vertical * speed, elevation(x, z) + 1, 900), z)
+    } else {
       const before = p.x
       const [x, z, next] = slide(p.x, p.z, dx, dz, fabric.bounds, level)
-      p.set(x, next + 1.67, z)
+      p.set(x, next + 1.67 + elevation(x, z), z)
       level = next
       if (frameApproach) followApproach(x)
       if (guided) {
@@ -610,7 +619,9 @@ async function open() {
           escort = undefined
           goal = undefined
           index = d.index
+          streetStart = d.street ?? ''
           markLocation(d.name)
+          if (streetStart) ui('#number').textContent = 'Barcelona · Freie Erkundung'
           wake()
         }
       }
@@ -635,12 +646,25 @@ async function open() {
   }
   addEventListener('resize', resize)
   resize()
+  function startInCity(hash: string) {
+    const [name, x, z, target, hour] = cityStarts[hash]
+    setHour(hour)
+    visit(11)
+    streetStart = hash
+    p.set(x, 1.67 + elevation(x, z), z)
+    camera.lookAt(...target)
+    setFlight(false)
+    markLocation(name)
+    ui('#number').textContent = 'Barcelona · Freie Erkundung'
+    tip.hidden = true
+  }
   function openLink() {
     manualHour = false
     walk = undefined
     const group = portalLinks.indexOf(location.hash)
     const study = studies[location.hash]
-    if (location.hash === '#turm' || location.hash === '#westturm') {
+    if (cityStarts[location.hash]) startInCity(location.hash)
+    else if (location.hash === '#turm' || location.hash === '#westturm') {
       const east = location.hash === '#turm'
       setHour(east ? 8 : 16.5)
       visit(3)

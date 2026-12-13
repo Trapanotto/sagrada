@@ -50,6 +50,13 @@ const vec3 horizon=vec3(.659,.728,.819);
             vec2 sea=eye.xz+lengthToSea*d.xz;
             float wind=noise(sea*vec2(.019,.051))*.59+noise(sea*vec2(.008,.017))*.41;
             vec3 water=mix(vec3(.024,.116,.168),vec3(.103,.246,.273),wind);
+            if(lengthToSea<450.){
+              float ripples=noise(sea*vec2(.59,3.67)+wind)+.45*noise(sea*vec2(2.38,11.));
+              float weight=1.-smoothstep(26.,390.,lengthToSea);
+              water=mix(water,vec3(.042,.299,.323),weight*.67);
+              water*=1.+weight*.52*(ripples-.68);
+              water+=vec3(.48,.71,.75)*weight*smoothstep(.93,1.31,ripples);
+            }
             float line=pow(max(0.,dot(normalize(toSun.xz),normalize(d.xz))),22.);
             water+=warm*line*pow(wind,3.)*.71;
             color=mix(water,horizon,1.-exp(-lengthToSea*.000143));

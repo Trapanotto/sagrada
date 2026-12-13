@@ -13,7 +13,6 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
   const { tree: planeTree, tuft } = garden
   forecourt(f, m, garden)
   approaches(f, m)
-  f.box(m.street, [0, -0.32, 0], [3600, 0.38, 3600])
   f.box(m.blocks, [0, -0.15, -45], [88, 0.23, 128])
   f.box(m.grass, [83, -0.12, -60], [54, 0.22, 92])
   f.box(m.grass, [-72, -0.12, -60], [40, 0.22, 72])

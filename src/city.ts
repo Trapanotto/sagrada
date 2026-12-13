@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { Footprints } from './ground'
 import { type Fabric, type XYZ, seed, distantGeometry, circle } from './fabric'
 
 type Plan = [number, number]
@@ -23,7 +24,9 @@ const trim = 0xe6dac3,
 // A shared indexed mesh for all lots in a street block. Numbered facade
 // charts occupy UV.x bands of 16, with one grid unit per opening and floor.
 // Other faces use the same material tags as the walkable neighbourhood.
+const footprints = new WeakMap<T.BufferGeometry, Footprints>()
 class Block {
+  ground = new Footprints()
   xyz: number[] = []
   tint: number[] = []
   normals: number[] = []
@@ -75,12 +78,14 @@ class Block {
     this.face([at(a, y), at(b, y), at(b, h), at(a, h)], colour, kind, bays, levels, shade, foot)
   }
   prism(plan: Plan[], y: number, h: number, colour: number, cap: number, kind = 0, levels = 0) {
+    if (y < 0.5 && h > 0.5) this.ground.shapes.push(plan)
     for (let i = 0; i < plan.length; i++)
       this.wall(plan[i], plan[(i + 1) % plan.length], y, y + h, colour, kind, levels, i % 2 ? 0.79 : 1, 0.71)
     this.slab(plan, y + h, cap, 3)
   }
   mesh(id: string) {
     const g = new T.BufferGeometry()
+    footprints.set(g, this.ground)
     g.name = 'Barcelona / ' + id
     g.setAttribute('position', new T.Float32BufferAttribute(this.xyz, 3))
     g.setAttribute('color', new T.Float32BufferAttribute(this.tint, 3))
@@ -142,6 +147,7 @@ interface Parcel {
 // Tile the entire ring with trapezoidal parcels. Neighbours share a
 // boundary and only the exposed part of each party wall is generated.
 function ring(g: Block, outer: Plan[], centre: Plan, ratio: number, rng: () => number, storeys: number) {
+  g.ground.shapes.push(outer)
   const lots: Parcel[] = []
   // Roof details use an independent sequence, so increasing their
   // fidelity cannot move a wall, alter a park or change the street grid.
@@ -181,7 +187,7 @@ function ring(g: Block, outer: Plan[], centre: Plan, ratio: number, rng: () => n
     const { point, box, len: w } = parcelFrame(a, b)
     const roof = tile[Math.floor(rng() * tile.length)]
     const contrast = 0.904 + rng() * 0.16
-    g.wall(a, b, 0.061, h, colour, code, n, contrast, 0.46)
+    g.wall(a, b, -0.18, h, colour, code, n, contrast, 0.46)
     g.wall(d, c, 0.061, h, tones[(i + 2) % tones.length], code + (3 - style) * 16, n, 0.774, 0.31)
     const low = Math.min(h, prior.height) - 0.012
     const high = Math.max(h, prior.height)
@@ -504,6 +510,7 @@ function ring(g: Block, outer: Plan[], centre: Plan, ratio: number, rng: () => n
 
 const shades = [0x626534, 0x59603c, 0x505d35, 0x757a3a, 0x87874c, 0x4f5734, 0x516341]
 function treetop(g: Block, x: number, z: number, r: number, root: number, rng: () => number) {
+  if (root < 0.5) g.ground.shapes.push(rect(x, z, 0.42, 0.42))
   const colour = shades[Math.floor(rng() * shades.length)]
   const h = root + r * (1.42 + 0.56 * rng()),
     fall = r * (0.708 + 0.25 * rng())
@@ -656,6 +663,11 @@ function gardenCourt(g: Block, rng: () => number) {
 }
 
 function avenue(g: Block, outline: Plan[], rng: () => number) {
+  // A continuous curb follows the cut corners and the diagonal boulevard.
+  const cx = outline.reduce((sum, p) => sum + p[0], 0) / outline.length
+  const cz = outline.reduce((sum, p) => sum + p[1], 0) / outline.length
+  const curb = outline.map(p => mix([cx, cz], p, outline.length === 4 ? 1.104 : 1.079))
+  g.prism(curb, -0.2, 0.215, 0x928474, 0xb4a898)
   for (let k = 0; k < outline.length; k++) {
     const a = outline[k],
       b = outline[(k + 1) % outline.length]
@@ -668,10 +680,11 @@ function avenue(g: Block, outline: Plan[], rng: () => number) {
         treetop(g, ...p, 2.311 + rng() * 2.14, 0.06, rng)
       }
       if (rng() > 0.29) {
-        g.fine = Math.floor(x) % 2 === 1
+        // The car body is also an obstacle, including on the low-detail mesh.
+        g.fine = false
         const car = box(x + 0.87, -5.802, 4.416, 1.876)
         const col = [0xdfdcd4, 0xa49b91, 0x68758a, 0x252637, 0x924232][Math.floor(rng() * 5)]
-        g.prism(car, 0.04, 0.884, col, col)
+        g.prism(car, -0.137, 1.061, col, col)
         g.fine = true
         g.prism(box(x + 0.767, -5.802, 2.765, 1.607), 0.924, 0.553, 0x444f59, col, 1)
       }
@@ -948,9 +961,7 @@ export function city(f: Fabric, material: T.Material) {
       const scale: XYZ = [narrow, 0.898 + rng() * 0.157, 1.013 + rng() * 0.054]
       if ((turn / PI) % 1 !== 0) [scale[0], scale[2]] = [scale[2], scale[0]]
       const far = distantGeometry.get(mesh)
-      f.add(material, distance > 470 && far ? far : mesh, [x, 0, z], scale, turn)
-      if (distance < 364 && Math.abs(x) < 267 && Math.abs(z + 45) < 267) {
-        f.solid(x, z, 103.8 * narrow, 103.8)
-      }
+      const transform = f.add(material, distance > 470 && far ? far : mesh, [x, 0, z], scale, turn)
+      footprints.get(mesh)!.place(f.bounds, transform)
     }
 }

@@ -1,8 +1,18 @@
 import { upperStep } from './levels'
-import type { XYZ, Bounds } from './fabric'
+import type { XYZ } from './fabric'
+import type { Ground } from './ground'
+import { onLand } from './land'
 export type Station = [string, XYZ, XYZ]
 // The telephoto studies across the city can also be explored with the wheel.
 export const minFov = 14
+// Street starts use the local surface, even on the beach and high ridge.
+export const cityStarts: Record<string, [name: string, x: number, z: number, target: XYZ, hour: number]> = {
+  '#avenida': ['Eixample · Boulevard', 194, -112, [345, 11, -112], 16.5],
+  '#placa': ['Plaça de les Glòries', 1221, 1000, [1221, 49, 1082], 8],
+  '#strand': ['Strand', 150, 2804, [220, -15, 2875], 8],
+  '#hafen': ['Hafen · Mole', -2399, 2825, [-2565, 34, 2950], 16.5],
+  '#huegel': ['Hügel über Barcelona', -215, -4175, [0, -140, -45], 8],
+}
 export const route: Station[] = [
   ['Säulenwald', [1.87, 1.67, -6.3], [-7.65, 7.6, -36]],
   ['Licht der Geburt', [13.65, 1.67, -23], [22, 10, -30]],
@@ -63,14 +73,10 @@ export const studies: Record<string, [number, Station, number, number]> = {
   '#patios': [11, ['Blick zur Torre Glòries', [155, 124, -123], [856, 17, 661]], 15.35, 17.75],
   '#eixample': [11, route[11], 68, 16.5],
 }
-export function free(x: number, z: number, world: Bounds[]) {
-  return (
-    Math.abs(x) < 201 &&
-    Math.abs(z + 45) < 201 &&
-    !world.some(([l, r, a, b]) => x > l && x < r && z > a && z < b)
-  )
+export function free(x: number, z: number, world: Ground) {
+  return onLand(x, z) && world.clear(x, z)
 }
-export function slide(x: number, z: number, u: number, v: number, world: Bounds[], level = 0) {
+export function slide(x: number, z: number, u: number, v: number, world: Ground, level = 0) {
   const count = Math.ceil(Math.hypot(u, v) / 0.11)
   for (let n = 0; n < count; n++) {
     for (const [dx, dz] of [

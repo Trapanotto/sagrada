@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { Ground } from './ground'
 
 export const distantGeometry = new WeakMap<T.BufferGeometry, T.BufferGeometry>()
 export type XYZ = [number, number, number]
@@ -61,10 +62,9 @@ const mediumSphere = new T.SphereGeometry(1, 12, 8)
 const farSphere = new T.SphereGeometry(1, 8, 6)
 const tube = new T.CylinderGeometry(1, 1, 1, 12)
 const up = vec(0, 1, 0)
-export type Bounds = [number, number, number, number]
 export class Fabric {
   private groups = new Map<T.Material, Map<T.BufferGeometry, T.Matrix4[]>>()
-  readonly bounds: Bounds[] = []
+  readonly bounds = new Ground()
   add(
     material: T.Material,
     geometry: T.BufferGeometry,
@@ -78,6 +78,7 @@ export class Fabric {
     if (!matrices) group.set(geometry, (matrices = []))
     const q = typeof rotation === 'number' ? new T.Quaternion().setFromAxisAngle(up, rotation) : rotation
     matrices.push(new T.Matrix4().compose(vec(...position), q, vec(...scale)))
+    return matrices[matrices.length - 1]
   }
   box(m: T.Material, p: XYZ, size: XYZ, yaw = 0, solid = false) {
     this.add(m, cube, p, size, yaw)
@@ -88,7 +89,7 @@ export class Fabric {
     }
   }
   solid(x: number, z: number, w: number, d: number) {
-    this.bounds.push([x - w / 2 - 0.29, x + w / 2 + 0.29, z - d / 2 - 0.29, z + d / 2 + 0.29])
+    this.bounds.wall([x - w / 2 - 0.29, x + w / 2 + 0.29, z - d / 2 - 0.29, z + d / 2 + 0.29])
   }
   jewel(m: T.Material, p: XYZ, size: XYZ) {
     this.add(m, sphere, p, size)

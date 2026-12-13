@@ -1,9 +1,10 @@
 import * as T from 'three'
+import { beach, surface, terrain } from './land'
+import { Footprints, type Ground } from './ground'
 import { seed, circle, type XYZ } from './fabric'
 
 type Plan = [number, number]
 type Random = () => number
-type Ground = (x: number, z: number) => number
 const { sin, cos, PI, floor, abs, max, min, hypot } = Math
 const at = (p: Plan, h: number): XYZ => [p[0], h, p[1]]
 const mix = (a: Plan, b: Plan, t: number): Plan => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
@@ -35,6 +36,7 @@ export class District {
   uv: number[] = []
   idx: number[] = []
   placements: T.Matrix4[] = []
+  footprints = new Footprints()
   vertex(p: XYZ, col: T.Color, kind: number, v = 0, factor = 1) {
     this.pos.push(...p)
     this.tint.push(col.r * factor, col.g * factor, col.b * factor)
@@ -70,12 +72,14 @@ export class District {
     roof: T.Color,
     angle: number,
     kind = 1,
+    solid = y < 0,
   ) {
     const pt = (s: number, t: number): Plan => [
       x + w * s * cos(angle) - l * t * sin(angle),
       z + w * s * sin(angle) + l * t * cos(angle),
     ]
     const plan = [pt(-1, -1), pt(1, -1), pt(1, 1), pt(-1, 1)]
+    if (solid) this.footprints.shapes.push(plan)
     this.quad(at(plan[0], h), at(plan[3], h), at(plan[2], h), at(plan[1], h), roof)
     for (let j = 0; j < 4; j++)
       this.wall(plan[j], plan[(j + 1) % 4], y, h, col, kind, kind >= 3 && kind <= 4 ? 0.91 : 0.71)
@@ -108,6 +112,8 @@ export class District {
 // follows the streets instead of forming a uniformly filled green carpet.
 function grove(g: District, x: number, z: number, r: number, rng: Random, base = 0) {
   const y = base + r * (1.19 + 0.7 * rng())
+  // Street trees used to be floating crowns, visible only from the towers.
+  if (base === 0) g.building(x, z, 0.185, 0.185, -5, y, shade, shade, 0, 0)
   const c = pick(rng, leaves)
   const top = g.vertex([x + r * (rng() - 0.5), y + r, z + r * (rng() - 0.5)], c, 6, 0, 1.19)
   const root = g.vertex([x, y - r, z], c, 6, 0, 0.267)
@@ -147,6 +153,7 @@ function frontages(
   near: boolean,
   old: boolean,
 ) {
+  g.footprints.shapes.push(outer)
   const lots: Parcel[] = []
   for (let i = 0; i < outer.length; i++) {
     const a = outer[i],
@@ -423,47 +430,13 @@ function hillside(id: number) {
   return g
 }
 
-// Evaluate the actual tessellated terrain. Sampling the analytic height at
-// parcel scale would miss the ridge silhouette between two contour lines.
-function hillsideSurface(terrain: Ground, beach: (x: number) => number, x: number, z: number) {
-  const step = 2000 / 48
-  const west = floor(x / step) * step
-  const east = west + step
-  const column = (u: number) => (8070 + beach(u)) / 202
-  const a = (x - west) / step
-  const dz = column(west) * (1 - a) + column(east) * a
-  const row = floor((z + 8070) / dz)
-  const start = (u: number) => -8070 + row * column(u)
-  const left = start(west),
-    right = start(east)
-  // Both triangles share the SW-NE diagonal of the mesh.
-  const diagonal = left + (right + column(east) - left) * a
-  const p = terrain(west, left),
-    q = terrain(east, right + column(east))
-  if (z > diagonal) {
-    const b = (z - diagonal) / column(west)
-    return p * (1 - a - b) + q * a + b * terrain(west, left + column(west))
-  }
-  const b = (diagonal - z) / column(east)
-  return p * (1 - a) + q * (a - b) + b * terrain(east, right)
-}
-
-function ridgeHomes(
-  g: District,
-  terrain: Ground,
-  beach: (x: number) => number,
-  x: number,
-  z: number,
-  rng: Random,
-) {
+function ridgeHomes(g: District, x: number, z: number, rng: Random) {
   for (let k = -1; k <= 1; k++) {
     const u = x + 32 * k + 8 * rng(),
       v = z + 44 * (rng() - 0.5)
-    const y = hillsideSurface(terrain, beach, u, v)
-    const slopeX =
-      (hillsideSurface(terrain, beach, u + 9, v) - hillsideSurface(terrain, beach, u - 9, v)) / 18
-    const slopeZ =
-      (hillsideSurface(terrain, beach, u, v + 9) - hillsideSurface(terrain, beach, u, v - 9)) / 18
+    const y = surface(u, v)
+    const slopeX = (surface(u + 9, v) - surface(u - 9, v)) / 18
+    const slopeZ = (surface(u, v + 9) - surface(u, v - 9)) / 18
     const steep = hypot(slopeX, slopeZ)
     if (steep > 0.67 || rng() < 0.31) {
       grove(g, u, v, 4.2 + 4.6 * rng(), rng, y - 5)
@@ -479,14 +452,14 @@ function ridgeHomes(
       .clone()
       .multiplyScalar(0.478 + 0.216 * rng())
     const roof = pick(rng, roofs)
-    g.building(u, v, w + 0.523, d + 0.523, y - 13, y + 1, grey, grey, yaw, 0)
+    g.building(u, v, w + 0.523, d + 0.523, y - 13, y + 1, grey, grey, yaw, 0, true)
     g.building(u, v, w, d, y + 0.61, h, col, roof, yaw, rng() < 0.42 ? 1 : 5)
     if (rng() > 0.49) g.building(u, v, w * 0.42, d * 0.58, h - 0.13, h + 1.99, grey, roof, yaw, 0)
     if (rng() > 0.55) grove(g, u - (w + 2) * cos(yaw), v - (w + 2) * sin(yaw), 4.2 + 3.8 * rng(), rng, y - 4)
   }
 }
 
-export function urbanHorizon(terrain: Ground, beach: (x: number) => number) {
+export function urbanHorizon(ground?: Ground) {
   const rng = seed(98338)
   const plates = (n: number, shape: (i: number) => District) => Array.from({ length: n }, (_, i) => shape(i))
   const recent = plates(14, (i) => courtyard(i, true, false))
@@ -544,10 +517,16 @@ export function urbanHorizon(terrain: Ground, beach: (x: number) => number) {
         d = scale * (1.015 + 0.067 * rng())
       if (height > 24) {
         const segment = min(5, max(0, floor(x / 2000 + 3)))
-        ridgeHomes(ridges[segment], terrain, beach, x, z, hillRng)
+        ridgeHomes(ridges[segment], x, z, hillRng)
       } else district.place(x, z, base, yaw, turn ? d : w, factor, turn ? w : d)
     }
-  return [...recent, ...aged, ...far, ...hill, ...diverge, ...civic]
+  const districts = [...recent, ...aged, ...far, ...hill, ...diverge, ...civic]
+  if (ground) {
+    for (const district of districts)
+      for (const transform of district.placements) district.footprints.place(ground, transform)
+    for (const strip of ridges) strip.footprints.place(ground)
+  }
+  return districts
     .filter((g) => g.placements.length)
     .map((g, i) => g.batch('Litoral / Distrito ' + i))
     .concat(ridges.filter((g) => g.idx.length > 0).map((g, i) => g.batch('Litoral / Ladera ' + i)))

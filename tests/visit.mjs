@@ -1,6 +1,7 @@
 import puppeteer from 'puppeteer-core'
 import { watchCamera, checkFlight } from './flight.mjs'
 import { checkMouseLook } from './look.mjs'
+import { checkCity } from './city.mjs'
 import { preview } from 'vite'
 import { mkdirSync, existsSync, readdirSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -250,6 +251,12 @@ try {
     await capture('-places')
     await page.type('#find-place', 'glories')
     assert.equal(await page.$$eval('#studies button:not([hidden])', (bs) => bs.length), 1)
+    assert.ok(await page.$('#links div:not([hidden]) [data-street="#placa"]'))
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.querySelector('h1').textContent === 'Plaça de les Glòries')
+    assert.equal(await page.$eval('#mode', (b) => b.ariaPressed), 'false')
+    await page.keyboard.press('m')
+    await page.type('#find-place', 'Torre Glories')
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => document.querySelector('h1').textContent === 'Blick zur Torre Glòries')
     assert.equal(await page.$eval('time', (e) => e.textContent), '17:45')
@@ -482,6 +489,9 @@ try {
     await page.keyboard.press('m')
     await choosePlace(7)
     await checkMouseLook(page)
+    await checkCity(page)
+    await page.keyboard.press('m')
+    await choosePlace(7)
     await page.keyboard.press('r')
     await page.click('#enter')
     await new Promise((resolve) => setTimeout(resolve, 510))

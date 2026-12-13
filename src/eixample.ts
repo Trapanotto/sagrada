@@ -829,11 +829,9 @@ function streets(f: Fabric, m: Palette, tuft: (p: XYZ, size: number, n: number) 
   }
   function vehicle(x: number, z: number, turn: number, taxi: boolean) {
     f.add(town, taxi ? cab : vehicles[Math.floor(rng() * vehicles.length)], [x, -0.121, z], [1, 1, 1], turn)
-    if (Math.abs(x) < 204 && Math.abs(z + 45) < 204) {
-      const s = Math.abs(sin(turn)),
-        c = Math.abs(cos(turn))
-      f.solid(x, z, 4.532 * c + 1.804 * s, 4.532 * s + 1.804 * c)
-    }
+    const s = Math.abs(sin(turn)),
+      c = Math.abs(cos(turn))
+    f.solid(x, z, 4.532 * c + 1.804 * s, 4.532 * s + 1.804 * c)
   }
   // Long east–west avenues flanking the two squares.
   for (const s of [-1, 1]) {

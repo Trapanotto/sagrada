@@ -22,6 +22,8 @@ import { program, framebuffer, geometryStore, textures } from './device'
 import vertex from './architecture.vert?raw'
 import shadowCode from './shadow.frag?raw'
 import { horizon } from '../horizon'
+import { elevation } from '../land'
+import type { Ground } from '../ground'
 import exterior from './exterior.glsl?raw'
 import foliage from './foliage.glsl?raw'
 import skyCode from './sky.frag?raw'
@@ -67,6 +69,7 @@ const styles = {
   SKYLINE: 26,
   GRASS: 27,
   CABIN: 28,
+  STREET: 29,
 }
 const types = Object.entries(styles)
   .map(([key, value]) => '#define ' + key + ' ' + value + '\n')
@@ -135,6 +138,7 @@ export function engine(
   camera: PerspectiveCamera,
   m: Palette,
   field: Field,
+  ground?: Ground,
 ) {
   const context = canvas.getContext('webgl2', {
     alpha: false,
@@ -183,7 +187,7 @@ export function engine(
     sculpture: niche,
   }
   const lifts = elevators()
-  const cells = [...(scene.children as InstancedMesh[]), ...lifts.parts, ...horizon()]
+  const cells = [...(scene.children as InstancedMesh[]), ...lifts.parts, ...horizon(ground, m.street)]
   // Keep the fine shadow caster even if the initial view opens on the other side of town.
   const sculpture = cells.find((mesh) => mesh.material === m.familia)!
   const sculpted = sculpture.geometry
@@ -425,7 +429,8 @@ export function engine(
     }
     // Conserve depth precision at altitude. At 250 m a 9 cm near plane
     // gives only a few depth values between the paving and the road.
-    const farView = Math.max(0, Math.min(1, (camera.position.y - 45) / 90))
+    const altitude = camera.position.y - elevation(camera.position.x, camera.position.z)
+    const farView = Math.max(0, Math.min(1, (altitude - 45) / 90))
     const offTower = Math.max(
       0,
       Math.min(1, (Math.hypot(camera.position.x, camera.position.z + 45) - 42) / 45),

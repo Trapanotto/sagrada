@@ -1,5 +1,5 @@
 import { route, studies } from './route'
-import { destinations, type Destination } from './directions'
+import { destinations, cityDestinations, type Destination } from './directions'
 
 // A location belongs to one area. Detail cameras inherit their host station.
 export const areas = [
@@ -47,6 +47,19 @@ export function directory(
     list.append(row)
     return { row, open, foot, text: normalize(name) }
   })
+  const starts = cityDestinations.map((goal) => {
+    const hash = goal.street!,
+      name = goal.name
+    const row = document.createElement('div')
+    const open = button(row, name, () => study(hash))
+    open.dataset.street = hash
+    open.insertAdjacentHTML('afterbegin', '<small>↗</small>')
+    open.title = 'Hier losgehen'
+    const foot = button(row, 'Zu Fuß', () => walk(goal))
+    foot.setAttribute('aria-label', 'Zu Fuß · ' + name)
+    list.append(row)
+    return { row, open, foot, text: normalize(name + ' zu Fuß spazieren') }
+  })
   const details = Object.entries(studies)
     .filter(([hash]) => hash !== '#eixample')
     .map(([hash, [i, [name]]]) => {
@@ -76,6 +89,11 @@ export function directory(
       if (!row.hidden) count++
       if (foot) foot.hidden = map || !canWalk
     })
+    for (const { row, text, foot } of starts) {
+      row.hidden = map || !matches(11, text)
+      foot.hidden = !canWalk
+      if (!row.hidden) count++
+    }
     for (const { el, i, text } of details) {
       el.hidden = map || !matches(i, text)
       if (!el.hidden) closeups++
@@ -120,13 +138,17 @@ export function directory(
       reset()
     }
     if (event.key === 'Enter' && search.value.trim()) {
-      const first = stations.find(({ row }) => !row.hidden)?.open ?? details.find(({ el }) => !el.hidden)?.el
+      const first =
+        stations.find(({ row }) => !row.hidden)?.open ??
+        starts.find(({ row }) => !row.hidden)?.open ??
+        details.find(({ el }) => !el.hidden)?.el
       first?.click()
     }
   }
-  return (index: number, walking: boolean) => {
+  return (index: number, walking: boolean, street: string) => {
     canWalk = walking
-    stations.forEach(({ open }, i) => open.setAttribute('aria-current', String(i === index)))
+    stations.forEach(({ open }, i) => open.setAttribute('aria-current', String(i === index && !street)))
+    for (const { open } of starts) open.setAttribute('aria-current', String(open.dataset.street === street))
     reset()
   }
 }

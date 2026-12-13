@@ -14,6 +14,16 @@ Mit **T** oder der Lautsprechertaste den Raumklang einschalten. Die Schritte rea
 
 Die Abschnitte `#platz`, `#portal`, `#schwelle`, `#querschiff` und `#vierung` starten den Besuch direkt aus den fünf Kamerapositionen des [Bildvergleichs](docs/vergleich/index.html).
 
+## Barcelona zu Fuß erkunden
+
+Du kannst die Plätze an der Basilika in alle vier Richtungen verlassen. Folge den Straßen zu Fuß oder fliege mit **F** über die Dächer und lande mit **F** auf einer freien Fläche. Der Boden folgt dem Gelände bis in die Hügel und ans Meer. Häuser, Fahrzeuge und Wasser begrenzen die begehbaren Wege.
+
+Unter **M → Barcelona** wählst du zwischen fünf weiteren Ausgangspunkten. Ein Klick auf den Namen öffnet den Ort sofort. **Zu Fuß** führt dich vom aktuellen Standort dorthin. **Umschalt** beschleunigt, **Esc** beendet die Wegführung. Für den Rückweg wählst du mit **B** ein Ziel an der Basilika. **M → Karte** zeigt dir unterwegs die umliegenden Häuser, deine Blickrichtung und die Luftlinie zur Kirche.
+
+[Boulevard im Eixample](https://trapanotto.github.io/sagrada/#avenida) · [Plaça de les Glòries](https://trapanotto.github.io/sagrada/#placa) · [Strand](https://trapanotto.github.io/sagrada/#strand) · [Hafen](https://trapanotto.github.io/sagrada/#hafen) · [Hügel](https://trapanotto.github.io/sagrada/#huegel)
+
+Die Stadt ist eine frei gestaltete Interpretation Barcelonas. Die Detailtiefe nimmt mit der Entfernung von der Basilika ab. Die Wohnhäuser und Hochhäuser sind nur von außen ausgearbeitet.
+
 ## Dem Licht folgen
 
 Über **Rundgänge** oder **G** lassen sich drei Wege mit je fünf Stationen öffnen. „Licht im Stein“ führt durch das Innere, „Der Aufstieg“ bis zur Turmspitze und „Stadt und Fassade“ vom Teich über die Portale bis zum Eixample. Das [Entwicklungskonzept](docs/KONZEPT.md) beschreibt die gestalterischen Entscheidungen und nächsten Schritte.
@@ -28,7 +38,7 @@ Mit **N** geht es weiter, mit **P** zurück. Über die fünf Striche lässt sich
 * Die [Kabine](docs/kabine.jpg) fährt im Modell 65 m nach oben. Die Fahrt dauert einschließlich Ein- und Ausstieg 23 Sekunden. **Esc** pausiert sie, **E** setzt sie fort.
 * Über den [östlichen](docs/steg.jpg) oder [westlichen Steg](docs/weststeg.jpg) zur [Treppe](docs/abstieg.jpg) gehen. **E** führt von der Brücke über 396 Stufen bis in die Kirche. Der kürzere Aufstieg auf die Chorempore verläuft über eine eigene Wendeltreppe.
 
-Die [Basilika beschreibt den Besuch der Türme](https://sagradafamilia.org/en/faqs) mit dem Aufzug nach oben und dem Abstieg zu Fuß. Besucher können zwischen [Geburts- und Passionsfassade](https://sagradafamilia.org/en/sagrada-familia-and-tower) wählen. Schachtpositionen, Höhen, Stufenzahl und Stege sind für dieses Modell entworfen. Die Turmspitzen, die Stadtansichten und der zentrale Christusturm bleiben Außenansichten. Die Darstellung ist kein realer Orientierungsplan.
+Die [Basilika beschreibt den Besuch der Türme](https://sagradafamilia.org/en/faqs) mit dem Aufzug nach oben und dem Abstieg zu Fuß. Besucher können zwischen [Geburts- und Passionsfassade](https://sagradafamilia.org/en/sagrada-familia-and-tower) wählen. Schachtpositionen, Höhen, Stufenzahl und Stege sind für dieses Modell entworfen. Die Turmspitzen und der zentrale Christusturm bleiben Außenansichten. Die Darstellung ist kein realer Orientierungsplan.
 
 ## Drei Motive der Geburtsfassade
 

@@ -193,6 +193,16 @@ vec3 coastline(vec3 n,vec3 v){
         pigment*=.285+.734*pine+.25*ridge;
         pigment*=.635+.432*smoothstep(18.,340.,point.y);
         N=normalize(n+.28*vec3(pine-.627,0.,ridge-.49));
+        if(d<250.){
+            float grain=field2(point.xz*12.1)+.41*field2(point.xz*43.8);
+            float dunes=field2(point.xz*.61+ridge);
+            float sand=1.-smoothstep(-2.,-.14,point.y);
+            float wet=1.-smoothstep(-11.93,-11.3,point.y+.22*dunes);
+            vec3 beach=vec3(.54,.392,.233)*(.68+.24*grain+.22*dunes)*(1.-.55*wet);
+            vec3 hillside=pigment*(.44+.53*grain+.38*dunes);
+            pigment=mix(pigment,mix(hillside,beach,sand),1.-smoothstep(94.,250.,d));
+            N=normalize(N+.13*vec3(grain-.7,0.,dunes-.5));
+        }
     }else if(uv.x>4.5||(uv.x>.5&&uv.x<1.5)){
         // Heights count down from each actual parapet. Ratios between the
         // vertex pigments identify the lot even on walls darkened at the base.
@@ -239,6 +249,13 @@ vec3 coastline(vec3 n,vec3 v){
         float tile=field2(point.xz*.175);
         float roofTint=field2(point.xz*.063);
         pigment*=.697+.243*tile+.138*roofTint;
+        if(abs(point.y)<.01 && n.y>.9){
+            vec2 slab=point.xz*vec2(.791,1.582);
+            vec2 seam=abs(fract(slab)-.5);
+            float joint=smoothstep(.478,.499,max(seam.x,seam.y));
+            float wear=field2(point.xz*8.4)*.21+.16*field2(point.xz*47.);
+            pigment*=.67+wear+.24*lotNoise(floor(slab))-.41*joint*(1.-smoothstep(.045,.35,length(fwidth(slab))));
+        }
     }
     vec3 sky=mix(vec3(.215,.18,.159),vec3(.439,.565,.773),N.y*.5+.5)*(1.-late*.37);
     float shelter=openSky(n);

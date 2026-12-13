@@ -2,53 +2,52 @@ import * as T from 'three'
 import { seed, circle, type XYZ } from './fabric'
 import { District, urbanHorizon } from './districts'
 
-// The nave points inland. Distances here are in metres, in the same
-// coordinate system as the street mesh. The coastline is freely composed.
-const { sin, cos, exp, abs, max, pow } = Math
-const sq = (x: number) => x * x
-const hill = (x: number, z: number) => exp(-sq(x) - sq(z))
-function terrain(x: number, z: number) {
-  const spine = -4120 + 291 * sin(0.0011 * x) + 142 * sin(0.0047 * x)
-  const undulation =
-    sin(0.0081 * x + 0.0053 * z) +
-    0.573 * sin(0.0173 * x - 0.0192 * z) +
-    0.317 * cos(0.038 * x + 0.031 * z) +
-    0.119 * sin(0.071 * x - 0.061 * z)
-  const ridge = (265 + 44 * undulation + 109 * cos(0.0018 * x)) * exp(-sq((z - spine) / 1253))
-  const summit = 178 * hill((x + 3481) / 774, (z + 4096) / 911)
-  const coast =
-    216 * hill((x + 4637) / 1057, (z - 2210) / 740) + 121 * hill((x - 4921) / 997, (z + 1229) / 876)
-  const distant = (282 + 82 * cos(x * 0.003) + 55 * undulation) * exp(-sq((z + 7138) / 884))
-  return max(-6, ridge + summit + distant + coast + 7.41 * undulation - 28)
-}
-const beach = (x: number) =>
-  2701 + 0.129 * x + 174 * sin(0.0021 * x) + 63 * cos(0.0053 * x) + 318 * exp(-sq((x + 650) / 360))
-export function horizon() {
+import { beach, columns, rows, vertexHeight, quay, onQuay, north, regions, width } from './land'
+import type { Ground } from './ground'
+const { sin, cos, max, pow } = Math
+export function horizon(ground?: Ground, street?: T.Material) {
   const meshes: T.InstancedMesh[] = []
   const rng = seed(51249)
   const roofs = [0xc48c68, 0x98785b, 0x806759, 0xac9888, 0x846962, 0x736e66].map((c) => new T.Color(c))
   const pick = (palette: T.Color[]) => palette[Math.floor(rng() * palette.length)]
-  for (let region = -4; region < 4; region++) {
+  for (let region = -regions; region < regions; region++) {
     const land = new District()
-    const nx = 48,
-      nz = 202
+    const nx = columns,
+      nz = rows
+    const roads: number[] = []
     for (let i = 0; i <= nx; i++) {
-      const x = (region + i / nx) * 2000
+      const x = (region + i / nx) * width
       for (let k = 0; k <= nz; k++) {
-        const z = -8070 + ((8070 + beach(x)) * k) / nz
-        const y = terrain(x, z)
+        const z = -north + ((north + beach(x)) * k) / nz
+        const y = vertexHeight(x, z)
         const color = new T.Color(0x6e7355).lerp(
           new T.Color(0x324433),
           0.31 + 0.33 * rng() + 0.15 * cos(z * 0.0051 + x * 0.0018),
         )
         if (k === nz) color.set(0xe4c69e)
-        const a = land.vertex([x, k === nz ? -12 : y, z], color, 2)
-        if (k && i) land.idx.push(a - nz - 2, a - nz - 1, a, a, a - 1, a - nz - 2)
+        const a = land.vertex([x, y, z], color, 2)
+        if (k && i) {
+          // Share the triangle grid with the walker. No separate asphalt
+          // plane cutting through the coast or hiding changes in elevation.
+          const paved = street && k < nz && Math.abs(x) < 3850 && z > -2680 && y < 2
+          const idx = paved ? roads : land.idx
+          idx.push(a - nz - 2, a - nz - 1, a, a, a - 1, a - nz - 2)
+        }
       }
     }
-    meshes.push(land.batch('Litoral / Relieve ' + region))
+    const terrain = land.batch('Litoral / Relieve ' + region)
+    meshes.push(terrain)
+    if (roads.length && street) {
+      const road = new T.BufferGeometry()
+      road.name = 'Litoral / Carrers ' + region
+      road.setAttribute('position', terrain.geometry.attributes.position)
+      road.setAttribute('uv', terrain.geometry.attributes.uv)
+      road.setIndex(roads)
+      road.computeVertexNormals()
+      meshes.push(new T.InstancedMesh(road, street, 1))
+    }
   }
-  meshes.push(...urbanHorizon(terrain, beach))
+  meshes.push(...urbanHorizon(ground))
   const tower = new District()
   // A laminated oval crown. The red-to-blue shading follows the double skin.
   const x = 1221,
@@ -153,7 +152,51 @@ export function horizon() {
       }
   }
   // Swept sail on a narrow spit of land near the harbour.
-  tower.building(-2530, 2735, 137, 468, -33, 1, new T.Color(0x997e67), pick(roofs), -0.18, 0)
+  tower.building(
+    quay.x,
+    quay.z,
+    quay.w,
+    quay.d,
+    -33,
+    quay.height,
+    new T.Color(0x997e67),
+    pick(roofs),
+    quay.yaw,
+    0,
+    false,
+  )
+  // Approach the mole over its broad inland end. The exposed edges stand
+  // up to twelve metres above the sand, with a parapet at the drop.
+  const deck = (u: number, v: number, w: number, d: number, bottom: number, top: number, color: T.Color) => {
+    const c = cos(quay.yaw),
+      s = sin(quay.yaw)
+    tower.building(
+      quay.x + c * u - s * v,
+      quay.z + s * u + c * v,
+      w,
+      d,
+      bottom,
+      top,
+      color,
+      zinc,
+      quay.yaw,
+      0,
+      bottom <= 0,
+    )
+  }
+  deck(0, quay.d - 0.4, quay.w, 0.38, -0.1, 0.83, steel)
+  for (const side of [-1, 1]) {
+    const start = side < 0 ? -430 : -210
+    const rail = side * (quay.w - 0.4)
+    deck(rail, (quay.d + start) / 2, 0.38, (quay.d - start) / 2, -0.1, 0.83, steel)
+    deck(rail, (quay.d + start) / 2, 0.44, (quay.d - start) / 2, 0.82, 0.95, zinc)
+    for (let t = start; t < quay.d - 3; t += 24) {
+      const u = side * (quay.w - 2.8)
+      deck(u, t, 0.22, 0.22, -0.1, 0.72, charcoal)
+      deck(u, t, 0.09, 0.09, 0.69, 5.4, charcoal)
+      deck(u - side * 0.55, t, 0.69, 0.19, 5.34, 5.51, steel)
+    }
+  }
   for (let k = 0; k < 27; k++) {
     const t = k / 27,
       l = 51 * (1 - 0.83 * t * t)
@@ -168,14 +211,18 @@ export function horizon() {
       new T.Color(0x79939f),
       -0.26,
       4,
+      k === 0,
     )
   }
+  if (ground) tower.footprints.place(ground)
   const shore = new District()
   for (let k = -61; k <= 61; k++) {
     const x = k * 109,
       z = beach(x)
-    if (k % 3 === 0) shore.building(x, z - 5, 66, 6, -28, 1.34, new T.Color(0x867f72), pick(roofs), 0.719, 0)
+    if (k % 3 === 0 && !onQuay(x, z - 5))
+      shore.building(x, z - 5, 66, 6, -28, 0.7, new T.Color(0x867f72), pick(roofs), 0.719, 0)
   }
+  if (ground) shore.footprints.place(ground)
   meshes.push(shore.batch('Litoral / Espigones'), tower.batch('Litoral / Torres'))
   return meshes
 }

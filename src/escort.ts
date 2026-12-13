@@ -1,6 +1,7 @@
 import { MathUtils, type PerspectiveCamera } from 'three'
 import type { Leg } from './directions'
 import { ride, rideTime } from './directions'
+import { elevation } from './land'
 type Lift = (side: number, height: number, open: number) => void
 
 export class Escort {
@@ -66,8 +67,9 @@ export class Escort {
       if (dx || dz) look(Math.atan2(-dx, -dz), pitch, seconds)
       height += t * (next.h - height)
       p.set(p.x + t * dx, 1.67 + height, p.z + t * dz)
+      p.y += elevation(p.x, p.z)
       if (t < 0.999999) return height
-      p.set(next.x, 1.67 + next.h, next.z)
+      p.set(next.x, 1.67 + next.h + elevation(next.x, next.z), next.z)
       height = next.h
       this.leg++
       time -= seconds

@@ -126,7 +126,7 @@ const opal = new T.MeshStandardMaterial({
 function shaft(f: Fabric, m: Palette, side: number) {
   const x = liftX * side
   const z = liftZ
-  f.bounds.push([x - shaftHalfWidth, x + shaftHalfWidth, shaftFront, shaftBack])
+  f.bounds.wall([x - shaftHalfWidth, x + shaftHalfWidth, shaftFront, shaftBack])
   for (const a of [-1, 1]) {
     for (const b of [-1, 1]) {
       f.box(m.iron, [x + 1.21 * a, 33.98, z + 1.21 * b], [0.112, 67.96, 0.112])

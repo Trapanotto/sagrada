@@ -15,7 +15,7 @@ const [
   { church },
   { skyline, peaks },
   { quarter },
-  { route, free, slide, studies, minFov },
+  { route, free, slide, studies, minFov, cityStarts },
   { upperStep, landing },
   { walks },
   { sunDirection },
@@ -34,8 +34,9 @@ const { approach } = await load('approach')
 const { behindPortal } = await load('engine/visibility')
 const { readField } = await load('engine/indirect')
 const { stairTrack, liftX, liftZ, towerHeight, stairX, stairZ } = await load('ascent')
-const { journey, destinations, ride, rideTime } = await load('directions')
+const { journey, destinations, cityDestinations, ride, rideTime } = await load('directions')
 const { horizon } = await load('horizon')
+const { elevation, surface, coast } = await load('land')
 await vite.close()
 
 const model = new Fabric()
@@ -45,6 +46,7 @@ church(model, palette)
 skyline(model, palette, entrance, busts)
 porches(model, palette)
 quarter(model, palette, material)
+const sections = horizon(model.bounds, material)
 test('Alle Bodenansichten haben Platz zum Stehen', () => {
   const invalid = route.filter(([, [x, y, z]]) => y < 2 && !free(x, z, model.bounds))
   assert.deepEqual(invalid, [])
@@ -511,8 +513,9 @@ test('Die Verdeckung am Portal lässt die Sicht durch die Tür und über das Dac
   }
 })
 
-test('Alle 182 gerichteten Verbindungen zwischen den 14 Fußzielen sind ohne Flug oder Sprung verbunden', () => {
-  assert.equal(destinations.length, 14)
+test('Alle 342 gerichteten Verbindungen zwischen den 19 Fußzielen sind ohne Flug oder Sprung verbunden', () => {
+  const goals = [...destinations, ...cityDestinations]
+  assert.equal(goals.length, 19)
   function check(a, b) {
     const legs = journey(a.point, a.height, b, model.bounds)
     assert.ok(legs?.length, a.name + ' → ' + b.name)
@@ -538,7 +541,7 @@ test('Alle 182 gerichteten Verbindungen zwischen den 14 Fußzielen sind ohne Flu
     }
     assert.deepEqual([x, z, h], [...b.point, b.height])
   }
-  for (const a of destinations) for (const b of destinations) if (a !== b) check(a, b)
+  for (const a of goals) for (const b of goals) if (a !== b) check(a, b)
 })
 test('Aufzug bewegt sich nur mit geschlossenen Türen und hält an beiden Schwellen', () => {
   for (let i = 0; i <= rideTime * 60; i++) {
@@ -606,13 +609,63 @@ function validateSurface(g) {
   )
 }
 
+test('Durchgehende Straßen führen in allen vier Richtungen aus dem alten Kartenquadrat', () => {
+  for (const sign of [-1, 1]) {
+    walkBackAndForth([sign * 156, -112], [sign * 1610, -112])
+    walkBackAndForth([61.5, -45 + sign * 151], [61.5, -45 + sign * 1600])
+  }
+})
+
+test('Straßen, Parkwege und die Diagonale bleiben offen, Häuser und das Meer sperren den Weg', () => {
+  assert.equal(free(123, 357, model.bounds), true)
+  assert.equal(free(246, 89, model.bounds), true)
+  for (const p of [
+    [492, -45],
+    [1221, 1082],
+    [-732, 2480],
+    [150, coast(150) + 2],
+  ])
+    assert.equal(free(...p, model.bounds), false, String(p))
+  const [, z] = slide(1221, 1000, 0, 140, model.bounds)
+  assert.ok(z > 1000 && z < 1060)
+  assert.ok(elevation(-215, -4175) > 400)
+  assert.ok(elevation(150, 2804) < -5)
+})
+
+test('Höhe folgt den tatsächlich gerenderten Dreiecken bis an den Strand', () => {
+  for (const { geometry: g } of sections.filter((m) => /Relieve|Carrers/.test(m.geometry.name))) {
+    const coords = g.attributes.position
+    for (let k = 0; k < g.index.count; k += 3 * 47) {
+      const a = new T.Vector3()
+      for (let j = 0; j < 3; j++) a.add(new T.Vector3().fromBufferAttribute(coords, g.index.getX(k + j)))
+      a.divideScalar(3)
+      assert.ok(Math.abs(a.y - surface(a.x, a.z)) < 0.004, String(a.toArray()))
+    }
+  }
+})
+
+test('Von jedem Stadteinstieg und den Stadträndern führt ein begehbarer Weg bis zur Kirche', () => {
+  const portal = destinations.find((d) => d.index === 7)
+  for (const [name, x, z] of [...Object.values(cityStarts), ['West', -5280, 0], ['Ost', 5320, 0]]) {
+    assert.ok(free(x, z, model.bounds), name)
+    const path = journey([x, z], 0, portal, model.bounds)
+    assert.ok(path?.length, name)
+    assert.ok(path.every((leg) => leg.kind === 'walk' && leg.h === 0))
+    assert.deepEqual([path.at(-1).x, path.at(-1).z], portal.point)
+    walkBackAndForth([x, z], ...path.map((leg) => [leg.x, leg.z]))
+  }
+})
+
 test('Die Stadt reicht über die Küste bis in die Hanglagen und enthält alle Materialklassen', () => {
-  const sections = horizon()
   const district = sections.filter((m) => m.geometry.name.startsWith('Litoral / Distrito '))
   assert.ok(district.reduce((sum, m) => sum + m.count, 0) > 2800)
   assert.ok(sections.some((m) => m.geometry.name.startsWith('Litoral / Ladera ')))
   const kinds = new Set()
   for (const { geometry: g, instanceMatrix } of sections) {
+    if (g.name.includes('Carrers')) {
+      assert.ok(g.index.count > 0 && g.attributes.normal.array.every(Number.isFinite))
+      continue
+    }
     validateSurface(g)
     assert.ok(instanceMatrix.array.every(Number.isFinite))
     const { uv } = g.attributes
