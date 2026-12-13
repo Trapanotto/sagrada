@@ -30,16 +30,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Setup Python (layout check)
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Layout data is up to date
-        run: npm run layout:check
+      - run: npm test
 
       - name: Type-check & production build
         run: npm run build
+
+      - name: Exercise all viewpoints in Chrome
+        run: npm run smoke
+
+      - name: Check both gallery windows during a lateral camera move
+        run: npm run windows
+
+      - name: Verify the camera comparisons
+        run: npm run comparison
 
       - name: Report bundle sizes
         if: always()

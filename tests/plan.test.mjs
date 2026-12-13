@@ -1,0 +1,647 @@
+import { readFileSync } from 'node:fs'
+import { createServer } from 'vite'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+
+const vite = await createServer({
+  optimizeDeps: { noDiscovery: true, include: [] },
+  server: { middlewareMode: true, hmr: false },
+  appType: 'custom',
+})
+const load = (id) => vite.ssrLoadModule('/src/' + id + '.ts')
+const [
+  { Fabric, distantGeometry },
+  { church },
+  { skyline, peaks },
+  { quarter },
+  { route, free, slide, studies },
+  { upperStep, landing },
+  { walks },
+  { sunDirection },
+] = await Promise.all(
+  ['fabric', 'church', 'skyline', 'quarter', 'route', 'levels', 'walks', 'daylight'].map(load),
+)
+const { fronts } = await load('fronts')
+const { stoneworks } = await load('stoneworks')
+const asset = (name) => new Response(readFileSync('public/atelier/' + name + '.sgz'))
+const { readBusts } = await load('busts')
+const busts = await readBusts(asset('portraits'))
+const porches = await fronts(asset('fronts'))
+const entrance = await stoneworks(asset('portal'), asset('familia'))
+const { Gait, enclosure } = await load('footfall')
+const { approach } = await load('approach')
+const { behindPortal } = await load('engine/visibility')
+const { readField } = await load('engine/indirect')
+const { stairTrack, liftX, liftZ, towerHeight, stairX, stairZ } = await load('ascent')
+const { journey, destinations, ride, rideTime } = await load('directions')
+const { horizon } = await load('horizon')
+await vite.close()
+
+const model = new Fabric()
+const material = new T.MeshStandardMaterial()
+const palette = new Proxy({ familia: new T.MeshStandardMaterial() }, { get: (obj, k) => obj[k] ?? material })
+church(model, palette)
+skyline(model, palette, entrance, busts)
+porches(model, palette)
+quarter(model, palette, material)
+test('Alle Bodenansichten haben Platz zum Stehen', () => {
+  const invalid = route.filter(([, [x, y, z]]) => y < 2 && !free(x, z, model.bounds))
+  assert.deepEqual(invalid, [])
+})
+test('Vom Startplatz ist das offene Portal auf Augenhöhe frei und die Türflügel sperren die Seiten', () => {
+  const [, [x, y, z], [tx, , tz]] = route[7]
+  assert.ok(x > 35 && tx < x)
+  assert.equal(y, 1.67)
+  assert.equal(tz, z)
+  for (const dz of [-1, 0, 1]) {
+    const [a, b, height] = slide(x, z + dz, -x, 0, model.bounds)
+    assert.ok(Math.abs(a) < 0.01)
+    assert.equal(b, z + dz)
+    assert.equal(height, 0)
+    const [back] = slide(a, b, x, 0, model.bounds)
+    assert.ok(Math.abs(x - back) < 0.01)
+  }
+  for (const sign of [-1, 1]) assert.equal(free(32, z + sign * 2.55, model.bounds), false)
+})
+test('Drei Portale führen zur Vierung', () => {
+  for (const [x, z] of [
+    [0, 25],
+    [-47, -60],
+    [47, -60],
+  ]) {
+    const [a, b] = slide(x, z, -x, -60 - z, model.bounds)
+    assert.ok(Math.hypot(a, b + 60) < 0.01, JSON.stringify([a, b]))
+  }
+})
+test('Bänke und Wände halten auch große Schritte auf', () => {
+  assert.ok(slide(0, -8, 50, 0, model.bounds)[0] < 3)
+  assert.ok(slide(0, -5, 50, 0, model.bounds)[0] < 22.5)
+})
+// Use the real collision solver on every leg without resetting the position or
+// floor between checkpoints, including the return trip. Numbers refer to route
+// stops and named studies use their horizontal coordinates at walking height.
+function walkBackAndForth(...stops) {
+  const points = stops.map((stop) => {
+    if (Array.isArray(stop)) return stop
+    const [, [x, y, z]] = typeof stop === 'number' ? route[stop] : studies[stop][1]
+    return [x, z, landing(x, z, y)]
+  })
+  let [x, z] = points[0],
+    level = 0
+  for (const [u, v, floor] of [...points.slice(1), ...points.slice(0, -1).reverse()]) {
+    ;[x, z, level] = slide(x, z, u - x, v - z, model.bounds, level)
+    assert.ok(Math.hypot(x - u, z - v) < 0.001, `Blockiert bei ${x}, ${z} auf dem Weg nach ${u}, ${v}`)
+    if (floor !== undefined) assert.equal(level, floor, `Falsche Ebene bei ${u}, ${v}`)
+  }
+  assert.equal(level, 0)
+}
+test('Alle Bodenstationen, der Chorumgang und die Zugänge im Querschiff sind verbunden', () => {
+  walkBackAndForth(7, 3, [-84, -60], 5)
+  walkBackAndForth(3, 2, [0, -6.3], 0, [0, -6.3], [0, 31], 6)
+  walkBackAndForth(2, [18, -55], [18, -25], [13.65, -25], 1)
+  for (const side of [-1, 1]) {
+    walkBackAndForth(3, [0, -70], [side * 3, -70], [side * 3, -76], 4, [0, -76], [0, -84])
+    walkBackAndForth(3, [side * 25.75, -58.6], [side * 24.34, -61.4], [side * 24.34, -64.4])
+  }
+  walkBackAndForth(7, [36.647, -60], '#palme')
+  walkBackAndForth(5, [-84, -60], '#passion')
+  walkBackAndForth(6, '#gloria', [0, 11.52], '#vorhalle')
+})
+test('Vom Hauptschiff aus lässt sich die Empore ohne Ortswechsel erreichen und verlassen', () => {
+  const stair = Array.from({ length: 241 }, (_, i) => {
+    const a = ((6 * i) / 240 - 0.5) * Math.PI
+    return [19 + 1.86 * Math.cos(a), -4 + 1.86 * Math.sin(a)]
+  })
+  walkBackAndForth(
+    0,
+    [1.87, -5],
+    [16.6, -5],
+    [16.6, -8.92],
+    14,
+    [19, -6.64],
+    ...stair,
+    [19, -6.64],
+    [19, -19.1],
+    12,
+  )
+})
+test('Außenwege, beide Ufer und die Straßenecke sind begehbar, das Wasser bleibt gesperrt', () => {
+  for (const z of [-109, 18]) walkBackAndForth(7, [45, -60], [45, z], [-45, z], [-45, -60], [-84, -60], 5)
+  const shore = Array.from({ length: 65 }, (_, i) => {
+    const a = (i / 32 - 1) * Math.PI
+    const r = i >= 22 && i <= 27 ? 3.5 : 1.5 // skirt the large plane tree
+    assert.equal(free(82 + 12 * Math.cos(a), -60 + 18 * Math.sin(a), model.bounds), false)
+    return [82 + (12 + r) * Math.cos(a), -60 + (18 + r) * Math.sin(a)]
+  })
+  walkBackAndForth(7, ...shore)
+  walkBackAndForth(7, '#platane')
+  walkBackAndForth(shore[32], [95.6, -63.4], 8, [104, 7.385], '#stadt')
+  walkBackAndForth(shore[48], '#dorn')
+  assert.ok(slide(68.5, -60, 30, 0, model.bounds)[0] < 70)
+})
+const scene = new T.Scene()
+model.mount(scene)
+test('Eigenständige Vorhallen mit gültigen Oberflächen in beiden Entfernungsstufen', () => {
+  for (const [side, parts, x, z] of [
+    ['West', ['Calvary', 'Passion'], -30, -60],
+    ['South', ['Beatitudes', 'Gifts', 'Mercy', 'Radiance'], 0, 0],
+  ]) {
+    const meshes = scene.children.filter((o) => o.geometry.name.startsWith(side + ' / '))
+    assert.deepEqual([...new Set(meshes.map((o) => o.geometry.name.split(' / ')[1]))].sort(), parts)
+    for (const object of meshes) {
+      assert.equal(object.count, 1)
+      const matrix = new T.Matrix4()
+      object.getMatrixAt(0, matrix)
+      assert.deepEqual(new T.Vector3().setFromMatrixPosition(matrix).toArray(), [x, 0, z])
+      const near = object.geometry
+      const far = distantGeometry.get(near)
+      assert.ok(far && far.index.count < near.index.count, near.name)
+      for (const g of [near, far]) {
+        const { position, normal, color } = g.attributes
+        assert.equal(position.count, color.count)
+        assert.equal(normal.count, color.count)
+        assert.ok([position, normal, color].every((a) => a.array.every(Number.isFinite)))
+        assert.ok(g.index.array.every((i) => i < position.count))
+        assert.equal(g.index.count % 3, 0)
+      }
+    }
+    // Collision proxies and the actual meshes must both leave the threshold open.
+    const ray = new T.Raycaster()
+    const front = side === 'West' ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, -1)
+    for (const lane of [-1.25, 0, 1.25]) {
+      for (const height of [0.23, 1.67, 2.19]) {
+        ray.set(
+          side === 'West' ? new T.Vector3(-48, height, -60 + lane) : new T.Vector3(lane, height, 19),
+          front,
+        )
+        assert.equal(ray.intersectObjects(meshes, false).length, 0, side + ' ' + lane)
+      }
+    }
+  }
+})
+test('Die Außenwerke sind vollständig und der Lebensbaum steht nur am Ostportal', () => {
+  const group = (prefix) => scene.children.filter((o) => o.geometry.name.startsWith(prefix))
+  const count = (prefix) => group(prefix).reduce((n, o) => n + o.count, 0)
+  assert.equal(count('Außenwerk / Fenstergewände'), 30)
+  assert.equal(count('Außenwerk / Giebelblätter'), 12)
+  assert.equal(count('Außenwerk / Strebepfeiler'), 14)
+  assert.equal(count('Außenwerk / Wasserspeier'), 8)
+  assert.equal(count('Glockenstube /'), 18)
+  assert.equal(count('Trencadís '), 12)
+  assert.equal(count('Lebensbaum /'), 1)
+  for (const prefix of ['Lebensbaum /', 'Trencadís ', 'Glockenstube /']) {
+    for (const { geometry: g } of group(prefix)) {
+      assert.ok(distantGeometry.get(g).index.count < g.index.count)
+      assert.ok(g.attributes.normal.array.every(Number.isFinite))
+    }
+  }
+})
+test('Jede Detailansicht hat eine freie Kamera und ein Ziel', () => {
+  for (const [key, [station, [title, eye, focus], lens, hour]] of Object.entries(studies)) {
+    assert.ok(route[station] && title)
+    assert.ok(new T.Vector3(...eye).distanceTo(new T.Vector3(...focus)) > 1, key)
+    assert.ok(lens > 23 && lens < 90 && hour >= 6 && hour <= 21)
+    if (eye[1] < 2) assert.ok(free(eye[0], eye[2], model.bounds), key)
+  }
+})
+test('Alle sechs Pfeilerfiguren tragen eigene Oberflächen und vereinfachte Fernnetze', () => {
+  for (const title of ['Harfe', 'Lilie', 'Schriftrolle', 'Panflöte', 'Gebet', 'Schale']) {
+    const figure = scene.children.find((o) => o.geometry.name === title)
+    assert.ok(figure, title)
+    assert.equal(figure.count, 1)
+    const g = figure.geometry
+    assert.ok(g.attributes.position.count > 9500)
+    assert.ok(g.attributes.color.array.every(Number.isFinite))
+    assert.ok(distantGeometry.get(g).index.count < g.index.count)
+  }
+})
+test('Die Kronen tragen gefaltete Blattflächen und die Wohnhäuser schließen die acht Blöcke', () => {
+  const total = (prefix) =>
+    scene.children.filter((o) => o.geometry.name.startsWith(prefix)).reduce((n, o) => n + o.count, 0)
+  assert.equal(total('Platane / Stamm'), 8)
+  assert.ok(total('Platane / Blattzweig') >= 1000)
+  assert.ok(total('Palme / Wedel') >= 200)
+  assert.ok(total('Agave /') >= 50)
+  assert.equal(total('Eixample / Eckhaus'), 32)
+  assert.equal(total('Eixample / Eckhaus 14'), 1)
+  assert.equal(total('Eixample / Wohnhaus'), 160)
+  for (const mesh of scene.children.filter(
+    (o) => o.material.name === 'leaf' || o.material.name === 'neighbourhood',
+  )) {
+    const g = mesh.geometry
+    assert.equal(g.attributes.color.count, g.attributes.position.count)
+    assert.ok(g.attributes.normal.array.every(Number.isFinite))
+    assert.ok(g.index.array.every((i) => i < g.attributes.position.count))
+  }
+})
+test('Die Emporen liegen hinter dem Glas und jeder Querriegel ist nur einmal vorhanden', () => {
+  const matrix = new T.Matrix4()
+  for (const side of [-1, 1]) {
+    const ribs = [],
+      slabs = [],
+      panes = []
+    for (const mesh of scene.children) {
+      const type = mesh.geometry.type
+      if (type !== 'BoxGeometry' && type !== 'PlaneGeometry') continue
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix)
+        const e = matrix.elements
+        if (type === 'PlaneGeometry' && Math.abs(e[12] - side * 22.5) < 0.001 && e[14] > -45 && e[14] < 0)
+          panes.push(e[12])
+        if (type !== 'BoxGeometry') continue
+        if (
+          Math.abs(e[13] - 15) < 0.001 &&
+          Math.abs(e[5] - 0.66) < 0.001 &&
+          Math.abs(e[10]) > 30 &&
+          e[12] * side > 0
+        ) {
+          slabs.push(e[12] * side + Math.abs(e[0]) / 2)
+        }
+        if (
+          Math.abs(e[12] - side * 22.5) < 0.001 &&
+          Math.abs(e[5] - 0.18) < 0.001 &&
+          e[14] > -45 &&
+          e[14] < 0
+        )
+          ribs.push([e[13], e[14]].join('/'))
+      }
+    }
+    assert.equal(panes.length, 6)
+    assert.equal(slabs.length, 1)
+    assert.ok(panes.every((x) => Math.abs(x) - slabs[0] > 0.33))
+    assert.equal(ribs.length, 24)
+    assert.equal(new Set(ribs).size, 24)
+  }
+})
+test('Die drei Reliefs besetzen die richtigen Nischen und haben gültige Oberflächen', () => {
+  const reliefs = ['Flucht nach Ägypten', 'Geburtsgruppe', 'Heimsuchung']
+  reliefs.forEach((name, i) => {
+    const sculptures = scene.children.filter((mesh) => mesh.geometry.name === name)
+    assert.equal(sculptures.length, 1, name)
+    const mesh = sculptures[0]
+    assert.equal(mesh.count, 1)
+    const land = new T.Box3().setFromObject(mesh)
+    const center = land.getCenter(new T.Vector3())
+    assert.ok(Math.abs(center.z + 60 + 9.5 * (i - 1)) < 0.15, name)
+    assert.ok(land.min.x > 30 && land.max.x < 36 && land.min.y > 11 && land.max.y < 20, name)
+    for (const attr of Object.values(mesh.geometry.attributes)) {
+      assert.equal(attr.count, mesh.geometry.attributes.position.count)
+      assert.ok(attr.array.every(Number.isFinite), name)
+    }
+    assert.ok(mesh.geometry.index.array.every((i) => i < mesh.geometry.attributes.position.count))
+  })
+})
+test('18 Türme und 172,5 Meter bis zur Kreuzspitze', () => {
+  assert.equal(peaks.length, 18)
+  const bounds = new T.Box3()
+  for (const mesh of scene.children) {
+    if (!mesh.material.transparent) bounds.expandByObject(mesh)
+  }
+  assert.ok(Math.abs(bounds.max.y - 172.5) < 0.05, String(bounds.max.y))
+})
+test('Alle Zielrichtungen sind gültig', () => {
+  assert.equal(new Set(route.map(([name]) => name)).size, 15)
+  for (const [, p, q] of route) assert.ok(new T.Vector3(...p).distanceTo(new T.Vector3(...q)) > 1)
+})
+test('Spirale lässt sich bis auf die Empore und zurück gehen', () => {
+  let level = 0
+  for (const dir of [1, -1]) {
+    for (let j = 0; j <= 960; j++) {
+      const angle = -Math.PI / 2 + (6 * Math.PI * (dir === 1 ? j : 960 - j)) / 960
+      level = upperStep(19 + Math.cos(angle) * 1.86, -4 + Math.sin(angle) * 1.86, level)
+      assert.notEqual(level, null)
+    }
+    level = upperStep(19, -6.64, level)
+    assert.equal(level, dir === 1 ? 15.33 : 0)
+  }
+})
+test('Erhöhte Wege erlauben kein Durchqueren des Geländers', () => {
+  assert.equal(landing(17, -20, 17), 15.33)
+  assert.equal(landing(27, -60, 66.67), 65)
+  assert.equal(upperStep(15.4, -20, 15.33), null)
+  assert.equal(upperStep(29, -60, 65), null)
+})
+
+test('Drei Rundgänge erschließen jeden Ort genau einmal', () => {
+  assert.equal(walks.length, 3)
+  const stops = walks.flatMap((w) => w.stops)
+  assert.deepEqual(
+    stops.map((s) => s.place).sort((a, b) => a - b),
+    route.map((_, i) => i),
+  )
+  for (const w of walks) {
+    assert.equal(w.stops.length, 5)
+    for (const s of w.stops) {
+      assert.ok(s.hour >= 7 && s.hour <= 18 && Number.isInteger(s.hour * 4))
+      assert.ok(s.note.trim().length > 0)
+    }
+  }
+})
+test('Licht wandert ohne Sprung von einer Fensterwand zur anderen', () => {
+  let previous = sunDirection(7)
+  assert.ok(previous.x > 0)
+  assert.equal(Math.abs(sunDirection(12).x), 0)
+  for (let t = 7.25; t <= 18; t += 0.25) {
+    const v = sunDirection(t)
+    assert.ok(Math.abs(v.length() - 1) < 1e-6)
+    assert.ok(v.y > 0)
+    assert.ok(previous.angleTo(v) < 0.108)
+    assert.ok(v.x < previous.x)
+    previous = v
+  }
+  assert.ok(sunDirection(12).z > 0.4)
+  assert.ok(previous.x < 0)
+})
+
+test('Kleine Ornamente behalten beim Annähern die volle Geometrie', () => {
+  const batch = new Fabric()
+  const world = new T.Scene()
+  for (let n = 0; n < 50; n++) batch.jewel(material, [n * 0.1, 1, 2], [0.04, 0.04, 0.04])
+  batch.mount(world)
+  const mesh = world.children[0]
+  const full = mesh.geometry
+  batch.updateDetails(new T.Vector3(0, 1, 90), 72, 1404)
+  assert.ok(mesh.geometry.index.count < full.index.count)
+  batch.updateDetails(new T.Vector3(0, 1, 2.3), 72, 1404)
+  assert.equal(mesh.geometry, full)
+})
+
+test('Reliefs wechseln nur aus der Ferne auf ein leichteres Netz', () => {
+  const sculptures = scene.children.filter((mesh) =>
+    ['Flucht nach Ägypten', 'Geburtsgruppe', 'Heimsuchung'].includes(mesh.geometry.name),
+  )
+  assert.equal(sculptures.length, 3)
+  for (const mesh of sculptures) {
+    const eye = mesh.boundingBox.getCenter(new T.Vector3())
+    eye.x += 10
+    model.updateDetails(eye, 36, 720)
+    const full = mesh.geometry
+    eye.x += 66
+    model.updateDetails(eye, 72, 1404)
+    const far = mesh.geometry
+    assert.equal(far.attributes.position, full.attributes.position)
+    assert.ok(far.index.count < 0.4 * full.index.count)
+    assert.ok(far.index.array.every((i) => i < far.attributes.position.count))
+    model.updateDetails(eye, 12, 1404)
+    assert.equal(mesh.geometry, full)
+  }
+})
+
+test('Kamerafahrt und Referenzkamera haben denselben Anfangs- und Endpunkt', () => {
+  assert.equal(approach(64).fov, 86)
+  assert.equal(approach(34).fov, 62)
+  assert.equal(approach(0).yaw, Math.PI)
+  assert.equal(approach(0).fov, 65)
+})
+test('Der Schritt folgt der Strecke unabhängig von der Bildrate und verschiebt keine Kollisionsgrenze', () => {
+  for (const hz of [24, 60, 144]) {
+    const feet = [],
+      gait = new Gait()
+    const camera = new T.PerspectiveCamera()
+    camera.position.set(64, 1.67, -60)
+    camera.rotation.set(0.47, 1.57, 0, 'YXZ')
+    const initial = camera.position.clone(),
+      q = camera.quaternion.clone()
+    for (let n = 0; n < 10 * hz; n++) {
+      gait.advance(2 / hz, 1 / hz, (s) => feet.push(s))
+      gait.draw(camera, () => {})
+      assert.ok(camera.position.equals(initial) && camera.quaternion.equals(q))
+    }
+    for (let n = 0; n < hz; n++) gait.advance(0, 1 / hz, () => assert.fail())
+    assert.deepEqual(
+      feet,
+      Array.from({ length: 24 }, (_, i) => (i % 2 ? -1 : 1)),
+    )
+  }
+  assert.equal(enclosure(0, 1.67, -60), 1)
+  assert.equal(enclosure(64, 1.67, -60), 0)
+  assert.ok(enclosure(30, 1.67, -60) > 0.2 && enclosure(30, 1.67, -60) < 0.8)
+})
+test('Das Portal enthält vier Blender-Baugruppen mit gültigen Dreiecken', () => {
+  for (const part of ['Palm', 'Tortuga', 'Archivolt', 'Reed']) {
+    const group = scene.children.filter((o) => o.geometry.name.startsWith(part + ' / '))
+    assert.ok(group.length >= 2)
+    for (const { geometry: g } of group) {
+      const color = g.attributes.color
+      assert.equal(color.count, g.attributes.position.count)
+      assert.ok(color.array.every((x) => x > 0 && x <= 1.25))
+      assert.ok(color.array.some((x) => Math.abs(x - color.array[0]) > 0.035))
+      assert.ok(g.index.array.every((i) => i < g.attributes.position.count))
+      assert.ok(g.attributes.normal.array.every(Number.isFinite))
+    }
+  }
+})
+test('Das gebackene Licht enthält sechs Richtungen je Messpunkt', async () => {
+  const field = await readField(new Response(readFileSync('public/atelier/indirect.sgz')))
+  assert.equal(field.pixels.length, 52 * 16 * 48 * 3 * 6)
+  assert.ok(field.pixels.some((v) => v > 150))
+  assert.ok(field.pixels.some((v) => v < 10))
+})
+
+test('Die Heilige Familie hat zwei eigenständige Netze und drei ausgefüllte Reliefkarten', () => {
+  const mesh = scene.children.find((o) => o.geometry.name === 'Heilige Familie')
+  assert.equal(mesh.count, 1)
+  const { data, width, height } = mesh.material.userData.atlas.image
+  assert.equal(height, 3 * width)
+  for (let tile = 0; tile < 3; tile++) {
+    let area = 0,
+      concave = 0
+    for (let i = tile * width * width * 4; i < (tile + 1) * width * width * 4; i += 4) {
+      if (data[i + 2] > 0) {
+        area++
+        if (data[i + 3] < 228) concave++
+      }
+    }
+    assert.ok(area > 0.49 * width * width && concave > 1000)
+  }
+  const centre = mesh.boundingBox.getCenter(new T.Vector3())
+  const camera = centre.clone()
+  camera.x += 3
+  model.updateDetails(camera, 60, 1080)
+  const near = mesh.geometry
+  assert.ok(near.index.count > 750000)
+  const [, [, eye, target]] = studies['#kind']
+  const probe = new T.Mesh(near, new T.MeshBasicMaterial({ side: T.DoubleSide }))
+  mesh.getMatrixAt(0, probe.matrixWorld)
+  const p = new T.Vector3(...eye)
+  const ray = new T.Raycaster(p, new T.Vector3(...target).sub(p).normalize())
+  const distance = ray.intersectObject(probe)[0].distance
+  assert.ok(Math.abs(distance - 0.5) < 0.02, 'Abstand zum Kind ' + distance)
+  camera.x += 70
+  model.updateDetails(camera, 60, 1080)
+  const far = mesh.geometry
+  assert.ok(near.attributes.position !== far.attributes.position)
+  assert.ok(far.index.count < 0.3 * near.index.count)
+  for (const g of [near, far]) {
+    for (const att of Object.values(g.attributes)) {
+      assert.equal(att.count, g.attributes.position.count)
+      assert.ok(att.array.every(Number.isFinite))
+    }
+    assert.ok(g.index.array.every((i) => i < g.attributes.position.count))
+    assert.ok(g.attributes.uv.array.every((t) => t >= 0 && t <= 1))
+    g.computeBoundingBox()
+  }
+  assert.ok(near.boundingBox.min.distanceTo(far.boundingBox.min) < 0.05)
+  assert.ok(near.boundingBox.max.distanceTo(far.boundingBox.max) < 0.05)
+  // Inside the hysteresis band walking in either direction keeps the current mesh.
+  camera.x = mesh.boundingBox.max.x + 1080 / (2 * Math.tan(Math.PI / 6) * 28)
+  model.updateDetails(camera, 60, 1080)
+  assert.equal(mesh.geometry.id, far.id)
+  camera.x -= 5
+  model.updateDetails(camera, 60, 1080)
+  assert.equal(mesh.geometry.id, near.id)
+  camera.x += 5
+  model.updateDetails(camera, 60, 1080)
+  assert.equal(mesh.geometry.id, near.id)
+})
+test('Die Verdeckung am Portal lässt die Sicht durch die Tür und über das Dach frei', () => {
+  const ball = (x, y, z, r = 0.25) => new T.Sphere(new T.Vector3(x, y, z), r)
+  for (const x of [32, 36, 44, 64, 81]) {
+    const visible = behindPortal(new T.Vector3(x, 1.67, -60))
+    assert.equal(visible(ball(0, 1.67, -60)), false)
+    assert.equal(visible(ball(21, 3, -60)), false)
+    assert.equal(visible(ball(28.7, 1.67, -49, 0.09)), true)
+    const upper = behindPortal(new T.Vector3(x, 15, -60))
+    assert.equal(upper(ball(14, 15, -60)), true)
+    assert.equal(upper(ball(28.8, 15, -60, 1)), false)
+    assert.equal(upper(ball(28, 100, -60)), false)
+    assert.equal(upper(ball(33.7, 15, -60)), false)
+  }
+})
+
+test('Alle 182 gerichteten Verbindungen zwischen den 14 Fußzielen sind ohne Flug oder Sprung verbunden', () => {
+  assert.equal(destinations.length, 14)
+  function check(a, b) {
+    const legs = journey(a.point, a.height, b, model.bounds)
+    assert.ok(legs?.length, a.name + ' → ' + b.name)
+    let [x, z] = a.point,
+      h = a.height
+    for (const leg of legs) {
+      if (leg.kind === 'lift') {
+        assert.equal(h, 0)
+        assert.equal(leg.h, 65)
+        assert.equal(x, leg.x)
+        assert.equal(z, leg.z)
+        h = 65
+      } else {
+        const next = slide(x, z, leg.x - x, leg.z - z, model.bounds, h)
+        assert.ok(
+          Math.hypot(next[0] - leg.x, next[1] - leg.z, next[2] - leg.h) < 0.006,
+          a.name + ' → ' + b.name + ' gesperrt bei ' + next + ' statt ' + [leg.x, leg.z, leg.h],
+        )
+        x = leg.x
+        z = leg.z
+        h = leg.h
+      }
+    }
+    assert.deepEqual([x, z, h], [...b.point, b.height])
+  }
+  for (const a of destinations) for (const b of destinations) if (a !== b) check(a, b)
+})
+test('Aufzug bewegt sich nur mit geschlossenen Türen und hält an beiden Schwellen', () => {
+  for (let i = 0; i <= rideTime * 60; i++) {
+    const { z, height, open } = ride(i / 60)
+    if (height > 0 && height < 65) assert.equal(open, 0)
+    if (Math.abs(z + 56.8) < 0.42) assert.equal(open, 1)
+  }
+  assert.equal(ride(0).height, 0)
+  assert.equal(ride(rideTime).height, 65)
+})
+test('Kopfstudien lehnen fehlende und unvollständige Daten ab', async () => {
+  await assert.rejects(() => readBusts(new Response(null, { status: 404 })), /fehlen/)
+  const { gzipSync } = await import('node:zlib')
+  await assert.rejects(() => readBusts(new Response(gzipSync(Buffer.alloc(8)))), /Beschädigte/)
+})
+
+test('Beide Glockentreppen lassen sich über alle Windungen in beiden Richtungen gehen', () => {
+  for (const side of [-1, 1]) {
+    const [bottom] = stairTrack(0, side)
+    let position = [bottom, stairZ + 3, 0]
+    const walk = (x, z, h) => {
+      const [a, b, level] = position
+      position = slide(a, b, x - a, z - b, model.bounds, level)
+      assert.ok(Math.hypot(position[0] - x, position[1] - z, position[2] - h) < 1e-5, position.join(', '))
+    }
+    for (const dir of [1, -1]) {
+      for (let i = 0; i <= 1980; i++) {
+        const h = (towerHeight * (dir > 0 ? i : 1980 - i)) / 1980
+        walk(...stairTrack(h, side), h)
+        assert.ok(Math.abs(landing(position[0], position[1], h + 1.67) - h) < 1e-5)
+      }
+      walk(position[0], stairZ + 3, dir > 0 ? towerHeight : 0)
+    }
+  }
+})
+
+test('Geschlossene Schachttüren und die Geländer vor der Treppenöffnung sperren beide Ebenen', () => {
+  for (const side of [-1, 1]) {
+    for (const h of [0, towerHeight]) {
+      const x = side * liftX
+      assert.equal(upperStep(x, liftZ, h), null)
+      assert.equal(upperStep(x, -57.01, h), h)
+      const [, stop, end] = slide(x, -59, 0, 6, model.bounds, h)
+      assert.ok(stop <= -57.01 && stop >= -57.12)
+      assert.equal(end, h)
+      assert.equal(upperStep(side * stairX, stairZ, h), null)
+      assert.equal(upperStep(side * stairX, stairZ + 1.25, h), null)
+      assert.equal(upperStep(side * (stairX + (h ? -1 : 1)), stairZ + 1.25, h), null)
+    }
+    assert.equal(landing(side * liftX, liftZ, towerHeight + 1.67), 0)
+    assert.equal(landing(side * 27.38, -57.98, towerHeight + 1.67), towerHeight)
+  }
+})
+
+function validateSurface(g) {
+  const { position, normal, color, uv } = g.attributes
+  for (const a of [position, normal, color, uv]) {
+    assert.equal(a.count, position.count, g.name)
+    assert.ok(a.array.every(Number.isFinite), g.name)
+  }
+  assert.ok(g.index.count > 0 && g.index.count % 3 === 0)
+  assert.ok(
+    g.index.array.every((i) => i < position.count),
+    g.name,
+  )
+}
+
+test('Die Stadt reicht über die Küste bis in die Hanglagen und enthält alle Materialklassen', () => {
+  const sections = horizon()
+  const district = sections.filter((m) => m.geometry.name.startsWith('Litoral / Distrito '))
+  assert.ok(district.reduce((sum, m) => sum + m.count, 0) > 2800)
+  assert.ok(sections.some((m) => m.geometry.name.startsWith('Litoral / Ladera ')))
+  const kinds = new Set()
+  for (const { geometry: g, instanceMatrix } of sections) {
+    validateSurface(g)
+    assert.ok(instanceMatrix.array.every(Number.isFinite))
+    const { uv } = g.attributes
+    for (let i = 0; i < uv.count; i++) kinds.add(uv.getX(i))
+  }
+  assert.deepEqual([...kinds].sort(), [0, 1, 2, 3, 4, 5, 6])
+})
+
+test('Platanen behalten getrennte Blatt- und Holzflächen in beiden Detailstufen', () => {
+  // Other tests move the same camera. Resolve every crown at the near level before inspecting it.
+  model.updateDetails(new T.Vector3(55, 7, -65), 1, 1080)
+  const shoots = scene.children.filter((m) => m.geometry.name.startsWith('Platane / Blattzweig '))
+  assert.ok(shoots.reduce((n, m) => n + m.count, 0) >= 1400)
+  const templates = new Set(shoots.map((m) => m.geometry))
+  assert.ok(templates.size >= 6)
+  for (const near of templates) {
+    const far = distantGeometry.get(near)
+    assert.ok(far && far.index.count < near.index.count)
+    for (const g of [near, far]) {
+      validateSurface(g)
+      const { uv } = g.attributes
+      const idx = g.index.array
+      const layers = new Set()
+      for (let i = 0; i < idx.length; i += 3) {
+        const leaf = uv.getX(idx[i]) < 20
+        assert.equal(uv.getX(idx[i + 1]) < 20, leaf)
+        assert.equal(uv.getX(idx[i + 2]) < 20, leaf)
+        layers.add(leaf)
+      }
+      assert.equal(layers.size, 2)
+    }
+  }
+})

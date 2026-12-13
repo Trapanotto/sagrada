@@ -1,0 +1,32 @@
+in vec2 st;
+out vec4 result;
+uniform sampler2D depth;
+uniform mat4 invVP;
+uniform float noiseOffset;
+// March only up to the first opaque surface. Integrate in metres.
+void main(){
+    vec4 endPoint=invVP*vec4(st*2.-1.,texture(depth,st).r*2.-1.,1.);
+    vec3 ray=endPoint.xyz/endPoint.w-eye;
+    float distanceEye=length(ray);
+    vec3 dir=ray/max(distanceEye,.001);
+    float travel=min(56.,distanceEye);
+    vec3 stepRay=dir*(travel/48.);
+    float jitter=fract(noiseOffset+52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    vec3 density=vec3(0.);
+    for(int i=0;i<48;i++){
+        vec3 p=eye+stepRay*(float(i)+jitter);
+        if(p.y>33.||p.z< -75.||p.z>0.||abs(p.x)>30.)continue;
+        vec3 c=projection(p);
+        // Direct airlight from the open portal, blocked by real masonry and trees.
+        if(p.z< -44.&&p.z> -75.){
+            vec3 s=(sunMatrix*vec4(p,1.)).xyz*.5+.5;
+            density+=vec3(1.83,1.324,.74)*texture(skylight,s-vec3(0.,0.,.000017));
+        }
+        if(dot(c,c)<.001)continue;
+        vec3 q=(roomMatrix*vec4(p,1.)).xyz*.5+.5;
+        float light=texture(daylight,q-vec3(0.,0.,.000027));
+        density+=light*(.76*c+vec3(.17,.136,.103));
+    }
+    float phase=pow(max(dot(toSun,dir),0.),10.);
+    result=vec4(density*travel*(.000069+.00108*phase),1.);
+}

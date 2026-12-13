@@ -1,107 +1,125 @@
-# Basílica de la Sagrada Família — Begehbares 3D-Architekturmodell
+# Sagrada Família – ein freier Rundgang
 
-Ein vollständiges, interaktives und begehbares 3D-Modell der **Basílica de la Sagrada Família** im Webbrowser – erstellt über eine reproduzierbare **Blender-5.2-Python- & Cycles-GI-Pipeline** (Draco + WebP) kombiniert mit **Three.js + TypeScript + Vite**.
+Ein frei begehbarer Architekturraum für leistungsfähige Desktoprechner mit 15 Standpunkten. Die [eigene WebGL2-Engine](src/engine/render.ts) zeichnet die Szene, einschließlich aller Licht-, Schatten- und Reflexionsdurchgänge. Three.js liefert CPU-Geometrie, Datenstrukturen, Texturimport und Kameramathematik. Das [Geburtsportal](blender/Portal.blend) und die [zentrale Figurengruppe](blender/Familia.blend) sind in Blender bearbeitbar. Die Auslegung der vollendeten Basilika ist eine künstlerische Annäherung.
 
-👉 **Live-Demo (GitHub Pages):** https://trapanotto.github.io/sagrada/
+![Vorplatz der Geburtsfassade](docs/vorplatz.jpg)
 
-🇬🇧 *English version below → [English](#english)*
+## Vom Platz in die Basilika
 
----
+Der Start liegt vor der Geburtsfassade um 08:00 Uhr. Halte **W** oder **↑** gedrückt, um geradeaus durch das offene Mittelportal zu gehen. **Hineingehen** führt auf demselben Weg zur Vierung und wendet den Blick ins Langhaus. Mit **Esc**, einer Bewegungstaste oder Ziehen übernimmst du die Steuerung. Über **Orte → Geburtsfassade** kommst du wieder zum Ausgangspunkt.
 
-## Highlights & Features
+[Durch die Tür](docs/eingang.jpg) · [Querschiff](docs/querschiff.jpg) · [Ins Langhaus](docs/ankunft.jpg) · [Beurteilung und Vergleich](docs/BILDQUALITAET.md)
 
-* **Vollständiger Entwurf mit allen 18 Türmen:** Turm Jesu Christi (172,5 m inkl. 17-m-Kreuz & begehbarer Aussichtsgalerie auf 136 m), Marien-Turm (138 m mit leuchtendem 12-zackigem Stern), 4 Evangelisten-Türme (135 m), 12 Apostel-Türme (98,4–120 m) sowie Geburts-, Passions- und geplante Glorienfassade mit großer Freitreppe.
-* **Maximale Begehbarkeit:** 5-schiffiges Hauptschiff (doppelt verdrehte Säulen in Porphyr, Basalt, Granit & Sandstein), Hyperboloid-Gewölbe, Emporen (*Cantories*), 7 Apsis-Kapellen, Taufbecken, Gaudí-Ausstellung (*Hängemodell*), begehbare **Gaudí-Turm-Wendeltreppe** (156 Stufen), 65-m-Turmbrücken, umlaufender Kreuzgang, 2 Sakristei-Kuppeln, unterirdische **Krypta (-9 m, über zwei Wendeltreppen erreichbar) mit Gaudís Grab** sowie der umgebende Barcelona-Eixample-Stadtblock inkl. **Plaça de Gaudí mit Echtzeit-Spiegelteich & Springbrunnen**.
-* **AAA-Licht, Cycles-GI & 1K-PureSky-HDRIs:**
-  * Gebackene **Blender-Cycles-Global-Illumination-Lightmaps** (`TEXCOORD_1`) für Gewölbe, Boden, Wände & Krypta + raytraced BVH Ambient Occlusion (`COLOR_0`).
-  * Dynamischer 24h-Sonnenstand für Barcelona (41,4° N) mit echten **`SpotLight.map`-Buntglas-Projektionen** (kühles Blau/Smaragd im Morgenlicht, warmes Rubin/Gold im Abendrot), weichen GLSL-Sonnenstrahlen, schwebenden Lichtpartikeln, gespiegeltem Marmorboden (`CubeCamera`-Probe) und HDR-Bloom (`AgXToneMapping`).
-* **Interaktiver Bauzeit-Zeitraffer (1882 → Final):** Sieh per Regler oder Zeitraffer (`B`) live zu, wie die Kathedrale von der Krypta (1882) über Gaudís Tod (1926), Passionsfassade (1976), Kirchweihe (2010) und Jesus-Turm (2026) bis zur vollendeten Glorienfassade wächst.
-* **Architektur- & Erlebnis-Modi:**
-  * **`Geometrie [G]`**: Gaudís 7,5-m-Raster, Hyperboloid-Regellinien, Doppel-Helix-Führungen & Kettenlinien-Kraftbögen.
-  * **`Plan [M]`**: Interaktiver 4-Ebenen-Grundriss (*Krypta / EG / Empore / Türme*) mit Klick-zum-Teleportieren.
-  * **`Tour [T]`**: 5-Kapitel-Cinematic-Kamerafahrt mit Tageszeit-Zeitraffer.
-  * **`Foto [P]`**: Pro Foto-Studio mit Brennweite, Tiefenunschärfe (DoF), Belichtung & 1-Klick-PNG-Screenshot.
-  * **`Audio [U]`**: Prozedurale Web-Audio-Kirchenakustik mit 4,2-s-Kathedralen-Hall & Außenatmosphäre.
-  * **Desktop + Mobile/Touch:** WASD + Maus/Pointer-Lock + Flugmodus (`F`), sowie virtueller Daumen-Joystick & Touch-Drag auf Smartphones/Tablets.
-* **Grafikstufen (Auto / Niedrig / Mittel / Hoch / Ultra):** Auswahlfeld in der oberen Leiste. *Auto* wählt die Stufe anhand von GPU, Arbeitsspeicher, CPU-Kernen und Gerätetyp; eine manuelle Wahl wird im Browser gespeichert. Die meisten Einstellungen greifen sofort, einige erst nach dem Neuladen.
-* **Zweisprachig (Deutsch / English):** `DE | EN`-Umschalter in der oberen Leiste und auf dem Ladebildschirm – die gesamte Oberfläche inklusive Hotspot-Texten, Tour-Kapiteln und Bauzeit-Zeitleiste wechselt live, ohne Neuladen. Startsprache: gespeicherte Wahl, sonst Browsersprache; per URL erzwingbar mit `?lang=de` bzw. `?lang=en`.
+Mit **T** oder der Lautsprechertaste den Raumklang einschalten. Die Schritte reagieren auf den tatsächlichen Weg. Der Hall wird im Durchgang stärker, die Straße tritt akustisch zurück. Ein erneuter Druck auf T schaltet den Ton aus. Wer in den Systemeinstellungen reduzierte Bewegung wählt, läuft ohne Kopfschwingung und automatische Kamerafahrt im Blickfeld.
 
----
+Die Abschnitte `#platz`, `#portal`, `#schwelle`, `#querschiff` und `#vierung` starten den Besuch direkt aus den fünf Kamerapositionen des [Bildvergleichs](docs/vergleich/index.html).
 
-## Steuerung
+## Dem Licht folgen
 
-| Taste / Eingabe | Funktion |
-| --- | --- |
-| `W A S D` / Pfeiltasten / Joystick | Bewegen (`Shift` für Sprint, `Space` Sprung) |
-| Maus ziehen / Doppelklick / Touch-Drag | Umschauen (`ESC` löst Pointer Lock) |
-| `F` | Gehen ↔ Freier Flugmodus (`Q`/`E` hoch/runter) |
-| `B` | Tab *Bauzeit 1882–2034* öffnen |
-| `G` / `H` / `M` | Geometrie-Overlay / Architektur-Hotspots / Grundriss |
-| `T` / `P` / `U` / `O` | Cinematic Tour / Foto-Studio / Audio / FPS-Diagnose |
-| `L` | Glas-Aufzug im Turm Jesu Christi rufen / fahren |
-| `DE` / `EN` (obere Leiste) | Sprache umschalten |
+Über **Rundgänge** oder **G** lassen sich drei Wege mit je fünf Stationen öffnen. „Licht im Stein“ führt durch das Innere, „Der Aufstieg“ bis zur Turmspitze und „Stadt und Fassade“ vom Teich über die Portale bis zum Eixample. Das [Entwicklungskonzept](docs/KONZEPT.md) beschreibt die gestalterischen Entscheidungen und nächsten Schritte.
 
----
+Mit **N** geht es weiter, mit **P** zurück. Über die fünf Striche lässt sich eine Station direkt wählen. Jede Station setzt eine eigene Uhrzeit. Über die Uhr kannst du Morgen, Mittag und Abend vergleichen oder die Zeit in Viertelstunden einstellen. Das Kreuz neben „Rundgänge“ beendet die Führung an Ort und Stelle. Die Karte **M** steht immer zur Verfügung. Die Wahl eines Orts auf der Karte führt in die freie Erkundung.
 
-## Lokale Entwicklung & Asset-Pipeline
+## Zu Fuß durch die Basilika
 
-```bash
-npm install
-npm run dev       # Lokaler Entwicklungsserver (Vite)
-npm run build     # TypeScript-Check + Produktionsbuild (dist/)
+**Zu Fuß** oder **B** öffnet die [Wegwahl](docs/weg.jpg) mit 14 Zielen. Wähle einen Turm, den Chor, die Empore, einen Vorplatz oder eines der beiden Teichufer. Die Führung beginnt am aktuellen Standort. **Umschalt** beschleunigt sie. **Esc** oder eine Bewegungstaste gibt dir auf einem Fußweg die Kontrolle zurück. Im Flugmodus zuerst mit **F** auf einer freien Fläche landen. **Orte** und **Rundgänge** behalten den direkten Kamerasprung.
+
+* Zum selbstständigen Erkunden im Querschiff neben dem Ost- oder Westportal an den [Aufzug](docs/lift.jpg) treten und **E** drücken. Alternativ direkt vor den Türen bei `/#turm` oder `/#westturm` starten.
+* Die [Kabine](docs/kabine.jpg) fährt im Modell 65 m nach oben. Die Fahrt dauert einschließlich Ein- und Ausstieg 23 Sekunden. **Esc** pausiert sie, **E** setzt sie fort.
+* Über den [östlichen](docs/steg.jpg) oder [westlichen Steg](docs/weststeg.jpg) zur [Treppe](docs/abstieg.jpg) gehen. **E** führt von der Brücke über 396 Stufen bis in die Kirche. Der kürzere Aufstieg auf die Chorempore verläuft über eine eigene Wendeltreppe.
+
+Die [Basilika beschreibt den Besuch der Türme](https://sagradafamilia.org/en/faqs) mit dem Aufzug nach oben und dem Abstieg zu Fuß. Besucher können zwischen [Geburts- und Passionsfassade](https://sagradafamilia.org/en/sagrada-familia-and-tower) wählen. Schachtpositionen, Höhen, Stufenzahl und Stege sind für dieses Modell entworfen. Die Turmspitzen, die Stadtansichten und der zentrale Christusturm bleiben Außenansichten. Die Darstellung ist kein realer Orientierungsplan.
+
+## Drei Motive der Geburtsfassade
+
+Unter **Orte** die Geburtsfassade wählen oder den Rundgang „Stadt und Fassade“ öffnen. In der freien Erkundung zunächst **Skulpturen** öffnen. Am oberen Bildrand ein Motiv wählen. **Gruppe** zeigt den gesamten Bogen, **Detail** rückt an die Gesichter und Hände heran. Die Kamera fliegt dabei auf 10 m oder 2 m Abstand zum jeweiligen Blickziel. Der Wechsel zwischen Motiven behält den Abstand und das eingestellte Licht bei. **Platz** führt zurück auf den Boden.
+
+Für den Direkteinstieg im Morgenlicht den passenden Pfad auf dem lokalen Server öffnen.
+
+| Motiv | Pfad | Aufnahmen |
+| --- | --- | --- |
+| Flucht nach Ägypten | `/#hoffnungsportal` | [Gruppe](docs/flucht.jpg) · [Detail](docs/fluchtdetail.jpg) |
+| Geburt Jesu | `/#geburtsportal` | [Gruppe](docs/geburtsgruppe.jpg) · [Detail](docs/geburtsdetail.jpg) |
+| Maria und Elisabeth | `/#glaubensportal` | [Gruppe](docs/begegnung.jpg) · [Detail](docs/begegnungsdetail.jpg) |
+
+## Aus der Nähe
+
+Unter **Orte → Aus der Nähe** stehen 33 zusätzliche Kamerapositionen zur Wahl. Mit der Maus und den Bewegungstasten lässt sich jede Position frei verlassen. Der [aktuelle Vorher-nachher-Vergleich](docs/vergleich/index.html?kunst#meer) zeigt sieben Bildpaare zu entfernten Gebäuden, Gewändern und Baumkronen. Der [vorige Vergleich](docs/vergleich/index.html?studien#kreuz) zeigt die Überarbeitung der Figuren, des Stadtraums und der Pflanzen. Zwei weitere Vergleiche zeigen Änderungen an [Fassaden und Garten](docs/vergleich/index.html?ausbau#west) sowie an [Figuren und Stadt](docs/vergleich/index.html?details#geburt).
+
+| Motiv | Pfad | Browseraufnahme |
+| --- | --- | --- |
+| Maria mit Kind | `/#madonna` | [Wickeltuch und Gesichter](docs/madonna.jpg) |
+| Schlafendes Kind | `/#kind` | [Nahaufnahme aus rund 50 cm](docs/kind.jpg) |
+| Josef | `/#josef` | [Lilienstab und Bart](docs/josef.jpg) |
+| Harfe und Lilie | `/#harfe` und `/#lilie` | [Harfe](docs/harfe.jpg) · [Lilie](docs/lilie.jpg) |
+| Palmsäule | `/#palme` | [Schuppen und Verwitterung](docs/palme.jpg) |
+| Passionsfassade | `/#passion` und `/#kreuzweg` | [Giebel am Abend](docs/passion.jpg) · [Kreuztragung](docs/kreuzweg.jpg) |
+| Glorienfassade | `/#gloria` und `/#vorhalle` | [Säulen](docs/gloria.jpg) · [Bronzetüren](docs/vorhalle.jpg) |
+| Außenwand der Apsis | `/#apsis` und `/#wasserspeier` | [Strebewerk](docs/apsis.jpg) · [Schnecken](docs/wasserspeier.jpg) |
+| Seitenschiff | `/#fruechte` | [Fruchtkörbe](docs/fruechte.jpg) |
+| Lebensbaum | `/#lebensbaum` | [Keramik und Tauben](docs/lebensbaum.jpg) |
+| Glockentürme | `/#mosaik` | [Glasmosaik](docs/mosaik.jpg) |
+| Ufer | `/#ufer` | [Seerosen](docs/ufer.jpg) |
+| Maßwerk | `/#fenster` | [Seitenschiff auf Höhe der Empore](docs/fenster.jpg) |
+| Platane | `/#platane` | [Krone und Astgabeln](docs/platane.jpg) |
+| Am Teich | `/#garten` | [Palmen und Agaven](docs/garten.jpg) |
+| Straßenecke | `/#stadt` | [Häuserzeile](docs/stadt.jpg) |
+| Dachterrassen | `/#dach` | [Innenhöfe](docs/dach.jpg) · [Stadtansicht](docs/eixample.jpg) |
+| Engel der Glorie | `/#fluegel` | [Federlagen und Gesicht](docs/fluegel.jpg) |
+| Geburtsfassade | `/#musiker` | [Harfenist](docs/musiker.jpg) |
+| Am Teich | `/#dorn` | [Agave](docs/dorn.jpg) |
+| Fernblick | `/#costa` und `/#serra` | [Küste](docs/costa.jpg) · [Berge](docs/serra.jpg) |
+| Fernstadt | `/#glories` und `/#dachmeer` | [Torre Glòries](docs/glories.jpg) · [Dächer im Abendlicht](docs/dachmeer.jpg) |
+| Gewänder | `/#saum` und `/#mantel` | [Ärmel der Harfenfigur](docs/saum.jpg) · [Unter dem Kreuz](docs/mantel.jpg) |
+| Unter Platanen | `/#krone`, `/#blatt` und `/#aeste` | [Morgenlicht](docs/krone.jpg) · [Am Zweig](docs/blatt.jpg) · [Licht im Laub](docs/aeste.jpg) |
+
+## Start
+
+Node ab 22.12, aktueller Desktopbrowser mit WebGL 2 und leistungsfähige Grafikkarte empfohlen.
+
+```sh
+npm ci
+npm run dev
 ```
 
-Optional zur kompletten Neugenerierung der 3D-Module (benötigt Blender 5.2+):
-```bash
-python3 scripts/fetch_cc0_assets.py
-npm run build:assets
-blender --background --python blender/bake_cycles_gi.py
+Mit gedrückter Maustaste umsehen, mit dem Rad zoomen. WASD oder Pfeiltasten bewegen, Umschalt beschleunigt, IJKL drehen die Kamera. F schaltet den freien Flug ein, Q und E ändern die Höhe. M öffnet die Karte, R setzt die Ansicht zurück. H blendet die Bedienung aus, Escape stellt sie wieder her. Der Zeitregler verändert das Licht. Die Sonne ist künstlerisch eingestellt.
+
+## Prüfen
+
+```sh
+npm test
+npm run build
+npm run smoke
+npm run windows
+npm run towers
+npm run comparison
+npm run preview
 ```
 
-### Credits & Lizenzen
-* Realistische Stein-, Marmor-, Holz-, Rinden-, Rasen- & Asphalt-Fotoscans sowie PureSky-HDRIs: **Poly Haven** (CC0 Public Domain).
-* 3D-Engine: **Three.js** + Draco WASM Decoder.
+Der Browsertest benötigt Edge oder Chrome. Bei Bedarf BROWSER_PATH auf die ausführbare Datei setzen. HD=1 aktiviert Full HD und zusätzliche Aufnahmen ohne Bedienung. Die Bilder liegen danach als view*.jpg im Projektordner. WALKS=1 speichert zusätzlich alle Stationen mit ihren Hinweisen. COVERS=1 erneuert die drei Menüfotos direkt aus dem Browser in public/walks. Anschließend den Build wiederholen, damit die neuen Fotos in dist liegen. Für die Veröffentlichung den Inhalt von dist über HTTP ausliefern.
 
----
+Mit **npm run bench** nach dem Build lässt sich ein fester Kameraschwenk in neun Ansichten messen. Das Verfahren und die Ergebnisse sind im [Entwicklungskonzept](docs/KONZEPT.md) dokumentiert.
 
-<a id="english"></a>
+## Blender und Licht
 
-## English
+Die Dateien in `public/atelier` sind fertig aufbereitet. Für den normalen Besuch genügen Node und ein Browser. [Produktionsablauf und Grenzen](docs/BILDQUALITAET.md) beschreiben, wie `npm run atelier` die Portale aus Blender exportiert, das indirekte Licht berechnet und beide Bildserien erneuert. `npm run reference` vergleicht die aktuelle Laufzeitszene mit Cycles. Die Vergleichsdateien liegen außerhalb des ausgelieferten Besuchs.
 
-**Basílica de la Sagrada Família — a walkable 3D architectural model in the browser.** The complete design of Gaudí's basilica — all 18 towers, the Nativity, Passion and planned Glory façades, the forest of columns, the crypt with Gaudí's tomb and the surrounding Eixample block — built with a reproducible **Blender 5.2 Python & Cycles GI pipeline** (Draco + WebP) and rendered with **Three.js + TypeScript + Vite**.
+## Vorlagen und Materialien
 
-👉 **Live demo (GitHub Pages):** https://trapanotto.github.io/sagrada/ — append `?lang=en` to open it in English.
+Die [Basilika zum Innenraum](https://sagradafamilia.org/documents/20142/1205286/SF_Booklet_09_20240405_digital_AF.pdf/2265c03c-0024-32c0-23aa-46accbf1c483#page=2) und die [Übersicht des Bauwerks](https://sagradafamilia.org/documents/20142/1820634/booklet%2B1.pdf/04c820e3-ac10-01c8-0514-63b70d145283#page=5) dienten zur Orientierung. Lichtstimmung nach [Afterlight](https://afterlight-piscine-des-ormes.openai.chatgpt.site/).
 
-**Highlights**
+Die Gesichter der zentralen Gruppe sind freie Bearbeitungen dreier Skulpturen aus der Usher Gallery und The Collection in Lincoln. [Lincoln 3D Scans von The Collection und Oliver Laric](https://www.lincoln3dscans.co.uk/info) erlaubt die Nutzung der dort veröffentlichten Modelle ohne urheberrechtliche Einschränkungen.
 
-* Walk through the five-aisle nave with its double-twisted columns, hyperboloid vaults, choir galleries (*Cantories*), apse chapels, the crypt (-9 m, reached by two spiral staircases), cloister, sacristy domes and a walkable spiral staircase; ride the glass elevator up the Tower of Jesus Christ.
-* Baked Cycles global-illumination lightmaps, a 24-hour Barcelona sun (41.4° N) with projected stained-glass light, weather presets and HDR bloom.
-* Construction time-lapse from the crypt (1882) to the completed Glory façade, architectural hotspots with background texts, a four-level interactive plan, a five-chapter cinematic tour, a photo studio with depth of field and PNG export, and procedural spatial audio.
-* **Graphics quality tiers (Auto / Low / Medium / High / Ultra)** in the top bar: *Auto* picks a tier from the GPU, memory, CPU cores and device type; a manual choice is remembered. Most settings apply immediately, a few after a reload.
-* **Bilingual UI (Deutsch / English):** the `DE | EN` switch in the top bar and on the loading screen changes the entire interface live, without a reload. The start language is your saved choice, otherwise the browser language; `?lang=de` / `?lang=en` forces one.
-* Desktop (WASD + mouse / pointer lock, flight mode) and mobile/touch (virtual thumbstick, touch drag).
+| Figur | Ausgangswerk | Bearbeitung |
+| --- | --- | --- |
+| Maria | [Queen Margaret](https://www.lincoln3dscans.co.uk/lincoln-3d-scans/2018/7/3/queen-margaret) | Kopf, Haarsaum und Hals unter dem neu modellierten Mantel |
+| Josef | [Tennyson Bust Marble](https://www.lincoln3dscans.co.uk/lincoln-3d-scans/2018/7/3/tennyson-bust-marble) | Geneigter Kopf mit überarbeiteter Stirn und Kieferlinie |
+| Kind | [Head of a Sleeping Child](https://www.lincoln3dscans.co.uk/lincoln-3d-scans/2018/7/3/head-of-a-sleeping-child) | Gedrehtes Profil und eingepasste Kissenkante |
 
-**Controls**
+Die Gruppe ist eine künstlerische Neuschöpfung. Die Vorlagen zeigen andere Werke als die Figuren an der Sagrada Família. Die Anwendung enthält keine Netzdateien aus der früheren Projektversion.
 
-| Key / input | Action |
-| --- | --- |
-| `W A S D` / arrow keys / joystick | Move (`Shift` to sprint, `Space` to jump) |
-| Mouse drag / double-click / touch drag | Look around (`ESC` releases pointer lock) |
-| `F` | Walk ↔ free flight (`Q`/`E` up/down) |
-| `B` | Open the *Timeline 1882–2034* tab |
-| `G` / `H` / `M` | Geometry overlay / architectural hotspots / plan |
-| `T` / `P` / `U` / `O` | Cinematic tour / photo studio / audio / FPS diagnostics |
-| `L` | Call / ride the glass elevator in the Tower of Jesus Christ |
-| `DE` / `EN` (top bar) | Switch language |
+Für die [Pfeiler und Seitenportale](src/busts.ts) sind Queen Margaret, die Tennyson-Büste und [Woman’s Head von Artur Loewental](https://threedscans.com/lincoln/womans-head/) neu abgetastet. [portraits.py](blender/portraits.py) prüft die Quelldaten vor der Verarbeitung anhand der SHA-256-Werte. Die fertigen Radien liegen in `portraits.sgz`. Für einen erneuten Export dient der Befehl im Kopf der Python-Datei. Die Silhouette der [Torre Glòries](https://bid.barcelonaturisme.com/wv3/en/page/448/torre-glories.html) orientiert sich am Original. Straßenverlauf, Hafen und Berge sind frei modelliert.
 
-**Local development**
+16 Materialsätze und ein HDR-Himmel von [Poly Haven unter CC0](https://polyhaven.com/license) liegen in public/materials. [assets.ps1](assets.ps1) enthält die IDs und prüft die MD5-Werte anhand der API. Zum optionalen Nachladen fehlender Dateien PowerShell 7 verwenden.
 
-```bash
-npm install
-npm run dev       # local dev server (Vite)
-npm run build     # TypeScript check + production build (dist/)
-```
-
-Regenerating the 3D modules is optional and requires Blender 5.2+ (see the German section above for the commands). UI strings live in `src/i18n/` (`de.ts`, `en.ts`); long-form content such as hotspot texts is kept bilingual next to its data in `src/data/`.
-
-**Credits:** photo-scanned materials and PureSky HDRIs by **Poly Haven** (CC0); 3D engine **Three.js** with the Draco WASM decoder.
+[Analyse des Ausgangsprojekts](AUDIT.md) · [Sechs Kritikrunden](REVIEW.md)

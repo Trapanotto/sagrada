@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sagrada Família · Lichtstudie</title>
+    <link rel="icon" href="data:," />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        color: #f6eddc;
+        background: #141414;
+        margin: 0;
+        font:
+          16px/1.55 system-ui,
+          sans-serif;
+      }
+      main {
+        margin: 0 auto;
+        padding: clamp(18px, 3vw, 48px);
+        max-width: 1540px;
+      }
+      h1 {
+        font:
+          normal clamp(28px, 3vw, 48px) / 1.15 Georgia,
+          serif;
+        letter-spacing: -0.04em;
+        margin: 0.2em 0 0.65em;
+      }
+      small {
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+        color: #d3ba87;
+        font-size: 11px;
+      }
+      nav,
+      header,
+      footer {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        justify-content: space-between;
+      }
+      nav {
+        justify-content: flex-start;
+        padding-bottom: 15px;
+      }
+      button {
+        cursor: pointer;
+        border: 1px solid #ffffff24;
+        background: #222;
+        border-radius: 30px;
+        color: inherit;
+        padding: 9px 18px;
+        font: inherit;
+        font-size: 14px;
+      }
+      button:hover {
+        background: #34312c;
+      }
+      button[aria-pressed='true'] {
+        background: #eed7ac;
+        color: #181818;
+      }
+      figure {
+        position: relative;
+        overflow: hidden;
+        margin: 0;
+        aspect-ratio: 16/9;
+        background: #201e1a;
+        --x: 50%;
+      }
+      img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      #web {
+        clip-path: inset(0 calc(100% - var(--x)) 0 0);
+      }
+      figure:after {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: var(--x);
+        width: 2px;
+        background: white;
+        content: '';
+        pointer-events: none;
+      }
+      b {
+        position: absolute;
+        bottom: 1em;
+        background: #14110ed9;
+        color: white;
+        padding: 6px 13px;
+        font-weight: 500;
+        font-size: 13px;
+      }
+      b:first-of-type {
+        left: 1em;
+      }
+      b:last-of-type {
+        right: 1em;
+      }
+      input {
+        cursor: ew-resize;
+        position: absolute;
+        top: 0;
+        height: 100%;
+        width: 100%;
+        left: 0;
+        appearance: none;
+        margin: 0;
+        background: transparent;
+      }
+      input::-webkit-slider-thumb {
+        appearance: none;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: #fff;
+        border: 9px solid #e3c186;
+      }
+      figure:focus-within {
+        outline: 2px solid #e4c882;
+      }
+      p {
+        margin: 15px 0;
+        max-width: 88ch;
+        font-size: 14px;
+        color: #c6c3bd;
+      }
+      #note {
+        font:
+          normal clamp(18px, 1.5vw, 24px) / 1.45 Georgia,
+          serif;
+        color: #f6eddc;
+      }
+      #move {
+        color: #a5a09a;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <small>Barcelona · Sagrada Família</small><small>08:00 &nbsp; / &nbsp; 1.280 × 720</small>
+      </header>
+      <h1>Vom Platz zur Vierung</h1>
+      <nav aria-label="Kamerastandpunkt"></nav>
+      <figure>
+        <img id="cycles" alt="Referenzbild aus Blender Cycles" />
+        <img id="web" alt="Browserbild der WebGL2-Engine" />
+        <b>WebGL2</b><b>Cycles</b>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          value="50"
+          aria-label="Anteil der WebGL2-Ansicht"
+          aria-describedby="move"
+        />
+      </figure>
+      <footer>
+        <p id="move">Die Trennlinie mit der Maus oder den Pfeiltasten verschieben.</p>
+        <button id="all">Nur WebGL2</button><button id="offline">Nur Cycles</button
+        ><button id="reset">Beide</button>
+      </footer>
+      <p id="note" aria-live="polite"></p>
+      <p>
+        Identische Geometrie, Kamerapose und Sonnenrichtung. Im Browser sind die Schatten und Lichtstrahlen in
+        Echtzeit berechnet. Das indirekte Licht kommt aus einer vorberechneten Raumkarte. Cycles verfolgt
+        Lichtpfade mit eigenen Materialknoten und eigener Belichtung. Die Bilder helfen bei der Beurteilung
+        von Konturen, Lichteinfall und Materialwirkung.
+      </p>
+    </main>
+    <script>
+      const query = new URLSearchParams(location.search)
+      const outside = query.has('ausbau')
+      const study = query.has('studien')
+      const art = query.has('kunst')
+      const revision = art || study || outside || query.has('details')
+      const stops = art
+        ? [
+            [
+              'meer',
+              'Küste',
+              'An der Küste lässt sich verfolgen, wie die Schatten zwischen den Blöcken bis zu den Hochhäusern reichen.',
+            ],
+            [
+              'berge',
+              'Hänge',
+              'Wo löst sich das Straßenraster am Hang auf? Achte auf die Dachlinien vor dem ersten Bergrücken.',
+            ],
+            [
+              'saeume',
+              'Harfe',
+              'Am Ärmel endet die Steinfalte in einem nach innen gezogenen Saum. Die tiefsten Schatten liegen unter dem Arm.',
+            ],
+            [
+              'engel',
+              'Flügel',
+              'Vergleiche die Lichtkante der Gewandfalten mit dem Schatten unter den Flügeln.',
+            ],
+            [
+              'stoff',
+              'Kreuztragung',
+              'Folge den Falten vom Gürtel über das angewinkelte Knie bis zum unteren Saum.',
+            ],
+            [
+              'zweige',
+              'Platane',
+              'Zwischen benachbarten Ästen wechseln dichte Blattgruppen und Lücken mit direktem Sonnenlicht.',
+            ],
+            [
+              'kronen',
+              'Garten',
+              'In den Kronen hinter dem Wasser sieht man die unregelmäßigen Ränder und die einzelnen Palmwedel.',
+            ],
+          ]
+        : study
+          ? [
+              [
+                'kreuz',
+                'Kreuztragung',
+                'Vergleiche die Last auf den Schultern, die Handstellung am Balken und die Falten am Knie. Die neue Aufnahme zeigt einen etwas weiteren Ausschnitt.',
+              ],
+              [
+                'spieler',
+                'Harfe',
+                'Wie fallen die Schatten unter den Augen und am Haaransatz? Die Stimmwirbel zeichnen sich gegen den Stein ab.',
+              ],
+              [
+                'blick',
+                'Barcelona',
+                'Folge den Straßen über die Dachterrassen bis zur Küste. Die Berge am Horizont sind Teil der 3D-Szene.',
+              ],
+              [
+                'park',
+                'Garten',
+                'Achte auf die Zwischenräume in der Palmkrone und die unregelmäßigen Büschel am Teich.',
+              ],
+              [
+                'wasser',
+                'Seerosen',
+                'An den Blüten lassen sich offene Kronen, Knospen und abgeblühte Pflanzen unterscheiden.',
+              ],
+            ]
+          : outside
+            ? [
+                [
+                  'west',
+                  'Passionsfassade',
+                  'Sechs schräge Stützen tragen den Giebel. Unter der Galerie sind die Figuren der Kreuztragung am Abend beleuchtet.',
+                ],
+                [
+                  'sued',
+                  'Glorienfassade',
+                  'Über dem Mittelportal gabeln sich die Säulen. Zwischen den Bögen liegen Gewölbe mit Keramik und goldenen Zierleisten.',
+                ],
+                [
+                  'glas',
+                  'Maßwerk',
+                  'Vergleiche die Laibungen der Fenster, den Schatten der Streben und die Spiegelungen im Glas.',
+                ],
+                [
+                  'laub',
+                  'Platanen',
+                  'Achte auf die Platanenrinde im Vordergrund und die Lichtlücken zwischen den Blattbüscheln.',
+                ],
+                [
+                  'teich',
+                  'Teichufer',
+                  'Vergleiche die Palmen, das Ufergestein und den Übergang von der Wiese zu den Seggen.',
+                ],
+              ]
+            : revision
+              ? [
+                  [
+                    'geburt',
+                    'Geburt',
+                    'Vergleiche die Augenlider, die Wangen des Kindes und die Finger am unteren Rand des Wickeltuchs.',
+                  ],
+                  [
+                    'begegnung',
+                    'Begegnung',
+                    'An der Nase und den Mundwinkeln ist das neu modellierte Profil besonders gut zu erkennen.',
+                  ],
+                  [
+                    'portal',
+                    'Stein',
+                    'Auf den Palmsäulen liegen die Vertiefungen, beschädigten Kanten und Verfärbungen jetzt auf den einzelnen Schuppen.',
+                  ],
+                  [
+                    'platz',
+                    'Platanen',
+                    'Vergleiche die Astgabeln und die Lichtlücken am oberen Rand der Platanenkronen.',
+                  ],
+                  [
+                    'stadt',
+                    'Eixample',
+                    'Folge den abgeschrägten Straßenecken über die Terrassen bis in die bepflanzten Innenhöfe.',
+                  ],
+                ]
+              : [
+                  [
+                    'platz',
+                    'Platz',
+                    'Vergleiche das Licht unter den Baumkronen und in den tiefen Öffnungen der Türme.',
+                  ],
+                  [
+                    'portal',
+                    'Portal',
+                    'Die Schildkröten tragen die beiden Palmensäulen. Auf der Sonnenseite der Schäfte lässt sich die Zeichnung der einzelnen Schuppen vergleichen.',
+                  ],
+                  [
+                    'schwelle',
+                    'Schwelle',
+                    'Achte auf die Patina der Blätter und darauf, wie die Fensterrose im Steinboden erscheint.',
+                  ],
+                  [
+                    'querschiff',
+                    'Querschiff',
+                    'Folge dem Lichtstreifen über den Boden bis zum Säulensockel. Die WebGL2-Projektion betont den Schatten des Maßwerks.',
+                  ],
+                  [
+                    'vierung',
+                    'Vierung',
+                    'An den Verzweigungen unter der Decke lässt sich der Farbwechsel von der kühlen zur warmen Seite verfolgen.',
+                  ],
+                ]
+      const el = (s) => document.querySelector(s),
+        line = el('input')
+      const link = document.createElement('a')
+      link.href = revision ? '?' : '?details#geburt'
+      link.textContent = revision ? 'Lichtstudie öffnen →' : 'Vorher und nachher ansehen →'
+      link.style.color = '#d3ba87'
+      if (revision) {
+        document.title = 'Sagrada Família · Vorher und nachher'
+        el('h1').textContent = 'Vorher und nachher'
+        el('b:first-of-type').textContent = 'Neu'
+        el('b:last-of-type').textContent = 'Vorher'
+        el('#all').textContent = 'Neu'
+        el('#offline').textContent = 'Vorher'
+        el('#web').alt = 'Aktuelle WebGL2-Ansicht'
+        el('#cycles').alt = 'Frühere WebGL2-Ansicht'
+        line.setAttribute('aria-label', 'Anteil der neuen Ansicht')
+        el('main>p:last-of-type').textContent =
+          'Beide Aufnahmen stammen aus dem Browser. Pro Bildpaar stimmen Kameraposition und Uhrzeit überein. Das Licht wurde nach dem Umbau der Szene neu berechnet.'
+      }
+      const other = document.createElement('a')
+      other.href = outside ? '?details#geburt' : '?ausbau#west'
+      other.style.color = '#d3ba87'
+      other.textContent = outside ? 'Geburtsfassade und Stadt →' : 'Fassaden und Garten →'
+      el('main').append(other, document.createTextNode('　 '), link)
+      if (study) el('h1').textContent = 'Figuren, Stadt und Pflanzen'
+      else {
+        const studies = document.createElement('a')
+        studies.href = '?studien#kreuz'
+        studies.textContent = 'Figuren, Stadt und Pflanzen →'
+        studies.style.color = '#d3ba87'
+        el('main').append(document.createTextNode('　 '), studies)
+      }
+      if (art) el('h1').textContent = 'Stadtsilhouette, Gewänder und Baumkronen'
+      else {
+        const latest = document.createElement('a')
+        latest.href = '?kunst#meer'
+        latest.textContent = 'Stadtsilhouette, Gewänder und Baumkronen →'
+        latest.style.color = '#d3ba87'
+        el('main').append(document.createTextNode('　 '), latest)
+      }
+      if (outside) el('h1').textContent = 'Fassaden und Garten'
+      function reveal(x) {
+        line.value = x
+        el('figure').style.setProperty('--x', x + '%')
+        el('b:first-of-type').hidden = x < 14
+        el('b:last-of-type').hidden = x > 86
+      }
+      line.oninput = () => reveal(+line.value)
+      el('#all').onclick = () => reveal(100)
+      el('#offline').onclick = () => reveal(0)
+      el('#reset').onclick = () => reveal(50)
+      for (const [id, name, note] of stops) {
+        const b = document.createElement('button')
+        b.textContent = name
+        b.onclick = () => {
+          for (const item of document.querySelectorAll('nav button'))
+            item.setAttribute('aria-pressed', String(b === item))
+          const hd = revision && !['portal', 'platz'].includes(id)
+          const extension = hd ? '.jpg' : '.png'
+          el('#cycles').src = id + (revision ? '-vorher' : '-cycles') + extension
+          el('#web').src = id + (hd ? '-neu' : '-webgl') + extension
+          if (revision)
+            el('header small:last-child').textContent = hd ? 'WebGL2 · 1.920 × 1.080' : 'WebGL2 · 1.280 × 720'
+          el('#note').textContent = note
+          history.replaceState(null, '', '#' + id)
+        }
+        b.dataset.id = id
+        el('nav').appendChild(b)
+      }
+      const active = Array.from(document.querySelectorAll('nav button')).find(
+        (b) => b.dataset.id === location.hash.slice(1),
+      )
+      ;(active || el(revision ? 'nav button' : 'nav button:nth-child(4)')).click()
+    </script>
+  </body>
+</html>

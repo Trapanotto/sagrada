@@ -1,0 +1,666 @@
+import { Escort } from './escort'
+import { journey, tower, destinations, type Destination } from './directions'
+import { liftX, liftZ } from './ascent'
+import { acoustics } from './sound'
+import { Gait } from './footfall'
+import { approach, firstLens, viewpoints } from './approach'
+import { walks, type Walk } from './walks'
+import * as T from 'three'
+import { site } from './site'
+import { engine } from './engine/render'
+import { landing, upperStep } from './levels'
+import { route, free, slide, studies } from './route'
+const ui = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
+const progress = ui<HTMLProgressElement>('progress')
+const status = ui('aside p')
+const canvas = ui<HTMLCanvasElement>('canvas')
+async function open() {
+  const camera = new T.PerspectiveCamera(72, 1, 0.09, 1100)
+  camera.rotation.order = 'YXZ'
+  const { scene, palette, fabric, field } = await site((p) => (progress.value = p * 75))
+  status.textContent = 'Gewölbe und Licht werden aufgebaut'
+  progress.value = 84
+  const pipeline = engine(canvas, scene, camera, palette, field)
+  let dirty = true,
+    index = 0,
+    fly = false
+  const sound = ui<HTMLButtonElement>('#sound')
+  const audio = acoustics(sound, camera)
+  const gait = new Gait()
+  const keys = new Set<string>()
+  const dialog = ui<HTMLDialogElement>('dialog')
+  const tip = ui('#tip')
+  const controls = ui('main')
+  let walk: Walk | undefined
+  let stop = 0
+  const back = ui<HTMLButtonElement>('#back')
+  const next = ui<HTMLButtonElement>('#next')
+  function showStop() {
+    const end = !!walk && stop === walk.stops.length - 1
+    ui('#number').textContent = walk
+      ? walk.title + '  /  ' + (stop + 1) + ' von ' + walk.stops.length
+      : 'Standpunkt ' + String(index + 1).padStart(2, '0') + ' / ' + route.length
+    ui('#leave').hidden = !walk
+    ui('#observation').hidden = !walk
+    controls.classList.toggle('walking', !!walk)
+    if (walk) {
+      ui('#observation p').textContent = walk.stops[stop].note
+      ui('#steps').replaceChildren(
+        ...walk.stops.map((station, i) => {
+          const b = document.createElement('button')
+          b.setAttribute('aria-current', String(i === stop))
+          b.setAttribute('aria-label', route[station.place][0])
+          b.title = route[station.place][0]
+          b.onclick = () => goToStop(i)
+          return b
+        }),
+      )
+    }
+    back.disabled = !!walk && stop === 0
+    next.classList.toggle('finish', !!end)
+    next.textContent = end ? 'Fertig ✓' : '→'
+    next.setAttribute('aria-label', end ? 'Rundgang abschließen' : 'Nächster Ort')
+  }
+  let timeout = 0
+  function wake() {
+    controls.classList.remove('quiet')
+    clearTimeout(timeout)
+    timeout = window.setTimeout(() => controls.classList.add('quiet'), walk ? 12500 : 5200)
+  }
+  for (const event of ['pointermove', 'keydown', 'focusin', 'click']) addEventListener(event, wake)
+  wake()
+  const p = camera.position
+  let level = 0
+  const setFlight = (flight: boolean) => {
+    gait.reset()
+    fly = flight
+    if (!fly) {
+      level = landing(p.x, p.z, p.y)
+      p.y = level + 1.67
+    }
+    ui('#mode span').textContent = fly ? 'Fliegen' : 'Gehen'
+    ui('#mode').setAttribute('aria-label', 'Flugmodus')
+    ui('#mode').setAttribute('aria-pressed', String(fly))
+    dirty = true
+  }
+  // The initial approach uses the same horizontal axis and collision solver as walking.
+  const arrival = ui('#arrival'),
+    enter = ui<HTMLButtonElement>('#enter')
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  let guided = false,
+    frameApproach = false,
+    elapsed = 0
+  function takeControl() {
+    if (guided) {
+      arrival.classList.remove('travelling')
+      enter.innerHTML = 'Hineingehen <span aria-hidden="true">↑</span>'
+    }
+    guided = false
+    frameApproach = false
+    arrival.hidden = true
+  }
+  const { pitch: startPitch, fov: approachFov } = firstLens
+  let initialPitch = startPitch,
+    initialYaw = firstLens.yaw,
+    initialLens = approachFov
+  function followApproach(x: number) {
+    const pose = approach(x, { pitch: initialPitch, yaw: initialYaw, fov: initialLens })
+    camera.rotation.x = pose.pitch
+    camera.fov = pose.fov
+    if (guided) camera.rotation.y = pose.yaw
+    camera.updateProjectionMatrix()
+  }
+  function markLocation(title: string) {
+    ui('h1').textContent = title
+    showStop()
+    document
+      .querySelectorAll('#links button')
+      .forEach((node, n) => node.setAttribute('aria-current', String(n === index)))
+  }
+  const passage = ui<HTMLButtonElement>('#passage')
+  let escort: Escort | undefined
+  let goal: Destination | undefined
+  const nearby = () => {
+    if (fly || walk || guided || !arrival.hidden || !ui('#sculpture').hidden) return
+    if (level >= 64.99 || (level > 0 && Math.abs(p.x) > 23)) return destinations.find((d) => d.index === 3)
+    if (level <= 0.001 && Math.abs(Math.abs(p.x) - liftX) < 1.84 && p.z < liftZ - 1.33 && p.z > liftZ - 5.22)
+      return tower(Math.sign(p.x))
+    if (Math.abs(p.x - 19) < 2.87 && Math.abs(p.z + 6.77) < 2.8)
+      return destinations.find((d) => d.index === (level < 7 ? 12 : 14))
+  }
+  function showPassage() {
+    const offer = escort ? undefined : nearby()
+    const label = escort?.riding
+      ? escort.paused
+        ? 'Weiterfahren · E'
+        : 'Aufzug ↑  ' + Math.round(level) + ' m  ·  Pause'
+      : escort
+        ? (escort.stairs ? 'Treppe' : 'Zu Fuß') + ' · ' + goal!.name + '  ·  Stopp'
+        : offer
+          ? (Math.abs(p.x) > 23 && level > 0
+              ? 'Abstieg ins Querschiff'
+              : offer.height === 65
+                ? 'Aufzug ↑ 65 m'
+                : offer.name) + '  ·  E'
+          : ''
+    if (passage.hidden !== !label) passage.hidden = !label
+    if (label && passage.textContent !== label) passage.textContent = label
+  }
+  function halt() {
+    if (escort && goal) {
+      markLocation(level > 0 ? (Math.abs(p.x) > 23 ? 'Glockenturm' : 'Wendeltreppe') : 'Freie Erkundung')
+    }
+    escort?.stop()
+    escort = undefined
+    goal = undefined
+    gait.reset()
+    dirty = true
+    passage.hidden = true
+  }
+  function guideTo(dest: Destination) {
+    if (fly || escort?.riding) return
+    const legs = journey([p.x, p.z], level, dest, fabric.bounds)
+    if (!legs) {
+      panel('foot')
+      ui('#explain').textContent =
+        'Hier ist zu wenig Platz für die Wegführung. Geh ein paar Schritte vom Rand weg und wähle das Ziel erneut.'
+      return
+    }
+    takeControl()
+    walk = undefined
+    ui('#sculpture').hidden = true
+    dialog.close()
+    keys.clear()
+    canvas.focus()
+    tip.hidden = true
+    goal = dest
+    escort = new Escort(legs, pipeline.setLift)
+    markLocation(dest.name)
+    ui('#number').textContent = 'Unterwegs zu Fuß'
+    showPassage()
+    dirty = true
+  }
+  function action() {
+    if (escort?.riding) escort.paused = !escort.paused
+    else if (escort) halt()
+    else {
+      const offer = nearby()
+      if (offer) guideTo(offer)
+    }
+    showPassage()
+    canvas.focus()
+  }
+  passage.onclick = action
+  ui('#all').onclick = () => panel()
+  ui('#onfoot').onclick = ui('#directions').onclick = () => panel('foot')
+  for (const d of destinations) {
+    const b = document.createElement('button')
+    b.textContent = d.name
+    b.onclick = () => guideTo(d)
+    ui('#targets').append(b)
+  }
+
+  const distances = [ui('#street'), ui('#group'), ui('#closeup')]
+  const groups = [ui('#hope'), ui('#birth'), ui('#faith')]
+  const portalLinks = ['#hoffnungsportal', '#geburtsportal', '#glaubensportal']
+  let subject = 1,
+    range = 0
+  const visit = (next: number, detail = 0, group = 1) => {
+    halt()
+    takeControl()
+    index = (next + route.length) % route.length
+    const [title, eye, target] = route[index]
+    const outside = index === 7 && detail === 0
+    arrival.hidden = !outside || !!walk
+    frameApproach = outside && !reducedMotion.matches
+    initialPitch = startPitch
+    initialLens = approachFov
+    ui('#sculpture').hidden = index !== 7 || !arrival.hidden
+    subject = group
+    range = detail
+    groups.forEach((button, i) => button.setAttribute('aria-pressed', String(detail > 0 && group === i)))
+    distances.forEach((button, i) => button.setAttribute('aria-pressed', String(i === detail)))
+    p.set(...eye)
+    camera.fov = outside ? approachFov : index === 8 ? 86 : index === 0 ? 61 : 72
+    camera.lookAt(...target)
+    if (index === 7 && detail) {
+      const focus = new T.Vector3(
+        34.1,
+        detail === 1 ? 15.282 : [15.71, 15.216, 15.767][group],
+        -60 - 9.5 * (group - 1) + (detail === 2 && group === 0 ? 0.48 : 0),
+      )
+      const distance = detail === 1 ? 10 : 2
+      const offset = new T.Vector3(
+        1,
+        detail === 1 ? -0.16 : -0.045,
+        detail === 1 ? 0.135 : [-0.081, -0.065, 0.145][group],
+      )
+      p.copy(focus).addScaledVector(offset.normalize(), distance)
+      camera.lookAt(focus)
+      camera.fov = detail === 1 ? 36 : [73, 83, 64][group]
+    }
+    camera.updateProjectionMatrix()
+    setFlight(p.y > 2 && !landing(p.x, p.z, p.y))
+    markLocation(detail ? ['Flucht nach Ägypten', 'Geburt Jesu', 'Maria und Elisabeth'][group] : title)
+    keys.clear()
+    showTime(false)
+    dialog.close()
+    canvas.focus()
+    if (ui('aside').hidden) tip.hidden = true
+  }
+  ui('#reliefs').onclick = () => visit(7, 1)
+  enter.onclick = () => {
+    if (guided) takeControl()
+    else {
+      initialPitch = camera.rotation.x
+      initialLens = camera.fov
+      initialYaw =
+        Math.PI / 2 +
+        Math.atan2(Math.sin(camera.rotation.y - Math.PI / 2), Math.cos(camera.rotation.y - Math.PI / 2))
+      frameApproach = !reducedMotion.matches
+      if (reducedMotion.matches) camera.rotation.y = Math.PI / 2
+      keys.clear()
+      elapsed = 0
+      guided = true
+      arrival.classList.add('travelling')
+      enter.textContent = 'Anhalten · Esc'
+      tip.hidden = true
+      showTime(false)
+    }
+    canvas.focus()
+  }
+  distances.forEach((button, i) => (button.onclick = () => visit(7, i, subject)))
+  groups.forEach((button, i) => (button.onclick = () => visit(7, range || 1, i)))
+  function leave() {
+    showTime(false)
+    walk = undefined
+    showStop()
+    canvas.focus()
+  }
+  let manualHour = false
+  function freeVisit(i: number) {
+    const next = (i + route.length) % route.length
+    if (!manualHour) {
+      if (next === 5) setHour(17.25)
+      else if (next === 6) setHour(11.75)
+      else if (index === 5 || index === 6) setHour(8)
+    }
+    walk = undefined
+    visit(i)
+  }
+  function goToStop(i: number) {
+    if (!walk) return
+    stop = i
+    const station = walk.stops[i]
+    setHour(station.hour)
+    visit(station.place)
+  }
+  function step(by: number) {
+    if (!walk) freeVisit(index + by)
+    else if (stop + by === walk.stops.length) leave()
+    else if (stop + by >= 0) goToStop(stop + by)
+  }
+  for (const [i, trip] of walks.entries()) {
+    const b = document.createElement('button')
+    b.innerHTML = `<img alt="" loading="lazy" src="${import.meta.env.BASE_URL}walks/${trip.cover}.jpg">
+      <span><small>0${i + 1} &nbsp; / &nbsp; 5 Orte</small><strong>${trip.title}</strong>${trip.description}</span>
+      <span class="start">Rundgang starten <span>→</span></span>`
+    b.onclick = () => {
+      walk = trip
+      goToStop(0)
+    }
+    ui('#choices').append(b)
+  }
+  const dots = document.querySelector('#dots')!
+  const pins = [
+    [-40, 43],
+    [44, 39],
+    [-33, 2],
+    [0, -13],
+    [-12, -49],
+    [-91, -5],
+    [6, 88],
+    [50, -40],
+    [105, 1],
+    [64, 18],
+    [-86, 99],
+    [149, -145],
+    [45, 10],
+    [82, -37],
+    [8, 55],
+  ]
+  route.forEach(([name, [x, , z]], i) => {
+    const button = document.createElement('button')
+    button.innerHTML = '<small>' + String(i + 1).padStart(2, '0') + '</small>' + name
+    button.onclick = () => freeVisit(i)
+    ui('#links').append(button)
+    const [a, b] = pins[i]
+    const group = document.createElementNS(dots.namespaceURI!, 'g')
+    group.innerHTML = `<line x1="${x}" y1="${z + 45}" x2="${a}" y2="${b}"/><circle cx="${a}" cy="${b}" r="14"/><text x="${a}" y="${b}">${i + 1}</text>`
+    group.addEventListener('click', () => freeVisit(i))
+    dots.append(group)
+  })
+  const showTime = (visible: boolean) => {
+    ui('#sun').hidden = !visible
+    ui('#clock').setAttribute('aria-expanded', String(visible))
+  }
+  const panel = (section: 'places' | 'instructions' | 'selection' | 'foot' = 'places') => {
+    if (guided) takeControl()
+    keys.clear()
+    controls.hidden = false
+    showTime(false)
+    if (section === 'foot') {
+      ui('#explain').textContent = fly
+        ? 'Du bist im Flugmodus. Geh mit F an einer freien Stelle zu Boden oder wähle auf der Ortskarte einen Ausgangspunkt.'
+        : escort?.riding
+          ? 'Beende zuerst die Aufzugfahrt.'
+          : 'Wähle dein Ziel. Du gehst von hier aus los. Umschalt beschleunigt, Esc hält an. Zu den Türmen geht es mit dem Aufzug hinauf und über die Wendeltreppe hinunter.'
+      ui('#targets').hidden = fly || !!escort?.riding
+    }
+    const local = Math.abs(p.x) < 32 && p.z < 5 && p.z > -94
+    document.querySelector('#map')!.setAttribute('viewBox', local ? '-66 -65 132 130' : '-178 -180 356 360')
+    Array.from(dots.children).forEach((g, i) => {
+      g.classList.toggle('current', i === index)
+      g.setAttribute('display', local && i !== index && i >= 5 && i !== 12 && i !== 14 ? 'none' : 'inline')
+      g.querySelector('circle')!.setAttribute('r', local ? '5.4' : '12')
+    })
+    document.querySelector('#map')!.classList.toggle('inside', local)
+    for (const part of dialog.querySelectorAll('section')) part.hidden = part.id !== section
+    dialog.setAttribute('aria-label', ui('#' + section + ' h2').textContent!)
+    dialog.scrollTop = 0
+    document
+      .querySelector('#compass')!
+      .setAttribute(
+        'transform',
+        `translate(${p.x} ${p.z + 45}) rotate(${(-camera.rotation.y * 180) / Math.PI}) scale(${local ? 0.44 : 1})`,
+      )
+    if (!dialog.open) dialog.showModal()
+    ui('#close').focus()
+  }
+  const toggle = () => {
+    if (escort?.riding) return
+    halt()
+    takeControl()
+    if (fly && !landing(p.x, p.z, p.y) && (!free(p.x, p.z, fabric.bounds) || upperStep(p.x, p.z, 0) !== 0))
+      panel()
+    else setFlight(!fly)
+  }
+  ui('#mode').onclick = toggle
+  ui('#menu').onclick = () => panel()
+  ui('#guide').onclick = () => panel('instructions')
+  ui('#walks').onclick = () => panel('selection')
+  ui('#all-places').onclick = () => panel()
+  ui('#leave').onclick = leave
+  ui('#close').onclick = () => dialog.close()
+  next.onclick = () => step(1)
+  back.onclick = () => step(-1)
+  ui('#clock').onclick = () => showTime(ui('#sun').hidden)
+  ui('#full').hidden = !document.fullscreenEnabled
+  ui('#full').onclick = () =>
+    document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+  const slider = ui<HTMLInputElement>('input')
+  const presets = document.querySelectorAll<HTMLButtonElement>('#sun button')
+  for (const b of presets)
+    b.onclick = () => {
+      manualHour = true
+      setHour(Number(b.dataset.hour))
+    }
+  function setHour(t: number) {
+    slider.valueAsNumber = t
+    for (const b of presets) b.setAttribute('aria-pressed', String(Number(b.dataset.hour) === t))
+    ui('time').textContent =
+      String(Math.floor(t)).padStart(2, '0') + ':' + String((t % 1) * 60).padStart(2, '0')
+    slider.setAttribute('aria-valuetext', ui('time').textContent! + ' Uhr')
+    if (palette.time.value !== t) pipeline.setTime(t)
+    dirty = true
+  }
+  slider.oninput = () => {
+    manualHour = true
+    setHour(slider.valueAsNumber)
+  }
+  setHour(slider.valueAsNumber)
+  let pointer: number | undefined
+  const rotate = (yaw: number, pitch: number) => {
+    camera.rotation.y += yaw
+    camera.rotation.x = T.MathUtils.clamp(camera.rotation.x + pitch, -1.564, 1.564)
+    dirty = true
+  }
+  canvas.onwheel = (e) => {
+    e.preventDefault()
+    if (guided) takeControl()
+    frameApproach = false
+    camera.fov = T.MathUtils.clamp(camera.fov * Math.exp(0.001 * e.deltaY), 24, 89)
+    camera.updateProjectionMatrix()
+    tip.hidden = true
+    dirty = true
+  }
+  canvas.onpointerdown = (e) => {
+    pointer = e.pointerId
+    canvas.setPointerCapture(pointer)
+    canvas.focus()
+    showTime(false)
+    tip.hidden = true
+  }
+  canvas.onpointermove = (e) => {
+    if (pointer === e.pointerId && (e.movementX || e.movementY)) {
+      if (guided) takeControl()
+      if (escort && !escort.riding) halt()
+      frameApproach = false
+      rotate(-e.movementX * 0.003, -e.movementY * 0.003)
+    }
+  }
+  canvas.onlostpointercapture = () => (pointer = undefined)
+  addEventListener('blur', () => {
+    keys.clear()
+    pointer = undefined
+    if (guided) takeControl()
+  })
+  addEventListener('keydown', (e) => {
+    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || dialog.open) return
+    if (e.code === 'KeyB') panel('foot')
+    if (e.code === 'KeyE' && !fly && !passage.hidden) {
+      action()
+      return
+    }
+    if (e.code === 'Escape') {
+      if (escort?.riding) escort.paused = !escort.paused
+      else if (escort) halt()
+      if (guided) takeControl()
+      showTime(false)
+      ui('main').hidden = false
+      canvas.focus()
+      return
+    }
+    if (e.target === slider) return
+    tip.hidden = true
+    if (e.code === 'KeyT') sound.click()
+    if (e.code === 'KeyF') toggle()
+    if (e.code === 'KeyM') panel()
+    if (e.code === 'KeyG') panel('selection')
+    if (e.code === 'KeyP') step(-1)
+    if (e.code === 'KeyN') step(1)
+    if (e.code === 'KeyR') visit(index)
+    if (e.code === 'KeyH') {
+      ui('main').hidden = !ui('main').hidden
+      canvas.focus()
+    }
+    if (/^(Arrow(Left|Right|Down|Up)|Key[WASDQEIJKL]|Shift(Left|Right))$/.test(e.code)) {
+      if (!e.code.startsWith('Shift')) {
+        if (escort?.riding) return
+        if (escort) halt()
+        if (guided || !['KeyW', 'ArrowUp', 'KeyS', 'ArrowDown'].includes(e.code)) takeControl()
+        arrival.hidden = true
+      }
+      keys.add(e.code)
+    }
+  })
+  addEventListener('keyup', (e) => keys.delete(e.code))
+  const pressed = (...list: string[]) => Number(list.some((code) => keys.has(code)))
+  function move(dt: number) {
+    rotate(dt * (pressed('KeyJ') - pressed('KeyL')), dt * (pressed('KeyI') - pressed('KeyK')))
+    const yaw = camera.rotation.y
+    const side = pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft')
+    const fwd = guided ? 1 : pressed('KeyW', 'ArrowUp') - pressed('KeyS', 'ArrowDown')
+    const vertical = fly ? pressed('KeyE') - pressed('KeyQ') : 0
+    const walkingSpeed = guided ? Math.min(2.32, 0.36 + elapsed * 2, Math.sqrt(4 * Math.max(0, p.x))) : 2.05
+    const speed =
+      (dt * (fly ? 11 : walkingSpeed) * (pressed('ShiftLeft', 'ShiftRight') ? 3 : 1)) /
+      Math.max(1, Math.hypot(side, fwd, vertical))
+    const dx = guided ? -Math.min(p.x, speed) : (side * Math.cos(yaw) - fwd * Math.sin(yaw)) * speed,
+      dz = guided ? 0 : (-fwd * Math.cos(yaw) - side * Math.sin(yaw)) * speed
+    if (fly)
+      p.set(
+        T.MathUtils.clamp(p.x + dx, -200, 200),
+        T.MathUtils.clamp(p.y + vertical * speed, 1, 230),
+        T.MathUtils.clamp(p.z + dz, -245, 155),
+      )
+    else {
+      const before = p.x
+      const [x, z, next] = slide(p.x, p.z, dx, dz, fabric.bounds, level)
+      p.set(x, next + 1.67, z)
+      level = next
+      if (frameApproach) followApproach(x)
+      if (guided) {
+        elapsed += dt
+        if (x <= 0.001 || (dx < 0 && Math.abs(x - before) < 1e-6)) takeControl()
+      }
+      if (!walk && Math.abs(z + 60) < 4) {
+        if (index === 7 && before >= 28.9 && x < 28.9) {
+          ui('#sculpture').hidden = true
+          markLocation('Querschiff')
+        }
+        if (index === 7 && before >= 7.5 && x < 7.5) {
+          index = 2
+          markLocation(route[2][0])
+        }
+        if ((index === 2 || index === 7) && before < 30.9 && x >= 30.9) {
+          index = 7
+          markLocation(route[7][0])
+        }
+      }
+      if (frameApproach && x <= 0) frameApproach = false
+    }
+  }
+  let refinement = 0
+  let last = performance.now()
+  function frame(now: number) {
+    const dt = Math.min((now - last) / 1000, 0.07)
+    const x = p.x,
+      z = p.z
+    if (escort) {
+      if (!dialog.open && !escort.paused) {
+        level = escort.advance(camera, level, dt, !!pressed('ShiftLeft', 'ShiftRight'), reducedMotion.matches)
+        dirty = true
+        if (escort.done) {
+          const d = goal!
+          escort = undefined
+          goal = undefined
+          index = d.index
+          markLocation(d.name)
+          wake()
+        }
+      }
+    } else if (keys.size || guided) move(dt)
+    if (dirty || escort) showPassage()
+    if (!fly && gait.advance(Math.hypot(p.x - x, p.z - z), dt, audio.step) && !reducedMotion.matches)
+      dirty = true
+    last = now
+    if (dirty) {
+      fabric.updateDetails(p, camera.fov, canvas.height)
+      audio.follow()
+      if (fly || reducedMotion.matches) pipeline.render()
+      else gait.draw(camera, pipeline.render)
+      dirty = false
+      refinement = 1
+    } else if (refinement > 0 && refinement < pipeline.samples) pipeline.render(refinement++)
+    requestAnimationFrame(frame)
+  }
+  const resize = () => {
+    pipeline.resize()
+    dirty = true
+  }
+  addEventListener('resize', resize)
+  resize()
+  function openLink() {
+    manualHour = false
+    walk = undefined
+    const group = portalLinks.indexOf(location.hash)
+    const study = studies[location.hash]
+    if (location.hash === '#turm' || location.hash === '#westturm') {
+      const east = location.hash === '#turm'
+      setHour(east ? 8 : 16.5)
+      visit(3)
+      p.set(east ? liftX : -liftX, 1.67, liftZ - 4.05)
+      camera.lookAt(p.x, 1.49, liftZ)
+      markLocation(east ? 'Aufzug · Geburt' : 'Aufzug · Passion')
+      tip.hidden = true
+    } else if (study) {
+      const [station, [name, eye, target], lens, hour] = study
+      setHour(hour)
+      visit(station)
+      takeControl()
+      p.set(...eye)
+      camera.lookAt(...target)
+      camera.fov = lens
+      camera.updateProjectionMatrix()
+      setFlight(Math.abs(p.y - 1.67) > 0.001)
+      markLocation(name)
+      tip.hidden = true
+    } else if (group !== -1) {
+      setHour(7.5)
+      visit(7, 1, group)
+      tip.hidden = true
+    } else {
+      setHour(8)
+      visit(7)
+      const marker = viewpoints.find(([name]) => location.hash === '#' + name)
+      if (marker && marker[1] !== 64) {
+        const x = marker[1]
+        const pose = approach(x)
+        p.set(x, 1.67, -60)
+        camera.rotation.set(pose.pitch, pose.yaw, 0, 'YXZ')
+        camera.fov = pose.fov
+        camera.updateProjectionMatrix()
+        tip.hidden = true
+        if (x === 0) {
+          index = 2
+          takeControl()
+          markLocation(route[2][0])
+        } else if (x < 28.9) markLocation('Querschiff')
+        else markLocation(x < 36 ? 'Schwelle' : 'Mittelportal')
+      }
+    }
+  }
+  for (const [hash, [, [name]]] of Object.entries(studies)) {
+    if (hash === '#eixample') continue
+    const button = document.createElement('button')
+    button.textContent = name
+    button.onclick = () => {
+      history.replaceState(null, '', hash)
+      openLink()
+    }
+    ui('#studies').appendChild(button)
+  }
+  addEventListener('hashchange', openLink)
+  openLink()
+  progress.value = 98
+  await new Promise(requestAnimationFrame)
+  frame(performance.now())
+  ui('aside').hidden = true
+  wake()
+  setTimeout(() => (tip.hidden = true), 7300)
+}
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault()
+  ui('aside').hidden = false
+  status.textContent = 'Grafik wird wiederhergestellt…'
+})
+canvas.addEventListener('webglcontextrestored', () => location.reload())
+open().catch((err) => {
+  console.error(err)
+  status.textContent = 'Laden fehlgeschlagen. WebGL 2 und Verbindung prüfen.'
+  const retry = document.createElement('button')
+  retry.textContent = 'Erneut versuchen'
+  retry.onclick = () => location.reload()
+  ui('aside').append(retry)
+})

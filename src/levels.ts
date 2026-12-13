@@ -1,0 +1,212 @@
+import * as T from 'three'
+import { circle, Fabric, type XYZ } from './fabric'
+import type { Palette } from './atelier'
+import { ascent, onBridge, towerHeight, towerStep, towerTread } from './ascent'
+// Both slab ends must stay behind the lancet glass (|x| = 22.5) and
+// its inner mullions (x = 22.178). The walkable strip ends at 21 m.
+export const galleryInner = 15.5,
+  galleryOuter = 22.04
+export const galleryCentre = (galleryInner + galleryOuter) / 2,
+  galleryWidth = galleryOuter - galleryInner
+export const gallery = 15.33,
+  bridge = towerHeight,
+  turns = 3
+const stairX = 19,
+  stairZ = -4
+const start = -Math.PI / 2
+const pitch = gallery / (turns * circle)
+export function landing(x: number, z: number, y: number) {
+  const step = towerTread(x, z, y - 1.67)
+  if (step !== null) return step
+  if (y > 62 && y < 72 && onBridge(x, z)) return bridge
+  if (y > 14 && y < 22 && onGallery(x, z)) return gallery
+  return 0
+}
+function onGallery(x: number, z: number) {
+  return x > 16.35 && x < 21.0 && z > -44.4 && z < -6.42
+}
+// Unwrap the polar angle to the turn closest to the previous foot height.
+export function tread(x: number, z: number, previous: number) {
+  const u = x - stairX,
+    v = z - stairZ,
+    r = Math.hypot(u, v)
+  if (r < 1.04 || r > 2.55) return null
+  const angle = Math.atan2(v, u) - start
+  const t = angle + circle * Math.round((previous / pitch - angle) / circle)
+  const height = t * pitch
+  if (height < -0.21 || height > gallery + 0.21 || Math.abs(height - previous) > 0.39) return null
+  return T.MathUtils.clamp(height, 0, gallery)
+}
+export function upperStep(x: number, z: number, previous: number) {
+  if (Math.abs(x) > 23 && Math.abs(z + 60) < 10) return towerStep(x, z, previous)
+  const stair = tread(x, z, previous)
+  if (stair !== null) return stair
+  if (previous >= gallery - 0.26 && onGallery(x, z)) return gallery
+  if (previous < 0.18 && Math.hypot(x - stairX, z - stairZ) > 2.54) return 0
+  return null
+}
+export function levels(f: Fabric, m: Palette) {
+  const stud = new T.OctahedronGeometry(0.98)
+  const n = 96
+  const step = new T.Shape()
+  step.moveTo(0.59, -0.062)
+  step.lineTo(2.66, -0.264)
+  step.lineTo(2.66, 0.264)
+  step.lineTo(0.59, 0.062)
+  const slab = new T.ExtrudeGeometry(step, {
+    depth: 0.17,
+    bevelEnabled: true,
+    bevelThickness: 0.012,
+    bevelSize: 0.012,
+    bevelSegments: 3,
+  })
+  slab.rotateX(-Math.PI / 2)
+  const at = (k: number, r: number, off: number): XYZ => {
+    const a = start + (circle * k * turns) / n
+    return [stairX + r * Math.cos(a), (gallery * k) / n + off, stairZ + r * Math.sin(a)]
+  }
+  f.line(m.blocks, [stairX, 0, stairZ], [stairX, 16.39, stairZ], 0.85)
+  for (let i = 0; i < 16; i++) f.line(m.ivory, [19, i, -4], [19, i + 0.057, -4], 0.89)
+  for (let i = 0; i < n; i++) {
+    const a = start + (circle * i * turns) / n
+    f.add(m.ivory, slab, [stairX, (gallery * i) / n - 0.145, stairZ], [1, 1, 1], -a)
+    f.line(m.gold, at(i - 0.48, 1, 0.046), at(i - 0.48, 2.58, 0.046), 0.013)
+    for (const r of [0.86, 2.62]) {
+      if (r > 2 && (i < 3 || i > 92)) continue
+      f.line(m.iron, at(i, r, 0), at(i, r, 1.08), 0.033)
+      f.line(m.timber, at(i, r, 1.08), at(i + 1, r, 1.08), 0.061)
+    }
+  }
+  f.box(m.paving, [galleryCentre, 15.0, -25.75], [galleryWidth, 0.66, 38.5])
+  for (const z of [-44.95, -6.49]) {
+    for (let i = 0; i < 29; i++) {
+      const spacing = (galleryWidth - 0.1) / 29
+      const x = galleryInner + 0.05 + spacing * i
+      if (z > -10 && Math.abs(x - stairX) < 1) continue
+      f.line(m.iron, [x, gallery, z], [x, 16.57, z], 0.026)
+      f.line(m.gold, [x, 16.57, z], [x + spacing, 16.57, z], 0.034)
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    const z = -10 - i * 6
+    f.box(m.timber, [21.51, 15.8, z], [0.48, 0.14, 4.2])
+    f.box(m.timber, [21.71, 16.1, z], [0.14, 0.68, 4.2])
+    for (const sign of [-1, 1]) f.box(m.timber, [21.51, 15.55, z + sign * 1.97], [0.49, 0.5, 0.11])
+  }
+  ascent(f, m)
+  for (const side of [-1, 1]) belfryRailings(f, m, stud, side)
+}
+
+function belfryRailings(f: Fabric, m: Palette, stud: T.BufferGeometry, side: number) {
+  for (const x of [23.48 * side, 28.52 * side]) {
+    f.line(m.gold, [x, 66.21, -67.4], [x, 66.21, -52.6], 0.072)
+    for (let k = 0; k <= 48; k++) {
+      const z = -67.4 + (k * 14.8) / 48
+      f.line(m.iron, [x, 65, z], [x, 66.21, z], 0.033)
+    }
+    f.arch(m.ivory, [x, 60.3, -64.4], [x, 60.3, -55.6], [x, 68, -60], 0.37)
+  }
+  for (const z of [-67.36, -52.64]) {
+    f.line(m.gold, [23.48 * side, 66.21, z], [28.52 * side, 66.21, z], 0.072)
+    for (let i = 0; i <= 18; i++)
+      f.line(m.iron, [side * (23.48 + i * 0.28), 65, z], [side * (23.48 + i * 0.28), 66.21, z], 0.03)
+  }
+  const bronze = m.brass
+  const bell = new T.LatheGeometry(
+    [
+      [1.08, 0],
+      [1.09, 0.09],
+      [0.94, 0.17],
+      [0.82, 0.32],
+      [0.71, 0.61],
+      [0.62, 1.29],
+      [0.59, 1.48],
+      [0.53, 1.58],
+      [0.17, 1.7],
+      [0.03, 1.7],
+      [0.03, 1.59],
+      [0.42, 1.52],
+      [0.52, 1.26],
+      [0.62, 0.58],
+      [0.79, 0.17],
+      [0.89, 0],
+      [1.08, 0],
+    ].map(([r, y]) => new T.Vector2(r, y)),
+    64,
+  )
+  for (const z of [-64.4, -55.6]) {
+    // Fill the transition from a fluted tower to a square bridge. An open
+    // cylinder leaves a clear well for both the stair and the lift car.
+    const lower = side > 0 ? 60.95 : 63.22
+    const upper = side > 0 ? 70.03 : 73
+    f.add(m.spire, new T.CylinderGeometry(2.89, 3.29, 64.44 - lower, 60, 1, true), [
+      side * 26,
+      (lower + 64.44) / 2,
+      z,
+    ])
+    for (const h of [lower, 64.25, 64.41]) {
+      f.add(
+        m.ivory,
+        new T.TorusGeometry(h === lower ? 3.29 : 2.94, 0.094, 6, 54),
+        [side * 26, h, z],
+        [1, 1, 1],
+        new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2),
+      )
+    }
+    if (side < 0) f.line(m.spire, [26 * side, 70.62, z], [26 * side, upper, z], 2.81)
+    f.line(m.blocks, [26 * side, 69.65, z], [26 * side, 70.68, z], 3.44)
+    f.line(m.ivory, [26 * side, 69.53, z], [26 * side, 69.78, z], 3.55)
+    f.box(m.timber, [26 * side, 69.33, z], [6.27, 0.39, 0.51])
+    // The smaller bell hangs beside the lift head. The main bell and
+    // clapper sit over the solid stair core, clear of the visitor route.
+    const small = z > -60
+    const scale = small ? 0.575 : 1
+    const at = (x: number, y: number, d = 0): XYZ => [
+      side * ((small ? 27.79 : 25.31) + scale * x),
+      69.13 + scale * (y - 69.13),
+      z + scale * d,
+    ]
+    f.add(bronze, bell, at(0, 67.21), [scale, scale, scale])
+    f.box(m.timber, at(0, 69.02), [2.38 * scale, 0.25 * scale, 0.58 * scale])
+    for (const sign of [-1, 1]) {
+      const x = sign * 0.75
+      f.box(m.iron, at(x, 69.19), [0.133 * scale, 0.73 * scale, 0.66 * scale])
+      for (const face of [-1, 1]) {
+        f.line(m.iron, at(x, 69.29, 0.34 * face), at(0.31 * sign, 68.85, 0.09 * face), 0.049 * scale)
+        for (const y of [69.05, 69.39])
+          f.jewel(bronze, at(x, y, 0.34 * face), [0.053 * scale, 0.053 * scale, 0.032 * scale])
+      }
+      f.arch(m.iron, at(0, 68.86), at(sign * 0.43, 68.86), at(sign * 0.17, 69.3), 0.057 * scale)
+    }
+    for (let j = 0; j < 36; j++) {
+      const a = (j * circle) / 36
+      f.add(
+        m.gold,
+        stud,
+        at(Math.sin(a) * 0.646, 68.43, Math.cos(a) * 0.646),
+        [0.046 * scale, 0.075 * scale, 0.03 * scale],
+        a,
+      )
+    }
+    f.line(m.iron, at(0, 66.74), at(0, 67.08), 0.054 * scale)
+    f.jewel(m.iron, at(0, 66.74), [0.107 * scale, 0.104 * scale, 0.107 * scale])
+    f.line(m.iron, at(0, 67.01), at(0, 69.48), 0.114 * scale)
+    f.jewel(bronze, at(0, 67.18), [0.22 * scale, 0.23 * scale, 0.22 * scale])
+    for (const [h, r] of [
+      [0.13, 1.025],
+      [0.25, 0.89],
+      [1.33, 0.615],
+      [1.42, 0.604],
+    ]) {
+      f.add(
+        m.gold,
+        new T.TorusGeometry(r, 0.024, 6, 48),
+        at(0, 67.21 + h),
+        [scale, scale, scale],
+        new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2),
+      )
+    }
+    for (const x of [23.44, 28.56])
+      for (const d of [-1.45, 1.45]) f.line(m.ivory, [side * x, 63, z + d], [side * x, 74, z + d], 0.234)
+  }
+}

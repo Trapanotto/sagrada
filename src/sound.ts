@@ -1,0 +1,231 @@
+import { seed } from './fabric'
+import { enclosure } from './footfall'
+import { Vector3, type PerspectiveCamera } from 'three'
+
+// Original, synthesized foley. All times are seconds and positions are metres.
+function soundscape(ctx: AudioContext) {
+  const random = seed(3017),
+    sr = ctx.sampleRate
+  const bus = (volume: number) => {
+    const g = ctx.createGain()
+    g.gain.value = volume
+    return g
+  }
+  const master = bus(0),
+    stone = bus(0.57),
+    outdoors = bus(1),
+    wet = bus(0),
+    dry = bus(0.83)
+  const limiter = ctx.createDynamicsCompressor()
+  limiter.threshold.value = -13
+  limiter.ratio.value = 4
+  master.connect(limiter).connect(ctx.destination)
+  const impulse = ctx.createBuffer(2, Math.round(4.8 * sr), sr)
+  for (let channel = 0; channel < 2; channel++) {
+    const y = impulse.getChannelData(channel)
+    let low = 0
+    for (let i = 0; i < y.length; i++) {
+      const t = i / sr
+      low += 0.24 * (2 * random() - 1 - low)
+      if (t > 0.087) y[i] = low * Math.exp(-t * 1.58) * 0.27
+    }
+    // Discrete early arrivals from the side aisles before the diffuse vault tail.
+    for (const d of [8.2, 15.3, 22.4, 29.7, 37.4, 51.3, 67.1, 82.4]) {
+      y[Math.round((d / 343 + random() * 0.006) * sr)] =
+        (random() < 0.5 ? 1 : -1) * 1.4 * Math.exp(-d * 0.029)
+    }
+  }
+  const reverb = ctx.createConvolver()
+  reverb.buffer = impulse
+  stone.connect(reverb).connect(wet).connect(master)
+  stone.connect(dry).connect(master)
+  outdoors.connect(master)
+  const noise = () => 2 * random() - 1
+  function buffer(seconds: number, fn: (t: number) => number) {
+    const b = ctx.createBuffer(1, Math.floor(sr * seconds), sr)
+    const x = b.getChannelData(0)
+    for (let i = 0; i < x.length; i++) x[i] = fn(i / sr)
+    return b
+  }
+  function place(x: number, y: number, z: number, range: number) {
+    const p = ctx.createPanner()
+    p.panningModel = 'HRTF'
+    p.positionX.value = x
+    p.positionY.value = y
+    p.positionZ.value = z
+    p.refDistance = range
+    p.rolloffFactor = 0.89
+    return p
+  }
+  function voice(b: AudioBuffer, pan: PannerNode, target: GainNode, vol: number, rate = 1, loop = false) {
+    const source = ctx.createBufferSource()
+    source.buffer = b
+    source.playbackRate.value = rate
+    source.loop = loop
+    source.connect(bus(vol)).connect(pan).connect(target)
+    source.onended = () => {
+      source.disconnect()
+      pan.disconnect()
+    }
+    source.start()
+  }
+  const feet = Array.from({ length: 8 }, (_, i) => {
+    const freq = 82 + random() * 31
+    const delay = 0.058 + random() * 0.036
+    let low = 0,
+      mid = 0
+    return buffer(0.39, (t) => {
+      const n = noise()
+      low += 0.058 * (n - low)
+      mid += 0.34 * (n - mid)
+      const u = Math.max(0, t - delay)
+      const heel = Math.sin(6.283 * t * (freq + 44 * Math.exp(-t * 76))) * 0.344 + low * 0.89 + mid * 0.178
+      const toe = (mid * 0.229 + low * 0.56) * Math.min(1, u * 183) * Math.exp(-u * 32)
+      const grit = (n - mid) * Math.exp(-t * 19) * 0.055 * (i < 4 ? 1 : 0.32)
+      return Math.min(1, t * 566) * Math.exp(-t * 39) * heel + toe + Math.min(1, t * 124) * grit
+    })
+  })
+  // Two separate beds give the garden and street a bearing as the listener turns.
+  for (const [x, z, length, freq] of [
+    [61, -73, 11, 1160],
+    [57, -46, 14, 721],
+    [-68, -51, 17, 822],
+  ]) {
+    let low = 0,
+      air = 0
+    const b = buffer(length, (t) => {
+      const n = noise()
+      low += 0.009 * (n - low)
+      air += 0.086 * (n - air)
+      const wind =
+        0.49 + 0.13 * Math.sin((6.283 * t * 3) / length) + 0.18 * Math.sin((6.283 * t * 7) / length)
+      return (low * 0.29 + air * 0.029 * wind) * Math.min(1, t * 6, (length - t) * 6)
+    })
+    const filter = ctx.createBiquadFilter()
+    filter.frequency.value = freq
+    const gain = bus(0.77)
+    gain.connect(filter).connect(outdoors)
+    voice(b, place(x, 6, z, 11), gain, 1, 1, true)
+  }
+  // Distant cast bell. Inharmonic partials decay independently.
+  const bell = buffer(8.6, (t) => {
+    let value = 0
+    for (const [ratio, amp, fade] of bellModes)
+      value += amp * Math.cos(2 * Math.PI * 293.66 * ratio * t) * Math.exp(-fade * t)
+    return value * (1 - Math.exp(-213 * t)) * Math.min(1, 8.6 - t)
+  })
+  function strike() {
+    voice(bell, place(25, 67, -51, 28), outdoors, 0.137)
+  }
+  const first = setTimeout(strike, 2350),
+    repeat = setInterval(strike, 53000)
+  const look = new Vector3(),
+    up = new Vector3(),
+    listener = ctx.listener
+  function follow(camera: PerspectiveCamera) {
+    const { x, y, z } = camera.position
+    const interior = enclosure(x, y, z)
+    look.set(0, 0, -1).applyQuaternion(camera.quaternion)
+    up.set(0, 1, 0).applyQuaternion(camera.quaternion)
+    if (listener.positionX) {
+      listener.positionX.value = x
+      listener.positionY.value = y
+      listener.positionZ.value = z
+      listener.forwardX.value = look.x
+      listener.forwardY.value = look.y
+      listener.forwardZ.value = look.z
+      listener.upX.value = up.x
+      listener.upY.value = up.y
+      listener.upZ.value = up.z
+    } else {
+      listener.setPosition(x, y, z)
+      listener.setOrientation(look.x, look.y, look.z, up.x, up.y, up.z)
+    }
+    const t = ctx.currentTime
+    outdoors.gain.setTargetAtTime(1 - 0.924 * interior, t, 0.124)
+    wet.gain.setTargetAtTime(0.095 + 1.715 * interior, t, 0.107)
+    dry.gain.setTargetAtTime(0.896 - 0.197 * interior, t, 0.065)
+  }
+  return {
+    follow,
+    step(camera: PerspectiveCamera, side: number) {
+      const { x, y, z } = camera.position
+      const angle = camera.rotation.y
+      const pan = place(
+        x + side * 0.161 * Math.cos(angle),
+        y - 1.55,
+        z - side * 0.161 * Math.sin(angle),
+        1.45,
+      )
+      const inside = enclosure(x, y, z) > 0.49
+      const sample = Math.floor(4 * random()) + (inside ? 4 : 0)
+      voice(
+        feet[sample],
+        pan,
+        stone,
+        0.681 + 0.192 * random(),
+        0.921 + 0.126 * random() + (inside ? 0.119 : 0),
+      )
+    },
+    audible(enabled: boolean) {
+      master.gain.setTargetAtTime(enabled ? 0.83 : 0, ctx.currentTime, 0.021)
+    },
+    dispose() {
+      clearTimeout(first)
+      clearInterval(repeat)
+      void ctx.close()
+    },
+  }
+}
+const bellModes = [
+  [0.5, 0.23, 0.61],
+  [1, 0.19, 0.7],
+  [1.2, 0.148, 0.86],
+  [1.499, 0.096, 1.17],
+  [2.002, 0.09, 1.26],
+  [2.741, 0.078, 1.382],
+  [3.03, 0.048, 2.42],
+  [4.177, 0.057, 3.13],
+]
+
+export function acoustics(button: HTMLButtonElement, camera: PerspectiveCamera) {
+  let sound: ReturnType<typeof soundscape> | undefined
+  let context: AudioContext | undefined
+  let enabled = false,
+    timeout = 0
+  function update() {
+    clearTimeout(timeout)
+    const play = enabled && !document.hidden && document.hasFocus()
+    if (play) {
+      void context?.resume()
+      sound?.follow(camera)
+    } else if (context) timeout = window.setTimeout(() => void context?.suspend(), 185)
+    sound?.audible(play)
+    button.setAttribute('aria-pressed', String(enabled))
+    button.title = enabled ? 'Ton ausschalten (T)' : 'Raumklang einschalten (T)'
+  }
+  button.disabled = !window.AudioContext
+  button.onclick = () => {
+    if (!sound) {
+      context = new AudioContext({ latencyHint: 'interactive' })
+      sound = soundscape(context)
+    }
+    enabled = !enabled
+    update()
+    document.querySelector('canvas')?.focus()
+  }
+  addEventListener('focus', update)
+  addEventListener('blur', update)
+  document.addEventListener('visibilitychange', update)
+  addEventListener('pagehide', (e) => {
+    if (!e.persisted) sound?.dispose()
+  })
+  return {
+    follow() {
+      if (enabled) sound?.follow(camera)
+    },
+    step(side: number) {
+      if (enabled) sound?.step(camera, side)
+    },
+  }
+}

@@ -6,3 +6,6 @@ __pycache__/
 .DS_Store
 *.log
 .vite/
+view*.jpg
+.local/
+*.blend1
