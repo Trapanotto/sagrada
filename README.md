@@ -6,7 +6,7 @@ Ein frei begehbarer Architekturraum für leistungsfähige Desktoprechner mit 15 
 
 ## Vom Platz in die Basilika
 
-Der Start liegt vor der Geburtsfassade um 08:00 Uhr. Halte **W** oder **↑** gedrückt, um geradeaus durch das offene Mittelportal zu gehen. **Hineingehen** führt auf demselben Weg zur Vierung und wendet den Blick ins Langhaus. Mit **Esc**, einer Bewegungstaste oder Ziehen übernimmst du die Steuerung. Über **Orte → Geburtsfassade** kommst du wieder zum Ausgangspunkt.
+Der Start liegt vor der Geburtsfassade um 08:00 Uhr. Halte **W** oder **↑** gedrückt, um geradeaus durch das offene Mittelportal zu gehen. **Hineingehen** führt auf demselben Weg zur Vierung und wendet den Blick ins Langhaus. Mit **Esc**, einer Bewegungstaste oder Ziehen übernimmst du die Steuerung. Über **Orte → Fassaden → Geburtsfassade** kommst du wieder zum Ausgangspunkt.
 
 [Durch die Tür](docs/eingang.jpg) · [Querschiff](docs/querschiff.jpg) · [Ins Langhaus](docs/ankunft.jpg) · [Beurteilung und Vergleich](docs/BILDQUALITAET.md)
 
@@ -18,7 +18,7 @@ Die Abschnitte `#platz`, `#portal`, `#schwelle`, `#querschiff` und `#vierung` st
 
 Über **Rundgänge** oder **G** lassen sich drei Wege mit je fünf Stationen öffnen. „Licht im Stein“ führt durch das Innere, „Der Aufstieg“ bis zur Turmspitze und „Stadt und Fassade“ vom Teich über die Portale bis zum Eixample. Das [Entwicklungskonzept](docs/KONZEPT.md) beschreibt die gestalterischen Entscheidungen und nächsten Schritte.
 
-Mit **N** geht es weiter, mit **P** zurück. Über die fünf Striche lässt sich eine Station direkt wählen. Jede Station setzt eine eigene Uhrzeit. Über die Uhr kannst du Morgen, Mittag und Abend vergleichen oder die Zeit in Viertelstunden einstellen. Das Kreuz neben „Rundgänge“ beendet die Führung an Ort und Stelle. Die Karte **M** steht immer zur Verfügung. Die Wahl eines Orts auf der Karte führt in die freie Erkundung.
+Mit **N** geht es weiter, mit **P** zurück. Über die fünf Striche lässt sich eine Station direkt wählen. Jede Station setzt eine eigene Uhrzeit. Über die Uhr kannst du Morgen, Mittag und Abend vergleichen oder die Zeit in Viertelstunden einstellen. Das Kreuz neben „Rundgänge“ beendet die Führung an Ort und Stelle. Die Karte erreichst du über **M → Karte**. Die Wahl eines Orts auf der Karte führt in die freie Erkundung.
 
 ## Zu Fuß durch die Basilika
 
@@ -32,7 +32,7 @@ Die [Basilika beschreibt den Besuch der Türme](https://sagradafamilia.org/en/fa
 
 ## Drei Motive der Geburtsfassade
 
-Unter **Orte** die Geburtsfassade wählen oder den Rundgang „Stadt und Fassade“ öffnen. In der freien Erkundung zunächst **Skulpturen** öffnen. Am oberen Bildrand ein Motiv wählen. **Gruppe** zeigt den gesamten Bogen, **Detail** rückt an die Gesichter und Hände heran. Die Kamera fliegt dabei auf 10 m oder 2 m Abstand zum jeweiligen Blickziel. Der Wechsel zwischen Motiven behält den Abstand und das eingestellte Licht bei. **Platz** führt zurück auf den Boden.
+Unter **Orte → Fassaden** die Geburtsfassade wählen oder den Rundgang „Stadt und Fassade“ öffnen. In der freien Erkundung zunächst **Skulpturen** öffnen. Am oberen Bildrand ein Motiv wählen. **Gruppe** zeigt den gesamten Bogen, **Detail** rückt an die Gesichter und Hände heran. Die Kamera fliegt dabei auf 10 m oder 2 m Abstand zum jeweiligen Blickziel. Der Wechsel zwischen Motiven behält den Abstand und das eingestellte Licht bei. **Platz** führt zurück auf den Boden.
 
 Für den Direkteinstieg im Morgenlicht den passenden Pfad auf dem lokalen Server öffnen.
 
@@ -42,9 +42,15 @@ Für den Direkteinstieg im Morgenlicht den passenden Pfad auf dem lokalen Server
 | Geburt Jesu | `/#geburtsportal` | [Gruppe](docs/geburtsgruppe.jpg) · [Detail](docs/geburtsdetail.jpg) |
 | Maria und Elisabeth | `/#glaubensportal` | [Gruppe](docs/begegnung.jpg) · [Detail](docs/begegnungsdetail.jpg) |
 
+## Orte finden
+
+**M** öffnet die [Ortsauswahl](docs/orte.jpg). Wähle Innenraum, Fassaden, Türme, Garten oder Barcelona. Ein Klick auf den Namen bringt dich direkt zum Standort. An passenden Zielen kannst du im Gehmodus auch **Zu Fuß** wählen. Über **Karte** siehst du deinen Standort und deine Blickrichtung.
+
+Das Suchfeld durchsucht alle Bereiche, auch die eingeklappten Details. „Glories“ findet „Glòries“. **Enter** öffnet den ersten Treffer. **Esc** löscht zuerst die Eingabe und schließt bei leerer Suche das Menü.
+
 ## Aus der Nähe
 
-Unter **Orte → Aus der Nähe** stehen 33 zusätzliche Kamerapositionen zur Wahl. Mit der Maus und den Bewegungstasten lässt sich jede Position frei verlassen. Der [aktuelle Vorher-nachher-Vergleich](docs/vergleich/index.html?kunst#meer) zeigt sieben Bildpaare zu entfernten Gebäuden, Gewändern und Baumkronen. Der [vorige Vergleich](docs/vergleich/index.html?studien#kreuz) zeigt die Überarbeitung der Figuren, des Stadtraums und der Pflanzen. Zwei weitere Vergleiche zeigen Änderungen an [Fassaden und Garten](docs/vergleich/index.html?ausbau#west) sowie an [Figuren und Stadt](docs/vergleich/index.html?details#geburt).
+Unter **Orte → Bereich → Detailansichten** stehen 39 zusätzliche Kamerapositionen zur Wahl. Mit der Maus und den Bewegungstasten lässt sich jede Position frei verlassen. Der [aktuelle Vergleich](docs/vergleich/index.html?nah#profil) zeigt sieben Bildpaare zu Gesichtern, Fassaden und Blättern. Die [vorige Serie](docs/vergleich/index.html?kunst#meer) zeigt den Stand nach dem Ausbau von Stadt, Gewändern und Baumkronen. Der [vorige Vergleich](docs/vergleich/index.html?studien#kreuz) zeigt die Überarbeitung der Figuren, des Stadtraums und der Pflanzen. Zwei weitere Vergleiche zeigen Änderungen an [Fassaden und Garten](docs/vergleich/index.html?ausbau#west) sowie an [Figuren und Stadt](docs/vergleich/index.html?details#geburt).
 
 | Motiv | Pfad | Browseraufnahme |
 | --- | --- | --- |
@@ -72,6 +78,9 @@ Unter **Orte → Aus der Nähe** stehen 33 zusätzliche Kamerapositionen zur Wah
 | Fernstadt | `/#glories` und `/#dachmeer` | [Torre Glòries](docs/glories.jpg) · [Dächer im Abendlicht](docs/dachmeer.jpg) |
 | Gewänder | `/#saum` und `/#mantel` | [Ärmel der Harfenfigur](docs/saum.jpg) · [Unter dem Kreuz](docs/mantel.jpg) |
 | Unter Platanen | `/#krone`, `/#blatt` und `/#aeste` | [Morgenlicht](docs/krone.jpg) · [Am Zweig](docs/blatt.jpg) · [Licht im Laub](docs/aeste.jpg) |
+| Gesichter | `/#augen`, `/#andacht` und `/#schmerz` | [Harfenist](docs/augen.jpg) · [Engel](docs/andacht.jpg) · [Kreuzträger](docs/schmerz.jpg) |
+| Gegenlicht | `/#lichtblatt` | [Blattadern und Stiele](docs/lichtblatt.jpg) |
+| Teleansichten | `/#fenstermeer` und `/#patios` | [Fassaden im Morgenlicht](docs/fenstermeer.jpg) · [Torre Glòries](docs/patios.jpg) |
 
 ## Start
 
@@ -82,7 +91,7 @@ npm ci
 npm run dev
 ```
 
-Mit gedrückter Maustaste umsehen, mit dem Rad zoomen. WASD oder Pfeiltasten bewegen, Umschalt beschleunigt, IJKL drehen die Kamera. F schaltet den freien Flug ein, Q und E ändern die Höhe. M öffnet die Karte, R setzt die Ansicht zurück. H blendet die Bedienung aus, Escape stellt sie wieder her. Der Zeitregler verändert das Licht. Die Sonne ist künstlerisch eingestellt.
+Mit gedrückter Maustaste umsehen, mit dem Rad zoomen. WASD oder Pfeiltasten bewegen, Umschalt beschleunigt, IJKL drehen die Kamera. **F** schaltet den freien Flug ein. Halte die **Leertaste** zum Steigen oder **Strg (Ctrl)** zum Sinken. Alternativ funktionieren E und Q. M öffnet die Ortsauswahl, R setzt die Ansicht zurück. H blendet die Bedienung aus, Escape stellt sie wieder her. Der Zeitregler verändert das Licht. Die Sonne ist künstlerisch eingestellt.
 
 ## Prüfen
 

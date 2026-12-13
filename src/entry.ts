@@ -1,4 +1,5 @@
 import { Escort } from './escort'
+import { directory } from './directory'
 import { journey, tower, destinations, type Destination } from './directions'
 import { liftX, liftZ } from './ascent'
 import { acoustics } from './sound'
@@ -9,7 +10,7 @@ import * as T from 'three'
 import { site } from './site'
 import { engine } from './engine/render'
 import { landing, upperStep } from './levels'
-import { route, free, slide, studies } from './route'
+import { route, free, slide, studies, minFov } from './route'
 const ui = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
 const progress = ui<HTMLProgressElement>('progress')
 const status = ui('aside p')
@@ -79,6 +80,7 @@ async function open() {
       p.y = level + 1.67
     }
     ui('#mode span').textContent = fly ? 'Fliegen' : 'Gehen'
+    ui('#mode').title = fly ? 'Leertaste steigt · Strg sinkt · F zum Landen' : 'Fliegen (F)'
     ui('#mode').setAttribute('aria-label', 'Flugmodus')
     ui('#mode').setAttribute('aria-pressed', String(fly))
     dirty = true
@@ -329,11 +331,7 @@ async function open() {
     [82, -37],
     [8, 55],
   ]
-  route.forEach(([name, [x, , z]], i) => {
-    const button = document.createElement('button')
-    button.innerHTML = '<small>' + String(i + 1).padStart(2, '0') + '</small>' + name
-    button.onclick = () => freeVisit(i)
-    ui('#links').append(button)
+  route.forEach(([, [x, , z]], i) => {
     const [a, b] = pins[i]
     const group = document.createElementNS(dots.namespaceURI!, 'g')
     group.innerHTML = `<line x1="${x}" y1="${z + 45}" x2="${a}" y2="${b}"/><circle cx="${a}" cy="${b}" r="14"/><text x="${a}" y="${b}">${i + 1}</text>`
@@ -349,6 +347,7 @@ async function open() {
     keys.clear()
     controls.hidden = false
     showTime(false)
+    if (section === 'places') openDirectory(index, !fly && !escort?.riding)
     if (section === 'foot') {
       ui('#explain').textContent = fly
         ? 'Du bist im Flugmodus. Geh mit F an einer freien Stelle zu Boden oder wähle auf der Ortskarte einen Ausgangspunkt.'
@@ -383,7 +382,10 @@ async function open() {
     takeControl()
     if (fly && !landing(p.x, p.z, p.y) && (!free(p.x, p.z, fabric.bounds) || upperStep(p.x, p.z, 0) !== 0))
       panel()
-    else setFlight(!fly)
+    else {
+      setFlight(!fly)
+      canvas.focus()
+    }
   }
   ui('#mode').onclick = toggle
   ui('#menu').onclick = () => panel()
@@ -429,7 +431,7 @@ async function open() {
     e.preventDefault()
     if (guided) takeControl()
     frameApproach = false
-    camera.fov = T.MathUtils.clamp(camera.fov * Math.exp(0.001 * e.deltaY), 24, 89)
+    camera.fov = T.MathUtils.clamp(camera.fov * Math.exp(0.001 * e.deltaY), minFov, 89)
     camera.updateProjectionMatrix()
     tip.hidden = true
     dirty = true
@@ -456,7 +458,23 @@ async function open() {
     if (guided) takeControl()
   })
   addEventListener('keydown', (e) => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || dialog.open) return
+    if (e.altKey || e.metaKey || dialog.open) return
+    // Keep native Space activation on focused buttons and form controls.
+    const flying = fly && (e.target === canvas || e.target === document.body)
+    const control = e.code === 'ControlLeft' || e.code === 'ControlRight'
+    const vertical = flying && (e.code === 'Space' || control)
+    if (
+      vertical ||
+      (flying && e.ctrlKey && /^(Arrow(Left|Right|Down|Up)|Key[WASD]|Shift(Left|Right))$/.test(e.code))
+    ) {
+      e.preventDefault()
+      if (!e.repeat) {
+        tip.hidden = true
+        keys.add(e.code)
+      }
+      return
+    }
+    if (e.repeat || e.ctrlKey) return
     if (e.code === 'KeyB') panel('foot')
     if (e.code === 'KeyE' && !fly && !passage.hidden) {
       action()
@@ -501,7 +519,7 @@ async function open() {
     const yaw = camera.rotation.y
     const side = pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft')
     const fwd = guided ? 1 : pressed('KeyW', 'ArrowUp') - pressed('KeyS', 'ArrowDown')
-    const vertical = fly ? pressed('KeyE') - pressed('KeyQ') : 0
+    const vertical = fly ? pressed('Space', 'KeyE') - pressed('ControlLeft', 'ControlRight', 'KeyQ') : 0
     const walkingSpeed = guided ? Math.min(2.32, 0.36 + elapsed * 2, Math.sqrt(4 * Math.max(0, p.x))) : 2.05
     const speed =
       (dt * (fly ? 11 : walkingSpeed) * (pressed('ShiftLeft', 'ShiftRight') ? 3 : 1)) /
@@ -631,16 +649,14 @@ async function open() {
       }
     }
   }
-  for (const [hash, [, [name]]] of Object.entries(studies)) {
-    if (hash === '#eixample') continue
-    const button = document.createElement('button')
-    button.textContent = name
-    button.onclick = () => {
+  const openDirectory = directory(
+    freeVisit,
+    (hash) => {
       history.replaceState(null, '', hash)
       openLink()
-    }
-    ui('#studies').appendChild(button)
-  }
+    },
+    guideTo,
+  )
   addEventListener('hashchange', openLink)
   openLink()
   progress.value = 98

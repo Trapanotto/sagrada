@@ -185,156 +185,195 @@
       const outside = query.has('ausbau')
       const study = query.has('studien')
       const art = query.has('kunst')
-      const revision = art || study || outside || query.has('details')
-      const stops = art
+      const closeup = query.has('nah')
+      const revision = closeup || art || study || outside || query.has('details')
+      const stops = closeup
         ? [
             [
-              'meer',
-              'Küste',
-              'An der Küste lässt sich verfolgen, wie die Schatten zwischen den Blöcken bis zu den Hochhäusern reichen.',
+              'profil',
+              'Harfenist',
+              'Ziehe die Trennlinie über die Schläfe. Zwischen Haaransatz, Lid und Wange folgt die Maserung der Krümmung des Steins.',
             ],
             [
-              'berge',
-              'Hänge',
-              'Wo löst sich das Straßenraster am Hang auf? Achte auf die Dachlinien vor dem ersten Bergrücken.',
+              'gebet',
+              'Engel',
+              'Im Schatten der Vorhalle zeichnen sich Augenlider und Mundwinkel ab. Achte auf die Übergänge von den Wangen zur Nase.',
             ],
             [
-              'saeume',
-              'Harfe',
-              'Am Ärmel endet die Steinfalte in einem nach innen gezogenen Saum. Die tiefsten Schatten liegen unter dem Arm.',
+              'last',
+              'Kreuzträger',
+              'Vergleiche den Schatten unter der Stirn und die Übergänge zwischen Haar, Schläfe und Bart.',
             ],
             [
-              'engel',
-              'Flügel',
-              'Vergleiche die Lichtkante der Gewandfalten mit dem Schatten unter den Flügeln.',
+              'fronten',
+              'Glòries',
+              'In der Bildmitte stehen Altbauten neben neueren Häusern. Vergleiche die Fensterhöhen, Dachaufbauten und die Vorbauten aus Glas.',
             ],
             [
-              'stoff',
-              'Kreuztragung',
-              'Folge den Falten vom Gürtel über das angewinkelte Knie bis zum unteren Saum.',
+              'terrassen',
+              'Terrassen',
+              'Im Gegenlicht treten die Ränder der Balkone hervor. Auf den Dächern unterbrechen Treppenhäuser und kleine Gärten die Silhouetten.',
             ],
             [
-              'zweige',
-              'Platane',
-              'Zwischen benachbarten Ästen wechseln dichte Blattgruppen und Lücken mit direktem Sonnenlicht.',
+              'stiele',
+              'Blattstiele',
+              'Verfolge die geschwungenen Stiele zwischen den Zweigen. Wo Sonnenlicht durch die Krone fällt, wirft jedes Blatt seinen eigenen Schatten.',
             ],
             [
-              'kronen',
-              'Garten',
-              'In den Kronen hinter dem Wasser sieht man die unregelmäßigen Ränder und die einzelnen Palmwedel.',
+              'rippen',
+              'Blattadern',
+              'Die fünf Hauptrippen falten die Blattfläche. Am Rand sind unterschiedlich große Zacken und kleine Fraßstellen zu sehen.',
             ],
           ]
-        : study
+        : art
           ? [
               [
-                'kreuz',
-                'Kreuztragung',
-                'Vergleiche die Last auf den Schultern, die Handstellung am Balken und die Falten am Knie. Die neue Aufnahme zeigt einen etwas weiteren Ausschnitt.',
+                'meer',
+                'Küste',
+                'An der Küste lässt sich verfolgen, wie die Schatten zwischen den Blöcken bis zu den Hochhäusern reichen.',
               ],
               [
-                'spieler',
+                'berge',
+                'Hänge',
+                'Wo löst sich das Straßenraster am Hang auf? Achte auf die Dachlinien vor dem ersten Bergrücken.',
+              ],
+              [
+                'saeume',
                 'Harfe',
-                'Wie fallen die Schatten unter den Augen und am Haaransatz? Die Stimmwirbel zeichnen sich gegen den Stein ab.',
+                'Am Ärmel endet die Steinfalte in einem nach innen gezogenen Saum. Die tiefsten Schatten liegen unter dem Arm.',
               ],
               [
-                'blick',
-                'Barcelona',
-                'Folge den Straßen über die Dachterrassen bis zur Küste. Die Berge am Horizont sind Teil der 3D-Szene.',
+                'engel',
+                'Flügel',
+                'Vergleiche die Lichtkante der Gewandfalten mit dem Schatten unter den Flügeln.',
               ],
               [
-                'park',
+                'stoff',
+                'Kreuztragung',
+                'Folge den Falten vom Gürtel über das angewinkelte Knie bis zum unteren Saum.',
+              ],
+              [
+                'zweige',
+                'Platane',
+                'Zwischen benachbarten Ästen wechseln dichte Blattgruppen und Lücken mit direktem Sonnenlicht.',
+              ],
+              [
+                'kronen',
                 'Garten',
-                'Achte auf die Zwischenräume in der Palmkrone und die unregelmäßigen Büschel am Teich.',
-              ],
-              [
-                'wasser',
-                'Seerosen',
-                'An den Blüten lassen sich offene Kronen, Knospen und abgeblühte Pflanzen unterscheiden.',
+                'In den Kronen hinter dem Wasser sieht man die unregelmäßigen Ränder und die einzelnen Palmwedel.',
               ],
             ]
-          : outside
+          : study
             ? [
                 [
-                  'west',
-                  'Passionsfassade',
-                  'Sechs schräge Stützen tragen den Giebel. Unter der Galerie sind die Figuren der Kreuztragung am Abend beleuchtet.',
+                  'kreuz',
+                  'Kreuztragung',
+                  'Vergleiche die Last auf den Schultern, die Handstellung am Balken und die Falten am Knie. Die neue Aufnahme zeigt einen etwas weiteren Ausschnitt.',
                 ],
                 [
-                  'sued',
-                  'Glorienfassade',
-                  'Über dem Mittelportal gabeln sich die Säulen. Zwischen den Bögen liegen Gewölbe mit Keramik und goldenen Zierleisten.',
+                  'spieler',
+                  'Harfe',
+                  'Wie fallen die Schatten unter den Augen und am Haaransatz? Die Stimmwirbel zeichnen sich gegen den Stein ab.',
                 ],
                 [
-                  'glas',
-                  'Maßwerk',
-                  'Vergleiche die Laibungen der Fenster, den Schatten der Streben und die Spiegelungen im Glas.',
+                  'blick',
+                  'Barcelona',
+                  'Folge den Straßen über die Dachterrassen bis zur Küste. Die Berge am Horizont sind Teil der 3D-Szene.',
                 ],
                 [
-                  'laub',
-                  'Platanen',
-                  'Achte auf die Platanenrinde im Vordergrund und die Lichtlücken zwischen den Blattbüscheln.',
+                  'park',
+                  'Garten',
+                  'Achte auf die Zwischenräume in der Palmkrone und die unregelmäßigen Büschel am Teich.',
                 ],
                 [
-                  'teich',
-                  'Teichufer',
-                  'Vergleiche die Palmen, das Ufergestein und den Übergang von der Wiese zu den Seggen.',
+                  'wasser',
+                  'Seerosen',
+                  'An den Blüten lassen sich offene Kronen, Knospen und abgeblühte Pflanzen unterscheiden.',
                 ],
               ]
-            : revision
+            : outside
               ? [
                   [
-                    'geburt',
-                    'Geburt',
-                    'Vergleiche die Augenlider, die Wangen des Kindes und die Finger am unteren Rand des Wickeltuchs.',
+                    'west',
+                    'Passionsfassade',
+                    'Sechs schräge Stützen tragen den Giebel. Unter der Galerie sind die Figuren der Kreuztragung am Abend beleuchtet.',
                   ],
                   [
-                    'begegnung',
-                    'Begegnung',
-                    'An der Nase und den Mundwinkeln ist das neu modellierte Profil besonders gut zu erkennen.',
+                    'sued',
+                    'Glorienfassade',
+                    'Über dem Mittelportal gabeln sich die Säulen. Zwischen den Bögen liegen Gewölbe mit Keramik und goldenen Zierleisten.',
                   ],
                   [
-                    'portal',
-                    'Stein',
-                    'Auf den Palmsäulen liegen die Vertiefungen, beschädigten Kanten und Verfärbungen jetzt auf den einzelnen Schuppen.',
+                    'glas',
+                    'Maßwerk',
+                    'Vergleiche die Laibungen der Fenster, den Schatten der Streben und die Spiegelungen im Glas.',
                   ],
                   [
-                    'platz',
+                    'laub',
                     'Platanen',
-                    'Vergleiche die Astgabeln und die Lichtlücken am oberen Rand der Platanenkronen.',
+                    'Achte auf die Platanenrinde im Vordergrund und die Lichtlücken zwischen den Blattbüscheln.',
                   ],
                   [
-                    'stadt',
-                    'Eixample',
-                    'Folge den abgeschrägten Straßenecken über die Terrassen bis in die bepflanzten Innenhöfe.',
+                    'teich',
+                    'Teichufer',
+                    'Vergleiche die Palmen, das Ufergestein und den Übergang von der Wiese zu den Seggen.',
                   ],
                 ]
-              : [
-                  [
-                    'platz',
-                    'Platz',
-                    'Vergleiche das Licht unter den Baumkronen und in den tiefen Öffnungen der Türme.',
-                  ],
-                  [
-                    'portal',
-                    'Portal',
-                    'Die Schildkröten tragen die beiden Palmensäulen. Auf der Sonnenseite der Schäfte lässt sich die Zeichnung der einzelnen Schuppen vergleichen.',
-                  ],
-                  [
-                    'schwelle',
-                    'Schwelle',
-                    'Achte auf die Patina der Blätter und darauf, wie die Fensterrose im Steinboden erscheint.',
-                  ],
-                  [
-                    'querschiff',
-                    'Querschiff',
-                    'Folge dem Lichtstreifen über den Boden bis zum Säulensockel. Die WebGL2-Projektion betont den Schatten des Maßwerks.',
-                  ],
-                  [
-                    'vierung',
-                    'Vierung',
-                    'An den Verzweigungen unter der Decke lässt sich der Farbwechsel von der kühlen zur warmen Seite verfolgen.',
-                  ],
-                ]
+              : revision
+                ? [
+                    [
+                      'geburt',
+                      'Geburt',
+                      'Vergleiche die Augenlider, die Wangen des Kindes und die Finger am unteren Rand des Wickeltuchs.',
+                    ],
+                    [
+                      'begegnung',
+                      'Begegnung',
+                      'An der Nase und den Mundwinkeln ist das neu modellierte Profil besonders gut zu erkennen.',
+                    ],
+                    [
+                      'portal',
+                      'Stein',
+                      'Auf den Palmsäulen liegen die Vertiefungen, beschädigten Kanten und Verfärbungen jetzt auf den einzelnen Schuppen.',
+                    ],
+                    [
+                      'platz',
+                      'Platanen',
+                      'Vergleiche die Astgabeln und die Lichtlücken am oberen Rand der Platanenkronen.',
+                    ],
+                    [
+                      'stadt',
+                      'Eixample',
+                      'Folge den abgeschrägten Straßenecken über die Terrassen bis in die bepflanzten Innenhöfe.',
+                    ],
+                  ]
+                : [
+                    [
+                      'platz',
+                      'Platz',
+                      'Vergleiche das Licht unter den Baumkronen und in den tiefen Öffnungen der Türme.',
+                    ],
+                    [
+                      'portal',
+                      'Portal',
+                      'Die Schildkröten tragen die beiden Palmensäulen. Auf der Sonnenseite der Schäfte lässt sich die Zeichnung der einzelnen Schuppen vergleichen.',
+                    ],
+                    [
+                      'schwelle',
+                      'Schwelle',
+                      'Achte auf die Patina der Blätter und darauf, wie die Fensterrose im Steinboden erscheint.',
+                    ],
+                    [
+                      'querschiff',
+                      'Querschiff',
+                      'Folge dem Lichtstreifen über den Boden bis zum Säulensockel. Die WebGL2-Projektion betont den Schatten des Maßwerks.',
+                    ],
+                    [
+                      'vierung',
+                      'Vierung',
+                      'An den Verzweigungen unter der Decke lässt sich der Farbwechsel von der kühlen zur warmen Seite verfolgen.',
+                    ],
+                  ]
       const el = (s) => document.querySelector(s),
         line = el('input')
       const link = document.createElement('a')
@@ -374,6 +413,14 @@
         latest.textContent = 'Stadtsilhouette, Gewänder und Baumkronen →'
         latest.style.color = '#d3ba87'
         el('main').append(document.createTextNode('　 '), latest)
+      }
+      if (closeup) el('h1').textContent = 'Gesichter, Fassaden und Blätter'
+      else {
+        const closeups = document.createElement('a')
+        closeups.href = '?nah#profil'
+        closeups.textContent = 'Gesichter, Fassaden und Blätter →'
+        closeups.style.color = '#d3ba87'
+        el('main').append(document.createTextNode('　 '), closeups)
       }
       if (outside) el('h1').textContent = 'Fassaden und Garten'
       function reveal(x) {

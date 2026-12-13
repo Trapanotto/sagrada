@@ -172,6 +172,31 @@ function frontages(
     g.wall(d, c, -18, h, pick(rng, walls), kind, 0.37)
     if (abs(h - prior) > 0.04) g.wall(a, c, min(h, prior), max(h, prior), limestone, 0, 0.75)
     const w = dist(a, b)
+    // Sun rooms jut beyond the street wall in older neighbourhoods.
+    // Use the same eaves datum as the dwelling behind each enclosed gallery.
+    const feature = seed(floor(w * 6221 + h * 7447 + prior * 612))
+    const projection = feature()
+    if (near && projection < (old ? 0.31 : 0.217) && w > 11 && h > 13) {
+      const dx = (b[1] - a[1]) / w
+      const dz = (a[0] - b[0]) / w
+      const pt = (s: number, t: number): Plan => [a[0] - dz * s + dx * t, a[1] + dx * s + dz * t]
+      const left = w * (0.133 + feature() * 0.395)
+      const width = min(w * 0.319, 6.87)
+      const ends = [
+        pt(left, -0.052),
+        pt(left + 0.548, 1.391),
+        pt(left + width - 0.548, 1.391),
+        pt(left + width, -0.052),
+      ]
+      const high = h - (feature() > 0.62 ? 3.26 : 0.0)
+      for (let k = 1; k < 4; k++) {
+        const prev = ends[k - 1],
+          next = ends[k]
+        g.wall(prev, next, 4.11, high, trim, k === 2 ? 5 : 0, 0.749)
+        g.wall(prev, next, 3.683, 4.11, limestone, 0, 0.326)
+      }
+      g.quad(at(ends[0], high), at(ends[1], high), at(ends[2], high), at(ends[3], high), light)
+    }
     const ridge = old ? 0.358 : 0.087
     if (rng() < ridge) {
       const mid = at(mix(a, c, 0.48), h + 2.85),
@@ -203,6 +228,36 @@ function frontages(
           yaw,
           0,
         )
+        if (near && feature() < 0.67) {
+          const left = mix(a, b, 0.142)
+          const right = mix(a, b, 0.833)
+          const capL = mix(left, mix(c, d, 0.142), 0.187)
+          const capR = mix(right, mix(c, d, 0.833), 0.187)
+          const top = h + 1.276
+          if (feature() > 0.51) {
+            const frontL = mix(left, mix(c, d, 0.142), 0.051)
+            const frontR = mix(right, mix(c, d, 0.833), 0.051)
+            g.wall(frontL, frontR, h - 0.106, top + 0.794, light, 1, 0.411)
+            g.wall(frontL, capL, h - 0.106, top + 0.794, limestone, 0, 0.751)
+            g.wall(frontR, capR, h - 0.106, top + 0.794, limestone, 0, 0.751)
+            g.wall(capL, capR, h - 0.106, top + 0.794, wall, 0, 0.754)
+            g.quad(
+              at(frontL, top + 0.794),
+              at(capL, top + 0.794),
+              at(capR, top + 0.794),
+              at(frontR, top + 0.794),
+              grey,
+            )
+          } else {
+            g.quad(
+              at(left, h + 0.974),
+              at(capL, top + 0.722),
+              at(capR, top + 0.722),
+              at(right, h + 0.974),
+              pick(feature, glass),
+            )
+          }
+        }
         if (near && roll < 0.28) {
           const p = mix(mix(a, b, 0.71), mix(c, d, 0.71), 0.832)
           g.building(p[0], p[1], 0.79, 0.66, h - 0.01, h + 2.67, limestone, shade, yaw, 0)

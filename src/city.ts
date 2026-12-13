@@ -183,9 +183,54 @@ function ring(g: Block, outer: Plan[], centre: Plan, ratio: number, rng: () => n
     const contrast = 0.904 + rng() * 0.16
     g.wall(a, b, 0.061, h, colour, code, n, contrast, 0.46)
     g.wall(d, c, 0.061, h, tones[(i + 2) % tones.length], code + (3 - style) * 16, n, 0.774, 0.31)
-    g.wall(a, c, Math.min(h, prior.height) - 0.012, Math.max(h, prior.height), stone, 0, 0, 0.794, 0.68)
+    const low = Math.min(h, prior.height) - 0.012
+    const high = Math.max(h, prior.height)
+    g.face(
+      [at(a, low), at(c, low), at(c, high), at(a, high)],
+      i % 3 === 0 ? 0xb4957d : stone,
+      8192,
+      1,
+      1,
+      0.836,
+      0.654,
+    )
     const corner = Math.abs(a[0] - b[0]) > 3 && Math.abs(a[1] - b[1]) > 3
+    const detail = seed(Math.floor(6941 * w + 5339 * h + 284 * code))
     const profile = ornament()
+    // Projecting glazed tribunes and bay windows replace a run of flush
+    // openings on selected corner houses. Their canted cheeks catch light.
+    if (w > 11 && style !== 1 && detail() < (corner ? 0.534 : 0.214)) {
+      const width = Math.min(w * 0.36, 5.26)
+      const x = corner ? w * 0.5 : detail() > 0.5 ? w * 0.692 : w * 0.308
+      const left = x - width * 0.5,
+        right = x + width * 0.5
+      const base = 3.923,
+        cap = h - (detail() > 0.61 ? h / n : 0.253)
+      const sides = [
+        point(left, 0.046),
+        point(left + 0.658, -1.16),
+        point(right - 0.658, -1.16),
+        point(right, 0.046),
+      ]
+      for (let k = 1; k < 4; k++) {
+        const u = sides[k - 1],
+          v = sides[k]
+        g.wall(
+          u,
+          v,
+          base,
+          cap,
+          k === 2 ? colour : stone,
+          k === 2 ? 16 * (2 + 4 * (i + 12)) : 0,
+          k === 2 ? Math.round((cap - base) / (h / n)) : 0,
+          0.925,
+          0.491,
+        )
+        g.wall(u, v, base - 0.381, base, stone, 0, 0, 1, 0.346)
+        g.wall(u, v, cap, cap + 0.318, trim, 0, 0, 1, 0.421)
+      }
+      g.slab(sides, cap + 0.318, trim)
+    }
     const mansard = style !== 1 && profile < 0.146 && w > 9
     if (mansard) {
       // Older red tiled caps, with a shallower slope around the courtyard.
@@ -196,7 +241,7 @@ function ring(g: Block, outer: Plan[], centre: Plan, ratio: number, rng: () => n
       g.face([at(c, h), at(a, h), L], stone)
       g.face([at(b, h), at(d, h), R], colour)
       g.face([L, R, [R[0], R[1] + 0.194, R[2]], [L[0], L[1] + 0.194, L[2]]], 0x763d2c)
-    } else g.slab([a, b, d, c], h, roof, 3)
+    } else g.face([at(a, h), at(b, h), at(d, h), at(c, h)], roof, 16384, 1, 1)
     // The coping and a shadow line remain visible even at the skyline.
     const L = point(0, -0.35),
       R = point(w, -0.35)
@@ -216,7 +261,38 @@ function ring(g: Block, outer: Plan[], centre: Plan, ratio: number, rng: () => n
       const half = cw * 0.5
       const pointAt = parcelFrame(lower, upper).point
       const lip = 0.25 - depth * 0.132
-      g.prism(penthouse(mid, 0.25, cw, depth * 0.263), h, ch, tone, coping)
+      const roofRoom = penthouse(mid, 0.25, cw, depth * 0.263)
+      g.prism(roofRoom, h, ch, tone, coping)
+      // A darker shadow under each roof overhang survives at telephoto distances.
+      const cornice = penthouse(mid, 0.25, cw + 0.343, depth * 0.263 + 0.362)
+      g.slab(cornice, h + ch + 0.148, detail() < 0.438 ? trim : coping)
+      // Small flues and heat exchangers cluster along the side of the stair core.
+      if (detail() < 0.514 && cw > 3.4) {
+        const side = detail() < 0.5 ? -1 : 1
+        const atShaft = mid + side * (half - 0.579)
+        const top = h + ch + 0.149
+        const shaftH = 0.61 + detail() * 1.341
+        const narrow = shaftH > 1.377
+        const width = narrow ? 0.495 : 1.124
+        g.prism(penthouse(atShaft, 0.61, width, 0.728), top, shaftH, narrow ? 0xa36d50 : stone, iron)
+        g.prism(penthouse(atShaft, 0.61, width + 0.147, 0.878), top + shaftH, 0.163, iron, trim)
+        if (!narrow) {
+          const x = atShaft + side * (0.5 * width + 0.024)
+          g.wall(pointAt(x, 0.329), pointAt(x, 0.893), top + 0.15, top + shaftH - 0.147, shadow, 5)
+        }
+      }
+      for (let face = 0; face < 4; face++)
+        g.wall(
+          cornice[face],
+          cornice[(face + 1) % 4],
+          h + ch - 0.138,
+          h + ch + 0.148,
+          stone,
+          0,
+          0,
+          1.12,
+          0.196,
+        )
       if (profile > 0.42) {
         g.wall(
           pointAt(mid - half * 0.78, lip - 0.084),
@@ -248,21 +324,49 @@ function ring(g: Block, outer: Plan[], centre: Plan, ratio: number, rng: () => n
           4,
         )
       }
+      const back = 0.25 + depth * 0.1315 + 0.061
+      g.wall(
+        pointAt(mid + half * 0.617, back),
+        pointAt(mid + half * 0.123, back),
+        h + 0.82,
+        h + ch - 0.47,
+        0x475454,
+        1,
+      )
+      g.wall(
+        pointAt(mid - half * 0.214, back),
+        pointAt(mid - half * 0.712, back),
+        h + 0.053,
+        h + ch - 0.318,
+        0x675d51,
+        5,
+      )
+      // Closed terraces have a short side window and a drip course.
+      if (detail() < 0.722) {
+        const x = mid + (detail() < 0.5 ? -1 : 1) * (half + 0.051)
+        g.wall(
+          pointAt(x, lip * 0.562),
+          pointAt(x, lip * 0.562 + 1.275),
+          h + 0.839,
+          h + ch - 0.579,
+          0x394647,
+          1,
+        )
+      }
       g.fine = true
-      g.prism(penthouse(mid, 0.25, cw + 0.323, depth * 0.263 + 0.31), h + ch - 0.073, 0.196, trim, stone)
       if (ornament() < 0.71 && cw > 3.6 && depth > 12) {
         const base = pointAt(mid - 0.91, 1.26)
         g.prism(rect(...base, 0.182, 0.182), h + ch + 0.12, 3.92, iron, stone, 2)
         for (const dy of [3.109, 3.753]) {
           const top = h + ch + dy
-          g.slab(rect(...base, 1.726, 0.166), top, 0xa0a29e, 2)
-          g.slab(rect(...base, 0.145, 1.271), top + 0.017, 0xa0a29e, 2)
+          g.wall([base[0] - 0.881, base[1]], [base[0] + 0.881, base[1]], top, top + 0.104, iron, 2)
+          g.wall([base[0], base[1] - 0.636], [base[0], base[1] + 0.636], top + 0.087, top + 0.189, iron, 2)
         }
       }
       g.fine = false
     }
     if (!mansard) {
-      if (corner && profile < 0.323 && w > 12) {
+      if (corner && profile < (style === 1 ? 0.063 : 0.195) && w > 12) {
         // Glazed belvedere over one corner, with a faceted ceramic cap.
         const x = mix(mix(a, b, 0.5), mix(c, d, 0.5), 0.205)
         const r = Math.min(3.09, w * 0.16)
@@ -274,7 +378,7 @@ function ring(g: Block, outer: Plan[], centre: Plan, ratio: number, rng: () => n
         for (let k = 0; k < 8; k++) {
           g.face(
             [at(cap[k], start + 2.87), at(cap[(k + 1) % 8], start + 2.87), top],
-            k % 2 ? 0x547475 : 0x67908e,
+            [0x815044, 0x6a6758, 0x657772, 0x934f3e, 0x615448][i % 5],
             3,
           )
         }
@@ -309,6 +413,33 @@ function ring(g: Block, outer: Plan[], centre: Plan, ratio: number, rng: () => n
       const top = box(0.5 * w, 4.19, w * 0.732, 4.51)
       g.prism(top, h, 2.807, stone, trim)
       g.wall(point(w * 0.163, 1.885), point(w * 0.837, 1.885), h + 0.729, h + 2.411, 0x52656b, 1)
+    }
+    // Low roof dividers separate shared terraces. Planters, textile shades
+    // and screened stair rails should remain readable against taller roofs.
+    if (!mansard && w > 11 && depth > 12) {
+      const u = detail() > 0.5 ? 0.231 : 0.784
+      const l = mix(a, c, u),
+        r = mix(b, d, u)
+      const wall = parcelFrame(l, r)
+      const span = wall.len
+      if (u > 0.5 || (style !== 1 && profile > 0.475 && profile < 0.818)) {
+        const x0 = span * 0.126,
+          x1 = span * (0.468 + 0.343 * detail())
+        const y = h + 0.539 + 0.755 * detail()
+        g.wall(wall.point(x0, 0), wall.point(x1, 0), h, y, stone, 0, 0, 0.877, 0.421)
+        g.slab(wall.box((x0 + x1) * 0.5, 0, x1 - x0, 0.32), y, trim)
+        if (detail() < 0.483) {
+          const terrace = wall.box((x0 + x1) * 0.5, 0.439, (x1 - x0) * 0.87, 0.631)
+          const shrub = shades[Math.floor(detail() * shades.length)]
+          const bush = y + 0.216 + detail() * 0.637
+          for (let j = 0; j < 4; j++) {
+            const p = terrace[j],
+              q = terrace[(j + 1) % 4]
+            g.wall(p, q, h + 0.211, bush, shrub, 6, 0, 0.831, 0.283)
+          }
+          g.slab(terrace, bush, shrub, 6)
+        }
+      }
     }
     // Keep the inner and party-wall parapets in the skyline mesh. The
     // latter starts at the taller roof, so there is only one shared wall.

@@ -10,7 +10,6 @@ from mathutils import Vector as V
 CHALK = (1.104, 1.079, 1.031)
 FLESH = (1.103, .979, .857)
 SHADE = (.482, .368, .285)
-EYE = (.296, .231, .184)
 OCHRE = (.837, .673, .484)
 STONE = (.871, .831, .776)
 BARK = (.643, .476, .342)
@@ -101,11 +100,22 @@ class Figure:
             front = side.cross(tangent).normalized()
             side = tangent.cross(front).normalized()
             row, shade = [], []
+            # Continue the grooves around the entire section of a lock.
+            # Their pitch follows the curl, avoiding a straight cut across
+            # the apex of a bend as the transported frame rotates.
+            rise=j/(len(pts)-1)
+            angle=rise*.86+.14*sin(7.17*rise+2.97*self.variant)
             for k in range(n):
-                a = k*tau/n
-                valley = flute*max(0,cos(a))**5*(.5+.5*cos(a*7))
-                row.append(p + w*(side*sin(a)+depth*front*(cos(a)-.219*valley)))
-                shade.append(1.-valley*.291)
+                a=k*tau/n
+                depthcut=0.
+                if flute:
+                    band=7 if n>=20 else 4 if n>=12 else 3
+                    phase=a+angle+.147*sin(3*a+5*rise)
+                    narrow=(.5+.5*cos(phase*band))**2
+                    depthcut=flute*(.222*narrow+.056*cos(3*a+rise))
+                radius=w*(1.-depthcut)
+                row.append(p + radius*(side*sin(a)+depth*front*cos(a)))
+                shade.append(1.-depthcut*1.17)
             rows.append(row)
             shades.append(shade)
         self.mesh(rows,col,True,True,shades if flute else None)
@@ -298,88 +308,144 @@ class Figure:
             y,z=y*cos(bow)-z*sin(bow),y*sin(bow)+z*cos(bow)
             return pivot+rotate((x*cos(roll)-y*sin(roll), x*sin(roll)+y*cos(roll),z),self.face)
         def mark(coords,radii,colour=None,depth=.77,n=6,flute=0):
+            if flute and (self.hero or self.angel):
+                knots=[(*p,w) for p,w in zip(coords,radii)]
+                carved=list(tailored(knots,3 if self.hero else 2))
+                coords=[p[:3] for p in carved]
+                radii=[p[3] for p in carved]
+                n=max(n,28 if self.hero else 16)
             self.stroke([head(*p) for p in coords],radii,colour or self.tone,depth,n,
                         rotate(Z,self.face),flute)
-        face_width = .892 if self.reach or self.angel else 1.+.048*self.variant
-        # Frontal planes are linked all the way around to the nape. At eye level
-        # two facets fold inward to make an actual shadow pocket below the brow.
+        # The same rings flow under the brows, over the lips and round the nape.
+        # Put modelling density where the transitions of the eyelids, nostrils
+        # and lip seam require it. The rear arc under the hood is much coarser.
+        youth = self.angel or self.reach
+        stature = self.variant
+        vitality = sin(3.871*self.base.x + 2.17*self.base.y)
+        age = .14 if self.angel else .38 if self.reach else .85 if self.laden else .52+.37*vitality
+        breadth = (.921 if youth else 1.005) + .048*stature
+        jaw = .9 if youth else 1.043+.047*vitality
+        # Height, width, facial plane, temple, occiput
         sections = [
-            # y, half-width, chin/glabella, inner cheek, orbit, malar, jaw, back
-            (-.272,.077,.171,.165,.143,.108,.039,-.071),
-            (-.253,.115,.207,.203,.165,.136,.063,-.116),
-            (-.222,.159,.214,.202,.182,.127,.014,-.122),
-            (-.191,.179,.197,.193,.155,.136,.044,-.132),
-            (-.162,.187,.209,.201,.177,.141,.067,-.147),
-            (-.133,.192,.219,.211,.182,.148,.089,-.171),
-            (-.108,.197,.229,.213,.193,.147,.087,-.191),
-            (-.066,.211,.221,.204,.197,.184,.106,-.236),
-            (-.033,.222,.216,.192,.193,.181,.128,-.254),
-            (-.009,.223,.225,.177,.154,.153,.122,-.271),
-            (.014,.224,.232,.191,.166,.165,.127,-.274),
-            (.048,.217,.241,.244,.223,.196,.117,-.28),
-            (.073,.217,.237,.241,.235,.193,.114,-.278),
-            (.094,.218,.227,.231,.224,.179,.114,-.278),
-            (.164,.216,.222,.221,.207,.169,.105,-.261),
-            (.227,.198,.19,.189,.172,.123,.074,-.238),
-            (.269,.163,.149,.145,.136,.094,.061,-.216),
-            (.309,.081,.051,.046,.038,.016,-.02,-.133),
+            (-.278,.072,.153,.074,-.044),(-.263,.107,.192,.044,-.083),
+            (-.241,.142,.204,.018,-.117),(-.213,.168,.201,.002,-.134),
+            (-.19,.178,.198,-.005,-.149),(-.173,.186,.207,-.009,-.16),
+            (-.162,.189,.21,-.011,-.167),(-.151,.19,.211,-.012,-.178),
+            (-.135,.194,.213,-.013,-.192),(-.118,.199,.214,-.013,-.204),
+            (-.107,.201,.215,-.013,-.211),(-.097,.205,.216,-.013,-.219),
+            (-.083,.209,.217,-.012,-.232),(-.063,.214,.218,-.011,-.241),
+            (-.037,.221,.22,-.011,-.258),(-.022,.222,.221,-.012,-.265),
+            (-.01,.223,.221,-.012,-.269),(.001,.223,.22,-.012,-.271),
+            (.013,.222,.22,-.013,-.274),(.024,.221,.221,-.013,-.277),
+            (.039,.219,.224,-.014,-.279),(.058,.218,.228,-.016,-.28),
+            (.085,.217,.229,-.016,-.279),(.12,.218,.225,-.017,-.275),
+            (.163,.214,.217,-.019,-.263),(.223,.196,.184,-.024,-.238),
+            (.276,.149,.13,-.031,-.202),(.309,.085,.057,-.038,-.13),
+            (.323,.014,-.016,-.041,-.056)
         ]
         rows, shades = [], []
-        for i,(y,w,f,b,c,d,e,back) in enumerate(sections):
-            half = [(0,f),(.213,b),(.492,c),(.813,d),(.954,e),(1,-.013),
-                    (.844,back*.672),(.557,back*.906),(0,back)]
-            row, shade = [], []
-            for u,z in half+[(-u,z) for u,z in reversed(half[1:-1])]:
-                row.append(head(u*w*face_width,y+.01*u*self.variant,z))
-                shade.append(.993-.317*(i in (9,10) and .17<abs(u)<.89)-.038*abs(u))
+        steps = 5 if self.hero else 4 if self.angel else 2
+        forward = 108 if self.hero else 84 if self.angel else 58
+        rear = 18 if self.hero else 14
+        # Project across a nearly uniform facial grid. Keep the temple tangent
+        # smooth by returning to polar sampling at the outer canthus.
+        angles = [(i/forward-.5)*pi for i in range(forward)]
+        angles = [a-.192*sin(2*a) for a in angles]
+        angles.extend(pi*(.5+i/rear) for i in range(rear))
+        orbit = .092+.005*vitality
+        opening = .004 if self.hero else .009+.003*stature
+        lipwidth = .074+.006*stature-.006*youth
+        nose = (1 if self.laden else .74 if youth else .91)+.047*vitality
+        for y,w,front,temple,back in tailored(sections,steps):
+            row,shade=[],[]
+            lower = 1+(jaw-1)*crease(y+.205,.084)
+            for a in angles:
+                v,turn=sin(a),cos(a)
+                x=w*v
+                z=temple+((front-temple) if turn>0 else (temple-back))*turn
+                tone=1.
+                if turn>.001:
+                    # Slightly displaced midline and unequal eyelid heights.
+                    u=abs(x-.0046*stature*crease(y+.081,.088))
+                    sign=1 if x>0 else -1
+                    q=(u-orbit)/.059
+                    arch=max(0,1-q*q)
+                    look=.004*stature*sign+.006*q-.004
+                    if self.hero:
+                        look-=.005*arch
+                    upper=look+opening*arch
+                    lowerlid=look-.009*arch
+                    reach=crease(q,1.008)
+                    eyelash=crease(y-upper,.0046)*arch**.52
+                    lidfold=crease(y-upper-.017,.006)*arch
+                    sac=crease(y-look+.031+.011*arch,.008)*reach
+                    # The upper lid overlaps a convex eyeball; the carved seam
+                    # crosses the high point and terminates in the tear ducts.
+                    eye=-.046*crease(q,1.189)*crease(y-look,.043)
+                    eye+=.031*reach*crease(y-look,.024)
+                    eye+=.01*crease(y-upper-.008,.009)*arch
+                    eye+=.007*crease(y-lowerlid+.006,.007)*arch
+                    eye-=.011*eyelash+.007*lidfold+(.004+.005*age)*sac
+                    eye-=.009*crease(q+.95,.145)*crease(y-look,.008)
+                    browline=.049-.009*q-.014*q*q+.006*sign*stature
+                    if self.hero:
+                        browline-=.013*q
+                    brow=(.022+.011*age)*crease(y-browline,.023)*crease(q,1.28)
+                    brow+=.007*crease(y-browline-.006,.008)*reach
+                    brow-=.01*age*crease(u-.018-.23*(y-.046),.006)*crease(y-.063,.029)
+                    brow+=.003*age*crease(y-.119,.032)*cos(317*y+q*2.1)*crease(u,.127)
+                    # Nasal tip, columella, alar cartilage and naris are one
+                    # section. A concave cut opens under the outside of the ala.
+                    altitude=y+.081-(.011 if youth else 0)-.004*vitality
+                    ala=crease(u-.041,.017)*crease(altitude+.013,.015)
+                    naris=crease(u-.031,.011)*crease(altitude+.023-.19*(u-.031),.006)
+                    ridge=.061*crease(u,.031)*crease(altitude-.042,.086)
+                    ridge+=.062*crease(u,.035)*crease(altitude,.024)
+                    ridge+=.035*ala+.022*crease(u,.012)*crease(altitude+.021,.012)
+                    ridge-=.024*naris+.009*crease(u-.056,.006)*crease(altitude+.014,.015)
+                    # Cheekbones taper into the temples. The crease runs out at
+                    # the lip corner instead of encircling the whole mouth.
+                    fold=crease(u-.061+(y+.112)*.591,.007)*crease(y+.129,.044)
+                    cheek=.039*crease(u-.134,.054)*crease(y+.051,.043)
+                    cheek+=(.027-.013*age)*crease(u-.1,.067)*crease(y+.093,.049)
+                    cheek-=.014*age*crease(u-.119,.043)*crease(y+.137,.048)
+                    cheek-=(.005+.008*age)*fold
+                    philtrum=(.007*crease(u-.014,.008)-.005*crease(u,.009))*crease(y+.126,.019)
+                    lip=u/lipwidth
+                    downturn=(-.012 if self.hero else .005*vitality)*lip*lip
+                    split=-.158+.003*crease(u,.013)-.003*crease(u-.025,.016)+downturn+.026*x*stature
+                    seam=crease(y-split,.0046)*crease(lip*lip,.815)
+                    corner=crease(lip-1,.149)*crease(y-split,.01)
+                    mouth=.022*crease(y-split-.009,.01)*(.79+.21*crease(u-.018,.012))
+                    mouth+=.026*crease(y-split+.014,.011)*crease(lip,.919)
+                    mouth*=crease(lip*lip,.855)
+                    mouth-=.016*seam+.012*corner
+                    chin=.016*crease(u,.081)*crease(y+.231,.025)
+                    chin-=.011*crease(u,.059)*crease(y+.19,.012)
+                    z+=turn**.68*(eye+brow+nose*ridge+cheek+philtrum+mouth+chin)
+                    tone-=turn*(.42*eyelash+.2*lidfold+.126*sac+.4*naris+.081*fold+.37*seam+.117*corner)
+                row.append(head(x*breadth*lower,y+.005*v*stature,z))
+                shade.append(tone)
             rows.append(row)
             shades.append(shade)
         self.mesh(rows,self.tone,True,True,shades)
-        # Bridge, tip, nasal wings and two undercut nostrils.
-        rings=[]
-        for y,w,z in [(-.117,.031,.253),(-.102,.059,.288),(-.073,.047,.322),
-                       (-.052,.038,.312),(.006,.031,.267),(.067,.026,.238)]:
-            rings.append([head(w*u,y,d) for u,d in
-                          [(-.38,z),(.38,z),(1,z-.044),(1,.168),(-1,.168),(-1,z-.044)]])
-        self.mesh(rings,dye(self.tone,1.034),True,True)
         for s in [-1,1]:
-            mark([(.034*s,-.108,.245),(.056*s,-.098,.248),(.071*s,-.084,.222)],
-                 [.023,.027,.013],depth=.97)
-            mark([(.031*s,-.114,.254),(.048*s,-.115,.252),(.063*s,-.109,.241)],
-                 [.003,.008,.003],EYE)
-            mark([(.034*s,-.108,.221),(.029*s,-.131,.222),(.019*s,-.146,.222)],
-                 [.01,.008,.007],depth=.673)
-            # A heavy brow over a lowered lid, with the cut tapering into the temple.
-            lid = []
-            step=10 if self.hero else 6
-            for j in range(step):
-                u=j/(step-1)
-                x=s*(.034+.144*u)*face_width
-                y=-.008+.019*u+.01*self.variant*s
-                z=.219-.041*u+.011*sin(pi*u)
-                lid.append((x,y,z))
-            self.mesh([[head(x,y+h*(.35+.65*sin(pi*i/(step-1))),z+deep)
-                        for i,(x,y,z) in enumerate(lid)] for h,deep in
-                       [(-.026,-.008),(-.012,.002),(.004,.006),(.024,.008),(.037,-.01)]],
-                      dye(self.tone,.947))
-            mark(lid,[.002+.006*sin(pi*i/(step-1)) for i in range(step)],EYE,.834)
-            mark([(x,y-.017,z-.001) for x,y,z in lid],
-                 [.002+.006*sin(pi*i/(step-1)) for i in range(step)],CHALK,.862)
-            mark([(.017*s,.054,.234),(.083*s,.072,.23),(.128*s,.074,.218),(.189*s,.048,.159)],
-                 [.009,.024,.019,.004],dye(STONE,.906))
-            mark([(.051*s,-.037,.195),(.096*s,-.054,.197),(.16*s,-.031,.173),(.197*s,-.022,.139)],
-                 [.004,.012,.019,.005],dye(self.tone,.973))
-            mark([(.217*s,-.088,.009),(.23*s,-.041,-.006),(.229*s,.031,-.028),(.207*s,.058,-.038)],
-                 [.017,.033,.041,.017],dye(self.tone,.86))
-            mark([(.224*s,-.067,.034),(.254*s,.005,.014),(.235*s,.041,.003),(.222*s,.032,.008)],
-                 [.006,.011,.012,.005],self.tone)
-            # The vermilion tapers from the notch in the upper lip toward the corner.
-            mark([(0,-.149,.225),(.027*s,-.146,.226),(.067*s,-.154,.21),(.092*s,-.165,.185)],
-                 [.009,.016,.011,.004],dye(self.tone,.895))
-            mark([(0,-.175,.223),(.031*s,-.174,.221),(.077*s,-.167,.196),(.091*s,-.164,.182)],
-                 [.014,.013,.009,.003],self.tone)
-            mark([(0,-.16,.229),(.031*s,-.161,.228),(.065*s,-.165,.208),(.091*s,-.166,.186)],
-                 [.004,.004,.003,.002],EYE)
+            # Roll the helix back towards the skull and hollow out the concha.
+            bowl, values=[],[]
+            for i in range(8):
+                r=.025+.975*i/7
+                ring, tint=[],[]
+                for j in range(22):
+                    a=tau*j/22
+                    thickness=.017*crease(r-.79,.115)+.01*crease(r-.486,.14)
+                    thickness-=.024*crease(r,.37)+.03*r**9
+                    h=.072*r*cos(a)
+                    ring.append(head(s*(.223*breadth+thickness+.011*cos(a)*r),h-.033,
+                                     -.015+.039*r*sin(a)-.287*h))
+                    tint.append(.92+thickness*4.61)
+                bowl.append(ring)
+                values.append(tint)
+            self.mesh(bowl,self.tone,True,False,values)
         if self.covered or self.reach:
             self.veil(head, collar)
         else:
@@ -419,21 +485,21 @@ class Figure:
                 continue
             # The chin recedes from the moustache. Split the beard into locks
             # of unequal length with a cut across the centre.
-            count=9 if self.hero else 5
-            for j in range(count):
-                u=(j+.38)/count
+            strands=11 if self.hero else 5
+            for j in range(strands):
+                u=(j+.38)/strands
                 x=s*(.223*u)
-                zz=.238-.147*u**2
-                l=.406-.112*u+.036*sin(5*j+s)
+                zz=.223-.137*u**2+.01*cos(j*4.53)
+                l=.411-.114*u+.064*sin(5*j+s)
                 mark([(x,-.185+.113*u,zz-.04),
                       (x*.972,-.219+.058*u,zz-.011),
-                      (x*.931,-.278+.067*u,zz+.006),
+                      (x*.931+.009*sin(j),-.278+.067*u,zz+.012*cos(j*7)),
                       (x*.604-.009*s,-l+.053,zz+.021),(x*.681+s*.034*sin(j*4),-l,zz+.032)],
-                     [.026,.037,.041,.029,.006],hue,.814,10 if self.hero else 6,.72)
+                     [.019,.033,.036,.023,.003],hue,.801,10 if self.hero else 6,.72)
             for k in range(2):
-                mark([(.009*s,-.124,.247),(.05*s,-.137+.015*k,.242),
+                mark([(.009*s,-.126,.239),(.05*s,-.137+.015*k,.242),
                       (.089*s,-.152+.012*k,.221),(.129*s,-.199+.01*k,.192),(.124*s,-.236,.197)],
-                     [.012,.018,.019,.022,.008],hue,.894,8,.937)
+                     [.009,.015,.017,.019,.004],hue,.864,8,.937)
 
     def thorns(self,head):
         for strand in range(3):

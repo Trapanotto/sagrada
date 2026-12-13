@@ -11,11 +11,11 @@ export const leafMaterial = new T.MeshStandardMaterial({
   roughness: 0.676,
   side: T.DoubleSide,
 })
-const foliage = ['#758f49', '#789a47', '#588038', '#739345', '#477538', '#a5a955', '#476535'].map(
+const foliage = ['#6a8c4b', '#739a48', '#50803f', '#6a9149', '#426d39', '#93a559', '#456737'].map(
   (c) => new T.Color(c),
 )
 
-// Half of a palmate leaf, in units of its length. Retain lobes at distance.
+// Simplified half-outline for fallen leaves on the garden pavement.
 export const margin = [
   [0.075, -0.032],
   [0.193, 0.016],
@@ -72,6 +72,220 @@ export class Blades {
   }
 }
 
+// Five ribs radiate from the petiole. Coordinates describe an unfolded blade,
+// and coincide with the primary veins in the leaf material. The two halves of
+// a lobe meet on the same rib. Negative y wraps the basal ear behind the stalk.
+type Mark = [number, number]
+const lower: Mark = [0.513, 0.32]
+const upper: Mark = [0.444, 0.745]
+const peak: Mark = [0, 1]
+const sinus1: Mark = [0.251, 0.306]
+const sinus2: Mark = [0.115, 0.573]
+const panels: Mark[][] = [
+  [
+    [0, 0],
+    [0.061, -0.021],
+    [0.111, -0.023],
+    [0.147, -0.009],
+    [0.19, -0.021],
+    [0.193, 0.014],
+    [0.218, 0.032],
+    [0.272, 0.058],
+    [0.261, 0.079],
+    [0.329, 0.121],
+    [0.417, 0.135],
+    [0.394, 0.162],
+    [0.38, 0.184],
+    [0.438, 0.211],
+    [0.421, 0.222],
+    [0.467, 0.259],
+    lower,
+  ],
+  [
+    sinus1,
+    [0.278, 0.3],
+    [0.326, 0.311],
+    [0.369, 0.338],
+    [0.361, 0.319],
+    [0.409, 0.327],
+    [0.453, 0.325],
+    lower,
+  ],
+  [
+    sinus1,
+    [0.259, 0.326],
+    [0.314, 0.398],
+    [0.35, 0.42],
+    [0.333, 0.439],
+    [0.37, 0.486],
+    [0.351, 0.497],
+    [0.36, 0.524],
+    [0.401, 0.571],
+    [0.384, 0.582],
+    [0.388, 0.606],
+    [0.417, 0.684],
+    upper,
+  ],
+  [
+    sinus2,
+    [0.146, 0.59],
+    [0.177, 0.623],
+    [0.202, 0.675],
+    [0.225, 0.66],
+    [0.29, 0.688],
+    [0.287, 0.669],
+    [0.329, 0.689],
+    [0.357, 0.716],
+    [0.357, 0.699],
+    [0.4, 0.722],
+    upper,
+  ],
+  [
+    sinus2,
+    [0.109, 0.607],
+    [0.124, 0.648],
+    [0.153, 0.682],
+    [0.136, 0.7],
+    [0.155, 0.762],
+    [0.119, 0.748],
+    [0.107, 0.754],
+    [0.098, 0.798],
+    [0.111, 0.852],
+    [0.08, 0.838],
+    [0.058, 0.913],
+    [0.048, 0.9],
+    [0.034, 0.932],
+    peak,
+  ],
+]
+// Keep the relief aligned to each of the five ribs instead of fanning all
+// the teeth from the base. Fractions measure position along the vein.
+const along = [0, 0.307, 0.627, 0.833, 1]
+// Each station advances the rib one step after the corresponding tooth.
+// No triangle lies wholly on the rib or shortcuts an indentation.
+const stations = [
+  [1, 8, 14, 15],
+  [0, 4, 4, 6],
+  [0, 1, 9, 11],
+  [0, 6, 9, 10],
+  [0, 0, 12, 13],
+]
+
+function planeBlade(
+  leaves: Blades,
+  root: T.Vector3,
+  dir: T.Vector3,
+  side: T.Vector3,
+  size: number,
+  dye: T.Color,
+  shade: number,
+  dry: boolean,
+  young: boolean,
+  wilt: number,
+  cup: number,
+  twist: number,
+  breadth: number,
+  bend: number,
+  random: () => number,
+) {
+  const normal = side.clone().cross(dir).normalize()
+  const roll = (random() - 0.47) * 0.68
+  const phase = random() * circle
+  const bronzed = new T.Color('#ad7d42')
+  const tipBend = (random() - 0.35) * 0.167
+  const tired = dry || random() < 0.079
+  const split = random() < 0.116 ? (random() > 0.5 ? 1 : -1) : 0
+  const asym = (random() - 0.5) * 0.35
+  const spread = (random() - 0.5) * 0.27
+  const arch = 0.028 + 0.057 * random()
+  const add = (u: number, v: number, fold: number, tone: number, tanned = false) => {
+    // Map the canonical landmarks to each leaf's own dimensions. The
+    // longitudinal bow, propeller twist and drooping tip are independent.
+    const x = u * (breadth + asym * u + spread * (v - 0.326))
+    const y = v + (asym - 0.5 * spread) * u * (v + 0.24) + 0.057 * sin(phase) * u * u
+    const droop = Math.max(0, y - 0.638)
+    const z =
+      fold +
+      arch * sin(PI * y) +
+      (young ? 1.26 : 0.81) * cup * Math.abs(x) +
+      roll * x * y +
+      twist * 0.182 * x * x -
+      2.54 * tipBend * droop * droop
+    const p = root
+      .clone()
+      .addScaledVector(dir, y * size)
+      .addScaledVector(side, (x + bend * y * y) * size)
+      .addScaledVector(normal, z * size)
+    p.y -= wilt * size * (y * y + 0.51 * x * x)
+    return leaves.vertex(p, tanned ? bronzed : dye, shade * tone, 18 + 1.93 * u, v)
+  }
+  const stalk = add(0, 0, 0, 0.722)
+  const rib = (p: Mark, s: number) =>
+    along.map((v, i) => {
+      if (!i) return stalk
+      const furl = p === peak ? 0 : 0.037 * sin(phase + s + p[1] * 4)
+      const fold = -0.022 * sin(PI * v) + v * v * (furl - (tired ? 0.08 : 0.019))
+      return add(s * v * p[0], v * p[1], fold, 0.967 + 0.142 * v, tired && i === 4)
+    })
+  const axis = rib(peak, 1)
+  for (const s of [-1, 1]) {
+    const basal = rib(lower, s),
+      lateral = rib(upper, s)
+    const valley1 = add(s * sinus1[0], sinus1[1], 0.042, 0.961)
+    const valley2 = add(s * sinus2[0], sinus2[1], 0.053, 1.002)
+    const torn = split === s ? Math.floor(random() * panels.length) : -1
+    for (let i = 0; i < panels.length; i++) {
+      const r = i < 2 ? basal : i < 4 ? lateral : axis
+      const border = panels[i]
+      const curl = (tired ? 0.121 : 0.067) * (0.286 + random())
+      const gap = i === torn ? 2 + Math.floor(random() * (border.length - 4)) : -1
+      const rim = [r[4]]
+      for (let j = border.length - 2; j > 0; j--) {
+        const [x, y] = border[j]
+        const wave = sin(phase + 7.15 * y - 3.47 * x * s)
+        const damage = j === gap
+        const u = x + 0.0011 * (random() - 0.5)
+        const v = y + 0.0013 * (random() - 0.5)
+        const weight = sin((PI * j) / (border.length - 1))
+        const fold =
+          (1 - j / (border.length - 1)) * 0.044 +
+          weight * (curl * (wave * 0.602 + 0.238) + 0.009 * sin(j * 1.445 + phase)) +
+          0.008 * (random() - 0.5)
+        const k = add(s * u, v, fold, 0.917 + 0.103 * y + 0.064 * wave, damage || (dry && random() < 0.254))
+        if (damage) {
+          // Pull a short patch towards its supporting vein to leave a bite.
+          const p = 3 * k,
+            q = 3 * r[2]
+          for (let d = 0; d < 3; d++) leaves.xyz[p + d] += (leaves.xyz[q + d] - leaves.xyz[p + d]) * 0.267
+        }
+        rim.push(k)
+      }
+      rim.push(!i ? stalk : i < 3 ? valley1 : valley2)
+      rim.reverse()
+      const face = (a: number, b: number, c: number) => {
+        if (s > 0 === (i % 2 === 1)) leaves.triangles.push(a, b, c)
+        else leaves.triangles.push(a, c, b)
+      }
+      let tooth = i ? 0 : 1
+      for (let k = 0; k < 4; k++) {
+        while (tooth < stations[i][k]) {
+          face(r[k], rim[tooth + 1], rim[tooth])
+          tooth++
+        }
+        face(r[k], r[k + 1], rim[tooth])
+      }
+    }
+    // Retain the notches between lobes in silhouette even at middle distance.
+    const boundary = [basal[4], valley1, lateral[4], valley2, axis[4]]
+    for (let k = 0; k < 4; k++) {
+      const a = boundary[k],
+        b = boundary[k + 1]
+      if (s > 0) leaves.simple.push(stalk, a, b)
+      else leaves.simple.push(stalk, b, a)
+    }
+  }
+}
+
 // Plane shoots are built with gravity along -Y. A shoot is yawed towards a
 // particular light gap in the scaffold, never flipped over its attachment.
 // The pendulous, lateral and apical sprays therefore have quite different
@@ -86,38 +300,62 @@ function shoot(id: number) {
   const tilt = [-0.356, -0.074, 0.171, 0.41, 0.754, 1.176][id]
   const fresh = id >= 4
   const hat = vec(cos(tilt), sin(tilt), 0)
-  const sprig = (a: T.Vector3, b: T.Vector3, start: number, end: number, color: T.Color) => {
-    const axis = b.clone().sub(a).normalize()
-    const tangent = axis
-      .clone()
-      .cross(vec(0.243, 0.903, 0.183))
-      .normalize()
-    const bitangent = tangent.clone().cross(axis)
-    // Near twigs have a round, tapering section. Extend the two ends
-    // through their joint so the segments remain joined at a change of angle.
-    const petiole = start < 0.004
-    const count = petiole ? 4 : 8
-    const origin = a.clone().addScaledVector(axis, -start * 0.479)
-    const endPoint = b.clone().addScaledVector(axis, end * 0.396)
-    const base = leaves.xyz.length / 3
-    for (let i = 0; i < count; i++) {
-      const angle = (circle * i) / count
-      const spoke = tangent.clone().multiplyScalar(cos(angle)).addScaledVector(bitangent, sin(angle))
-      const exposure = 0.831 + 0.147 * spoke.y + 0.042 * cos(3 * angle + a.z * 16)
-      const pattern = petiole ? 23 : 21
-      leaves.vertex(origin.clone().addScaledVector(spoke, start * 0.848), color, exposure, pattern, 0)
-      leaves.vertex(endPoint.clone().addScaledVector(spoke, end * 0.864), color, exposure * 1.139, pattern, 1)
-      const j = base + 2 * i,
-        k = base + 2 * ((i + 1) % count)
-      leaves.triangles.push(j, k, j + 1, k, k + 1, j + 1)
-    }
-    if (!petiole) {
-      leaves.simple.push(base, base + count, base + 1, base + count, base + count + 1, base + 1)
-      // The end of each woody extension holds an apical bud.
-      if (end < 0.005) {
-        const crown = leaves.vertex(b.clone().addScaledVector(axis, 0.019), bronze, 0.935, 21, 1.05)
-        for (let j = 0; j < count; j++)
-          leaves.triangles.push(base + j * 2 + 1, base + ((j + 1) % count) * 2 + 1, crown)
+  // Sweep the whole extension through its joints. A single shared ring
+  // connects neighboring spans, so no open cylinder ends cross at the bend.
+  const shootAxis = (line: T.Vector3[], width: number[], petiole = false) => {
+    const material = petiole ? 23 : 21
+    const count = petiole ? 4 : 6
+    const last = line.length - 1
+    const start = leaves.xyz.length / 3
+    let reference = vec(0.287, 0.143, 1)
+    for (let i = 0; i <= last; i++) {
+      const pole = line[i]
+      const axis = line[Math.min(i + 1, last)]
+        .clone()
+        .sub(line[Math.max(0, i - 1)])
+        .normalize()
+      const tangent = reference.clone().addScaledVector(axis, -reference.dot(axis)).normalize()
+      const bitangent = axis.clone().cross(tangent)
+      reference = tangent
+      const t = i / last
+      const dye = petiole ? greenwood : wood.clone().lerp(greenwood, 0.166 * t * t)
+      const row = start + i * count
+      for (let j = 0; j < count; j++) {
+        const a = (circle * j) / count
+        const spoke = tangent.clone().multiplyScalar(cos(a)).addScaledVector(bitangent, sin(a))
+        const radius = width[i] * (0.987 + 0.058 * sin(a * 3 + pole.x * 11))
+        leaves.vertex(
+          pole.clone().addScaledVector(spoke, radius),
+          dye,
+          0.81 + 0.144 * spoke.y + 0.14 * t,
+          material,
+          t,
+        )
+        if (!i) continue
+        const a1 = row + j,
+          a2 = row + ((j + 1) % count)
+        leaves.triangles.push(a1 - count, a2 - count, a1, a1, a2 - count, a2)
+      }
+      if (!i) continue
+      if (!petiole && (i === last || i % 2 === 0)) {
+        const previous = row - (i % 2 ? 1 : 2) * count
+        for (let j = 0; j < count; j += 2) {
+          const next = (j + 2) % count
+          leaves.simple.push(previous + j, previous + next, row + j, row + j, previous + next, row + next)
+        }
+      }
+      if (i !== last) continue
+      const tip = leaves.vertex(
+        pole.clone().addScaledVector(axis, petiole ? 0.00023 : 0.0137),
+        petiole ? greenwood : bronze,
+        1.04,
+        material,
+        1,
+      )
+      for (let j = 0; j < count; j++) leaves.triangles.push(row + j, row + ((j + 1) % count), tip)
+      if (petiole) {
+        // Preserve a connection even once the stalk is less than one pixel wide.
+        leaves.simple.push(start, start + 2, tip)
       }
     }
   }
@@ -130,9 +368,11 @@ function shoot(id: number) {
     p.y += -0.126 * sin(PI * t) + 0.105 * t * t
     p.z += sway * t * t + 0.047 * sin(7 * t + id * 0.39)
     spine.push(p)
-    const w = (n: number) => 0.0184 - (0.014 * n) / 7
-    sprig(spine[j - 1], p, w(j - 1), w(j), wood)
   }
+  shootAxis(
+    spine,
+    spine.map((_, i) => 0.0146 - (0.0116 * i) / 7),
+  )
   const count = fresh ? 7 : 6
   for (let j = 0; j < count; j++) {
     const sign = j % 2 ? -1 : 1
@@ -147,120 +387,77 @@ function shoot(id: number) {
       .clone()
       .lerp(end, 0.513)
       .add(vec(0.012, -0.094 + 0.106 * rng(), sign * 0.045))
-    sprig(collar, knee, 0.009, 0.0057, wood)
-    sprig(knee, end, 0.0057, 0.0028, wood)
+    // Keep each alternating leaf attached to a slightly raised node.
     const units = 6 + Math.floor(3 * rng())
     const hue = foliage[Math.floor(foliage.length * rng())]
+    const joints = [collar]
     for (let i = 0; i < units; i++) {
-      const t = 0.104 + (0.89 * (i + 0.29 * rng())) / units
-      const node = t < 0.51 ? collar.clone().lerp(knee, t / 0.51) : knee.clone().lerp(end, (t - 0.51) / 0.49)
+      const t = (i + 0.624 + 0.286 * rng()) / units
+      const p = collar.clone().lerp(end, t)
+      p.addScaledVector(knee.clone().sub(collar).lerp(knee.clone().sub(end), 0.5), 4 * t * (1 - t))
+      p.y += 0.0087 * sin(i * 2.63 + b)
+      p.x += 0.0091 * cos(i * 2.163)
+      joints.push(p)
+    }
+    joints.push(end)
+    shootAxis(
+      joints,
+      joints.map((_, i) => 0.00705 - (0.00524 * i) / (units + 1)),
+    )
+    for (let i = 0; i < units; i++) {
+      const t = (i + 0.698) / units
+      const node = joints[i + 1]
       const az = b + (i % 2 ? 1 : -1) * (0.671 + rng() * 0.892)
       // Mature leaves hang on longer petioles. Smaller translucent tips
       // open upward, while inner leaves reach out from beneath them.
       const young = fresh && i >= units - 2
-      const size = (0.131 + 0.091 * rng()) * (young ? 0.755 : 1.029 - 0.093 * t)
+      const size = (0.115 + 0.104 * rng()) * (young ? 0.755 : 1.029 - 0.093 * t)
       const rise = 0.9 * rng() - 0.521 + 0.238 * tilt + (young ? 0.439 : 0)
       const dir = vec(cos(az), rise, sin(az)).normalize()
       const root = node.clone().addScaledVector(dir, size * (0.297 + 0.212 * rng()))
       root.y += 0.025
-      sprig(node, root, 0.00215, 0.0014, greenwood)
+      const radius = young ? 0.00112 : 0.00149
+      const joint = node.clone().lerp(root, 0.49)
+      joint.y += size * (0.039 + 0.036 * sin(az * 7))
+      joint.addScaledVector(vec(-sin(az), 0, cos(az)), size * 0.054 * sin(b + i))
+      const stalkCurve = new T.QuadraticBezierCurve3(node, joint, root)
+      shootAxis(
+        stalkCurve.getPoints(4),
+        [radius * 1.61, radius, radius * 0.88, radius * 0.75, radius * 0.692],
+        true,
+      )
       const twist = (rng() - 0.5) * 1.16
       const edge = dir.clone().cross(up).normalize().applyAxisAngle(dir, twist)
-      const normal = edge.clone().cross(dir).normalize()
-      const breadth = 0.883 + 0.218 * rng()
-      const sway = 0.114 * (rng() - 0.5)
-      const cup = 0.154 + 0.219 * rng()
-      const wilt = 0.139 + 0.226 * rng() + (id === 0 ? 0.129 : 0)
-      const damage = rng() < 0.081
-      const torn = damage ? 1 + Math.floor(rng() * 12) : -1
-      const dry = rng() < (id < 2 ? 0.147 : 0.051)
+      const breadth = 0.867 + 0.249 * rng()
+      const sway = 0.158 * (rng() - 0.5)
+      const cup = 0.136 + 0.235 * rng()
+      const wilt = 0.103 + 0.287 * rng() + (id === 0 ? 0.103 : 0)
+      const dry = rng() < (id < 2 ? 0.126 : 0.043)
       const dye = hue.clone().lerp(foliage[(i + j + id) % foliage.length], 0.213 + rng() * 0.412)
-      if (young) dye.lerp(ochre, 0.216)
-      if (dry) dye.lerp(bronze, 0.193)
+      if (young) dye.lerp(ochre, 0.231)
+      if (dry) dye.lerp(bronze, 0.201)
       const exposure = T.MathUtils.smoothstep(node.x * 0.264 + node.y * 0.517 + t * 0.35, 0.01, 1.1)
-      const shade = (0.664 + 0.456 * exposure) * (0.771 + 0.374 * rng())
-      const pt = (x: number, y: number, fold: number) => {
-        const p = root.clone().addScaledVector(dir, y * size)
-        p.addScaledVector(edge, (breadth * x + sway * y * y) * size)
-        p.addScaledVector(normal, (fold + cup * Math.abs(x) + twist * x * y * 0.148) * size)
-        p.y -= wilt * size * y * y
-        return p
-      }
-      const add = (x: number, y: number, z: number, tone: number, c = dye) =>
-        leaves.vertex(pt(x, y, z), c, tone * shade, 18 + 1.93 * x, y)
-      const stalk = add(0, 0, 0, 0.742)
-      const base = add(0, 0.192, -0.011, 1.122)
-      const middle = add(0, 0.596, 0.026, 1.062)
-      const tip = add(0, 1, -0.014, 1.103, dry ? bronze : dye)
-      // The high mesh follows the five major ribs. A rolled lip and
-      // alternating valley folds break up highlights at the lobe edges.
-      for (const s of [-1, 1]) {
-        const ribWidth = 0.93 + 0.113 * rng()
-        const vein = add(0.175 * s, 0.371, -0.009, 1.064)
-        const rib = add(0.203 * s, 0.443, 0.011, 1.039)
-        const wing = add(0.083 * s, 0.643, 0.019, 0.994)
-        const face = (a: number, b: number, c: number, low = false) => {
-          const ix = low ? leaves.simple : leaves.triangles
-          // The larger lobes carry small, uneven teeth. These vertices
-          // belong to the close mesh only; avoid random draws that would
-          // alter the attachment and colour of subsequent leaves.
-          const j = edge.indexOf(b)
-          if (!low && j >= 0 && edge[j + 1] === c && [3, 5, 7, 9, 10, 13, 15].includes(j)) {
-            const notch = vec(leaves.xyz[3 * b], leaves.xyz[3 * b + 1], leaves.xyz[3 * b + 2])
-            const next = vec(leaves.xyz[3 * c], leaves.xyz[3 * c + 1], leaves.xyz[3 * c + 2])
-            const d = next.clone().sub(notch)
-            const alpha = 0.59 + 0.144 * sin(5 * j + az * 36)
-            const point = notch
-              .lerp(next, alpha)
-              .addScaledVector(normal, 0.011 * size * cos(az * 98 + j))
-              .addScaledVector(d.clone().cross(normal), s * 0.124)
-            const q = leaves.vertex(
-              point,
-              dye,
-              0.898 * shade,
-              T.MathUtils.lerp(leaves.uv[b * 2], leaves.uv[c * 2], alpha),
-              T.MathUtils.lerp(leaves.uv[b * 2 + 1], leaves.uv[c * 2 + 1], alpha),
-            )
-            if (s > 0) ix.push(a, q, b, a, c, q)
-            else ix.push(a, b, q, a, q, c)
-            return
-          }
-          if (s > 0) ix.push(a, c, b)
-          else ix.push(a, b, c)
-        }
-        const edge: number[] = [stalk]
-        for (let k = 0; k < 15; k++) {
-          const [x, y] = margin[k]
-          const tear = torn === k && s === 1
-          const px = Math.min(0.515, x * ribWidth * (tear ? 0.877 : 1))
-          const crest = k === 5 || k === 9 ? -0.037 : 0.017
-          const ripple = sin(k * 2.2 + twist) * 0.018 + (rng() - 0.5) * 0.028
-          const fold = crest + ripple + (dry ? 0.124 * px : 0)
-          const tint = (dry && (k === 5 || k >= 13)) || tear ? bronze : dye
-          edge.push(add(s * px, y, fold, 0.813 + 0.206 * y + 0.067 * cos(k), tint))
-        }
-        edge.push(tip)
-        for (let k = 0; k < 6; k++) face(base, edge[k], edge[k + 1])
-        face(base, edge[6], edge[7])
-        for (let k = 7; k < 10; k++) face(vein, edge[k], edge[k + 1])
-        face(base, edge[7], vein)
-        face(vein, edge[10], rib)
-        face(base, vein, rib)
-        face(base, rib, middle)
-        face(rib, edge[10], edge[11])
-        face(rib, edge[11], edge[12])
-        face(rib, edge[12], edge[13])
-        face(rib, edge[13], middle)
-        face(middle, edge[13], wing)
-        for (let k = 13; k < 16; k++) face(wing, edge[k], edge[k + 1])
-        face(middle, wing, tip)
-        face(base, stalk, edge[6], true)
-        face(base, edge[6], edge[10], true)
-        face(base, edge[10], tip, true)
-      }
+      const shade = (0.662 + 0.459 * exposure) * (0.783 + 0.362 * rng())
+      planeBlade(
+        leaves,
+        root,
+        dir,
+        edge,
+        size,
+        dye,
+        shade,
+        dry,
+        young,
+        wilt,
+        cup,
+        twist,
+        breadth,
+        sway,
+        seed(7523 + 8191 * id + 179 * j + 53 * i),
+      )
     }
   }
-  return leaves.geometry('Platane / Blattzweig ' + id, 91, 16)
+  return leaves.geometry('Platane / Blattzweig ' + id, 141, 11)
 }
 // Pendulous seed balls grow singly or in pairs on the older plane trees.
 // Build these in world-up orientation so they hang below inclined branches.

@@ -70,6 +70,22 @@ vec3 detailNormal(vec3 n,vec2 st,float amount){
     vec3 q=texture(relief,st).xyz*2.-1.;
     return normalize(n*max(q.z,.44)+amount*norm*(t*q.x+s*q.y));
 }
+// Blend in object space before computing the final normal. A planar chart
+// on a face would stretch over the temples and break at the jaw.
+vec3 carvedGrain(vec3 p,vec3 w){
+    return texture(surface,p.zy).rgb*w.x+
+           texture(surface,p.xz).rgb*w.y+
+           texture(surface,p.xy).rgb*w.z;
+}
+vec3 cutNormal(vec3 n,vec3 p,float depth){
+    vec3 w=pow(abs(n),vec3(4.));
+    w/=dot(w,vec3(1.));
+    vec2 a=texture(relief,p.zy).xy*2.-1.;
+    vec2 b=texture(relief,p.xz).xy*2.-1.;
+    vec2 c=texture(relief,p.xy).xy*2.-1.;
+    vec3 slope=w.x*vec3(0.,a.yx)+w.y*vec3(b.x,0.,b.y)+w.z*vec3(c,0.);
+    return normalize(n+depth*(slope-n*dot(slope,n)));
+}
 vec3 marble(vec2 vMapUv){
     float bed=(point.y-.79)/1.52;
        vec2 offset=fract(floor(bed)*vec2(.618,.381));

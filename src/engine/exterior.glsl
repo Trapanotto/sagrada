@@ -16,136 +16,129 @@ float lotNoise(vec2 p){
 float stripe(float center,float x,float w,float aa){
     return 1.-smoothstep(w-aa,w+aa,abs(x-center));
 }
-// Local bay coordinates continue around the chamfered corner. Window reveals,
-// cloth awnings, metal rails and shutters fade out at their own pixel sizes.
-vec3 urbanBay(vec3 paint,vec3 n,vec3 v,inout float roughness){
-    float lot=floor(uv.x/16.)-1.;
-    float style=mod(lot,4.);
-    vec2 plan=vec2(mod(uv.x,16.),uv.y);
-    vec2 index=floor(plan);
-    vec2 p=fract(plan);
-    float a=clamp(max(fwidth(uv.x),fwidth(uv.y))*.51,.001,.5);
-    float detail=1.-smoothstep(.041,.271,a);
-    vec2 tile=index+vec2(lot,lot*.347);
-    float seed=lotNoise(tile), face=lotNoise(vec2(lot,48.592));
-    bool shop=index.y<.5;
-    float span=shop?.372:style==1.?.379:style==3.?.214:.186+face*.087;
-    float sill=shop?.041:style==3.?.376:.19;
-    float top=shop?.84:.821;
+// One continuous chart per street front. The edge filter tracks both axes
+// separately so oblique windows lose their vertical bars before the floor bands.
+vec3 tenement(vec3 paint,vec3 n,vec3 v,vec2 plan,float lot,float style,bool ground,inout float roughness){
+    vec2 cell=floor(plan),p=fract(plan);
+    vec2 aa=clamp(.51*fwidth(plan),vec2(.001),vec2(.497));
+    float a=max(aa.x,aa.y);
+    float detail=1.-smoothstep(.067,.295,a);
+    vec2 building=pivot.xz*.307+vec2(lot,lot*.831);
+    float face=lotNoise(building);
+    float age=lotNoise(building.yx+.661);
+    float mixin=lotNoise(building+19.7);
+    float day=lotNoise(cell+building);
+    float blind=lotNoise(cell.yx+building+11.);
+    bool gallery=style==1.||(style==3.&&face>.694);
+    bool rear=style==3.;
+    bool historic=style==0.||(style==2.&&face<.278);
+    bool shop=ground&&cell.y<.5;
+    float span=shop?.423:gallery?.401:rear?.218:.171+.116*face;
+    float sill=shop?.04:gallery?.136:rear?.338:.143;
+    float top=shop?.862:gallery?.856:.799+.063*mixin;
     float dx=abs(p.x-.5)-span;
-    float dy=max(sill-p.y,p.y-top);
-    float distanceToEdge=max(dx,dy);
-    float band=1.-smoothstep(-a,a,distanceToEdge);
-    float concrete=stripe(.918,p.y,.026,a);
-    float lintel=stripe(.856,p.y,.025,a)*(1.-smoothstep(.049,.079,dx));
-    float weather=field2((plan+lot)*vec2(2.041,.434));
-    paint*=.683+.319*weather+.114*face;
-    paint*=mix(.626,1.,smoothstep(-.1,15.,point.y));
-    paint*=1.+.23*concrete+.276*lintel;
-    paint*=1.-.344*stripe(.882,p.y,.033,a);
-    vec3 ledge=paint*vec3(1.28,1.23,1.18)+.029;
-    paint=mix(paint,ledge,(1.-smoothstep(.014,.044+a,abs(distanceToEdge)))*.71*detail);
-    vec2 parallax=(vec2(dot(v,vec3(n.z,0.,-n.x)),v.y)*.043)/max(.235,dot(n,v));
-    float mask=smoothstep(-a,.046+a,span-abs(p.x-.5+parallax.x))*
-        smoothstep(-a,.053+a,min(p.y-sill+parallax.y,top-p.y-parallax.y));
-    float refl=smoothstep(-.16,.04,reflect(-v,n).y)*(.167+seed*.833);
-    vec3 interior=mix(vec3(.012,.014,.016),vec3(.067,.111,.15),refl);
-    if(seed>.893)interior+=vec3(.109,.079,.058);
-    float blind=seed<.368?.0:.13+.643*pow(seed,4.);
-    float screen=smoothstep(top-blind-a,top-blind+a,p.y);
-    vec3 shade=mix(vec3(.097,.128,.122),vec3(.48,.422,.34),lotNoise(tile.yx));
-    interior=mix(interior,ledge*.533,stripe(.5,p.x,.012,a)*.68*detail);
-    interior=mix(interior,shade*(.906+.094*sin(110.*p.y)*detail),screen);
-    interior*=.24+.76*mask;
-    paint=mix(paint,interior,band);
-    roughness=mix(.893,.369,band*(1.-screen));
-    if(!shop&&style!=3.){
-        float balcony=style==1.?1.:stripe(.5,p.x,span+.122,a);
-        float rail=stripe(.417,p.y,.017,a);
-        float pickets=stripe(.5,fract(10.*p.x),.083,min(a*10.,.5))*
-                      stripe(.291,p.y,.116,a);
-        paint*=1.-.463*balcony*stripe(.099,p.y,.071,a);
-        paint=mix(paint,ledge,balcony*stripe(.169,p.y,.032,a));
-        paint=mix(paint,vec3(.031,.026,.021),detail*balcony*min(rail+.894*pickets,1.));
-        if(seed>.754&&face>.38){
-            float awning=balcony*stripe(.658,p.y,.119,a);
-            vec3 canvas=face>.68?vec3(.497,.227,.099):vec3(.238,.298,.194);
-            paint=mix(paint,canvas*(1.+detail*.22*sin(70.*p.x)),awning);
+    float rise=historic?.098*pow(min(1.,abs(p.x-.5)/span),2.):0.;
+    float dy=max(sill-p.y,p.y+rise-top);
+    float gap=max(dx,dy);
+    float opening=(1.-smoothstep(-aa.x,aa.x,dx))*(1.-smoothstep(-aa.y,aa.y,dy));
+    float mould=stripe(.0,gap,.036,a);
+    float lintel=stripe(top+.046,p.y+rise,.027,aa.y)*(1.-smoothstep(.046,.086+aa.x,dx));
+    float cornice=stripe(.956,p.y,.027,aa.y);
+    float soil=field2(plan*vec2(1.21,.318)+building);
+    float run=field2(plan*vec2(6.981,.621)+building);
+    float water=smoothstep(.372,.76,soil*.695+run*.305);
+    vec3 original=paint;
+    paint*=mix(vec3(.83,.837,.866),vec3(1.19,1.081,.94),age);
+    paint*=.936+.181*soil-.372*water*(.24+.85*mixin);
+    if(ground)paint*=mix(.641,1.,smoothstep(.2,12.,point.y));
+    vec3 stone=mix(paint,vec3(.764,.684,.563),.42);
+    vec3 trim=gallery?mix(vec3(.815,.772,.687),vec3(.219,.192,.163),age):stone;
+    paint=mix(paint,trim,min(1.,detail*(.753*mould+.812*lintel+cornice)));
+    float joint=stripe(.878,p.y,.039,aa.y);
+    paint*=1.-(gallery?.452:.211)*joint;
+
+    // Recessed glass. Parallax moves the inner jamb and the shade cast
+    // by the lintel independently of the flush shutter and balcony rail.
+    vec3 tangent=vec3(n.z,0.,-n.x);
+    vec2 offset=vec2(dot(v,tangent),v.y)*.069/max(.183,dot(n,v));
+    vec2 q=p-offset;
+    float reveal=stripe(.5,q.x,span-.013,aa.x)*stripe((top+sill)*.5,q.y,.5*(top-sill)-.023,aa.y);
+    float reflectedSky=smoothstep(-.36,.081,reflect(-v,n).y+.237*(day-.44));
+    vec3 pane=mix(vec3(.008,.008,.009),vec3(.145,.209,.245),reflectedSky*(.196+.798*day));
+    pane+=vec3(.253,.201,.144)*smoothstep(.876,.938,day);
+    float sash=stripe(.5,q.x,.014,aa.x);
+    if(gallery)sash=max(sash,stripe(.5,fract(q.x*3.),.026,min(.49,aa.x*3.)));
+    pane=mix(pane,trim,sash*.571*detail);
+    float cover=blind<.482?.0:.063+.673*pow(blind,4.);
+    float lowered=smoothstep(top-cover-aa.y,top-cover+aa.y,p.y);
+    vec3 canvas=age<.341?vec3(.049,.132,.097):age<.617?vec3(.337,.246,.139):vec3(.663,.593,.468);
+    pane=mix(pane,canvas*.713,lowered);
+    float sun=max(.212,dot(toSun,n));
+    float lit=1.-smoothstep(top-.074*toSun.y/sun-aa.y,top-.074*toSun.y/sun+aa.y,p.y);
+    vec3 room=mix(pane,stone*.315,1.-reveal);
+    room*=.59+.41*lit;
+    paint=mix(paint,room,opening);
+    roughness=mix(.91,.32,opening*reveal*(1.-lowered));
+
+    if(!shop){
+        float size=gallery?.5:rear?.282:span+.121;
+        float width=gallery?1.:stripe(.5,p.x,size,aa.x);
+        float deck=gallery?.119:rear?.257:.111;
+        float lengthM=gallery?.291:rear?.118:.208;
+        // Project the slab above down onto the wall and across the bay.
+        float delta=fract(deck-p.y);
+        float reach=min(.715,lengthM*toSun.y/sun);
+        float depth=min(lengthM,delta*sun/max(.096,toSun.y));
+        float proj=fract(p.x+dot(tangent,toSun)*depth/sun);
+        float shadow=(gallery?1.:stripe(.5,proj,size,aa.x))*(1.-smoothstep(reach-aa.y,reach+aa.y,delta));
+        paint*=1.-shadow*(.137+.525*smoothstep(.0,.391,dot(toSun,n)));
+        float line=stripe(deck,p.y,gallery?.043:.027,aa.y);
+        float rail=stripe(deck+.276,p.y,.018,aa.y);
+        float grille=stripe(.5,fract(10.*p.x),.086,min(aa.x*10.,.5));
+        float fence=stripe(deck+.138,p.y,.136,aa.y);
+        vec3 iron=gallery&&age>.55?vec3(.156,.182,.181):vec3(.031,.032,.028);
+        paint=mix(paint,iron,width*min(1.,rail+fence*(.182+.627*grille*detail)));
+        paint=mix(paint,trim*1.18,width*line);
+        float plant=smoothstep(.605,.701,run+.072*soil)*step(.56,day);
+        paint=mix(paint,vec3(.073,.102,.029),plant*width*stripe(deck+.273,p.y,.115,aa.y));
+        if(!rear&&day>.656&&mixin>.303){
+            float sail=width*stripe(.706,p.y,.141,aa.y);
+            vec3 cloth=face>.656?vec3(.576,.251,.079):face>.367?vec3(.313,.392,.223):vec3(.593,.548,.448);
+            paint*=1.-.376*width*stripe(.514,p.y,.099,aa.y);
+            paint=mix(paint,cloth*(.831+.178*detail*sin(p.x*68.)),sail);
         }
     }
-    return mix(paint,ledge*.42,1.-smoothstep(.39,.62,1.-a));
-}
-void bladeSurface(vec2 coords, inout vec3 albedoLeaf,inout vec3 normalLeaf,inout float r){
-    float group=floor((coords.x+1.5)/3.);
-    vec2 q=vec2(coords.x-3.*group,coords.y);
-    float x=abs(q.x),v=clamp(q.y,0.,1.);
-    float aa=clamp(length(fwidth(q)),.0008,.52);
-    float crisp=1.-smoothstep(.064,.28,aa);
-    float seed=lotNoise(floor(16.*pivot.xz));
-    float stain=field2(q*vec2(4.,7.)+pivot.xz);
-    float wax=field2(q*vec2(15.,24.)+seed);
-    float central=1.-smoothstep(.005,.044+aa*.36,x);
-    float lobe=v*7.-x*2.11-.56*x*x+stain*.102;
-    float fine=abs(fract(lobe)-.5);
-    float side=1.-smoothstep(.018,.081,fine);
-    float fibre=sin(q.x*64.+.917*stain+v*3.);
-    float margin=smoothstep(.812,.991,x+stain*.075);
-    float dryness=smoothstep(.57,.93,wax*.33+stain*.43+.16*margin+.219*v);
-    vec3 ground=albedoLeaf;
-    if(group>5.5){
-        // The five primaries fan out from the petiole, branching towards
-        // the serrations. Distances are in fractions of the leaf length.
-        vec2 p=vec2(x*.518,q.y);
-        vec2 a=vec2(.444,.745),b=vec2(.513,.32);
-        float spine=p.x;
-        vec2 branch=vec2(0.,1.);
-        vec2 pa=p-a*clamp(dot(a,p)/dot(a,a),0.,1.);
-        vec2 pb=p-b*clamp(dot(b,p)/dot(b,b),0.,1.);
-        if(dot(pa,pa)<spine*spine){spine=length(pa);branch=normalize(a);}
-        if(dot(pb,pb)<spine*spine){spine=length(pb);branch=normalize(b);}
-        float along=dot(branch,p);
-        float transverse=dot(vec2(branch.y,-branch.x),p);
-        float width=mix(.013,.0036,smoothstep(.0,.89,along));
-        float midrib=1.-smoothstep(width*.23,width+aa*.24,spine);
-        float fork=abs(fract((along-.714*abs(transverse)+.019*stain)*12.2)-.5);
-        float second=(1.-smoothstep(.0,.066+aa*1.21,fork))*(1.-smoothstep(.034,.136,spine));
-        float veins=max(midrib,.478*second)*crisp;
-        float edge=smoothstep(.093,.165,spine+.052*(stain-.53));
-        float freckles=smoothstep(.64,.82,field2(vec2(p.x*1.62,p.y)*39.27+seed)*.48+wax*.52);
-        ground*=mix(vec3(.853,.916,.721),vec3(1.28,1.21,1.),stain);
-        ground*=.975+.151*(wax-.48)+.081*crisp*cos(transverse*67.+.3*fork);
-        ground=mix(ground,ground*vec3(1.45,1.18,.92)+vec3(.054,.062,.017),veins);
-        ground=mix(ground,vec3(.26,.11,.019),crisp*freckles*(.36+edge*.59));
-        float relief=(.034*second+.083*midrib+.023*stain)*crisp;
-        vec3 slope=cross(dFdy(point),normalLeaf)*dFdx(relief)+cross(normalLeaf,dFdx(point))*dFdy(relief);
-        float det=dot(dFdx(point),cross(dFdy(point),normalLeaf));
-        normalLeaf=normalize(normalLeaf-.00092*sign(det)*slope/max(abs(det),.00000005));
-        r=.548+.142*wax-.126*veins;
-    }else if(group<2.5){
-        ground*=mix(vec3(.771,.833,.591),vec3(1.193,1.17,.934),v);
-        ground*=.73+.36*stain+.123*wax;
-        ground+=vec3(.069,.085,.033)*(central+.49*side*(1.-x))*crisp;
-        ground=mix(ground,vec3(.201,.086,.017),.79*dryness);
-        r=.531+.239*wax;
-    }else if(group<3.5){
-        ground*=.678+.389*v+.241*stain+.113*fibre*crisp;
-        ground=mix(ground,vec3(.291,.159,.057),smoothstep(.77,1.061,v+.14*(stain-.4))*.811);
-        ground+=.046*central*crisp;
-        r=.469+.229*wax;
-    }else if(group<4.5){
-        ground*=.524+.346*stain+.16*v+.081*fibre*crisp;
-        ground+=vec3(.021,.059,.061)*wax;
-        ground=mix(ground,vec3(.352,.237,.109),margin*.783);
-        r=.407+.165*stain;
-    }else{
-        ground*=mix(vec3(.716,.51,.26),vec3(1.042,1.01,.998),smoothstep(.061,.69,v));
-        ground*=.883+.153*wax+.057*fibre*crisp;
-        r=.516;
-    }
-    albedoLeaf=ground;
-    normalLeaf=normalize(normalLeaf+vec3(fibre,stain-.5,side-.5)*.057*crisp);
+    return mix(paint,original*(gallery?.519:.737),smoothstep(.236,.492,a));
 }
 
+// Upper chart bands store actual distance to the edges of wide blank
+// party walls and terraces, rather than another row of windows.
+vec3 urbanBay(vec3 paint,vec3 n,vec3 v,inout float roughness){
+    if(uv.x>=8192.){
+        vec2 q=vec2(mod(uv.x,16.),uv.y);
+        if(uv.x>=16384.){
+            vec2 edge=min(q,1.-q);
+            float soot=field2(point.xz*.731);
+            float dirt=field2(point.xz*.227);
+            float seal=1.-smoothstep(.001,.127,min(edge.x,edge.y)+.017*soot);
+            paint*=.764+.327*soot+.235*(dirt-.5)-.379*seal;
+            vec2 joint=abs(fract(point.xz*.917)-.5);
+            paint*=1.-.217*smoothstep(.429,.498,max(joint.x,joint.y))*
+                         (1.-smoothstep(.098,.697,length(fwidth(point.xz))));
+            return paint;
+        }
+        vec2 s=vec2(dot(point.xz,vec2(n.z,-n.x)),point.y);
+        float run=field2(s*vec2(1.28,.181));
+        float lime=field2(s*.261+run*.218);
+        float patchy=smoothstep(.43,.733,lime*.64+run*.36);
+        float joint=stripe(.298,fract(s.y*.306),.033,min(.49,fwidth(s.y)*.137));
+        paint=mix(paint,paint*vec3(.782,.509,.423),patchy*.623);
+        return paint*(.657+.267*run+.212*lime-.171*joint)*
+               mix(.427,1.,smoothstep(.02,.283,q.y));
+    }
+    float lot=floor(uv.x/16.)-1.;
+    return tenement(paint,n,v,vec2(mod(uv.x,16.),uv.y),lot,mod(lot,4.),true,roughness);
+}
 // The same map shades all blocks on both sides of the geometry transition.
 // Offset along the facade first, to avoid self-shadowing on nearly vertical walls.
 float districtSun(vec3 n){
@@ -201,28 +194,18 @@ vec3 coastline(vec3 n,vec3 v){
         pigment*=.635+.432*smoothstep(18.,340.,point.y);
         N=normalize(n+.28*vec3(pine-.627,0.,ridge-.49));
     }else if(uv.x>4.5||(uv.x>.5&&uv.x<1.5)){
-        // In metres below the eaves, continuous with the real terrace heights.
-        float horizontal=dot(point.xz,vec2(n.z,-n.x));
-        float dense=step(4.5,uv.x);
-        float seed=lotNoise(floor(albedo.rg/max(.001,albedo.b)*36.+.5));
-        vec2 coord=vec2(horizontal*mix(.289,.39,dense)+seed*7.,uv.y*.31);
-        vec2 ff=fract(coord);
-        float a=clamp(.38*max(fwidth(coord.x),fwidth(coord.y)),.003,.497);
-        float detail=1.-smoothstep(.202,.479,a);
-        float shutter=lotNoise(floor(coord)+seed);
-        float window=stripe(.5,ff.x,.185+seed*.095,a)*stripe(.49,ff.y,.287,a);
-        float frame=stripe(.799,ff.y,.047,a);
-        float wing=stripe(.49,ff.x,.344,a);
-        float balcony=wing*frame*step(.48,seed);
-        vec3 glass=mix(vec3(.022,.036,.052),vec3(.103,.164,.172),shutter);
-        glass=mix(glass,pigment*.64,smoothstep(.736,.973,shutter));
-        vec3 wall=mix(pigment,glass,window);
-        wall*=1.-.303*wing*stripe(.894,ff.y,.079,a);
-        wall+=.113*balcony;
-        float parapet=1.-smoothstep(.12,.51,uv.y);
-        pigment=mix(pigment*(.67+.146*seed),wall,detail)+.074*parapet;
-        pigment*=.892+.18*field2(point.xz*.024);
-        spec=window*step(.87,shutter)*detail*.09;
+        // Heights count down from each actual parapet. Ratios between the
+        // vertex pigments identify the lot even on walls darkened at the base.
+        float x=dot(point.xz,vec2(n.z,-n.x));
+        float key=lotNoise(floor(albedo.rg/max(.001,albedo.b)*37.+.47));
+        float style=uv.x>4.5?(key>.377?1.:3.):(key>.538?2.:0.);
+        float bay=mix(.285,.366,step(4.5,uv.x))*(.824+.311*key);
+        vec2 plan=vec2(x*bay+key*3.,-uv.y*.307);
+        float rough=.9;
+        pigment=tenement(pigment,n,v,plan,floor(key*139.),style,false,rough);
+        float cap=1.-smoothstep(.126,.493,uv.y);
+        pigment=mix(pigment,vec3(.582,.498,.397),cap*.865);
+        spec=(.916-rough)*.097*key;
     }else if(uv.x>2.5){
         // Layered glass. Integrate the mullions when a pane becomes subpixel.
         bool oval=uv.x<3.5;
@@ -238,11 +221,20 @@ vec3 coastline(vec3 n,vec3 v){
         vec3 R=reflect(-v,n);
         float sky=smoothstep(-.36,.15,R.y);
         float glint=pow(max(dot(R,toSun),.0),72.);
-        float change=mix(1.,.65+.53*pane+.176*step(.78,pane),board);
+        float change=mix(.934,.479+.748*pane+.196*step(.78,pane),board);
+        // Shift the office blinds by floor, with vertical spandrels and
+        // intermittent double-height service levels below the lift crowns.
+        if(!oval){
+            float level=lotNoise(vec2(floor(row),pivot.x*.416));
+            float mullion=stripe(.52,fract(arc*.25),.061,min(aa*.25,.5));
+            change*=.871+.225*level-.271*step(.903,level)+mullion*.227;
+            pigment*=mix(vec3(.438,.488,.523),vec3(.841,.937,1.),smoothstep(-.05,.16,R.y));
+            pigment+=vec3(.13,.102,.057)*step(.85,pane)*board;
+        }
         pigment*=change*(.86+.063*sin(row*2.1));
         pigment=mix(pigment,vec3(.112,.228,.352),.22*sky);
-        pigment=mix(pigment,vec3(.426,.425,.419),mask*.61);
-        spec+=glint*.928+sky*(.046+.124*pow(1.-max(.0,dot(v,n)),3.))*(.53+.87*change);
+        pigment=mix(pigment,vec3(.426,.425,.419),mask*(oval?.45:.267));
+        spec+=glint*.928+sky*(.029+.089*pow(1.-max(.0,dot(v,n)),3.))*(.53+.87*change);
     }else{
         float tile=field2(point.xz*.175);
         float roofTint=field2(point.xz*.063);

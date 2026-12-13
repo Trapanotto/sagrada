@@ -44,3 +44,12 @@ Im [direkten Vergleich](docs/vergleich/index.html?kunst#meer) lassen sich die Ä
 * **Gewänder.** An der Harfe erinnerte der Ärmelabschluss an eine Kugel. Der Saum zieht sich nun nach innen zum Handgelenk. Die Westfiguren haben eigene Zugfalten an Gürtel und Knie. An engen Kontaktstellen gehen Finger und Gewand stellenweise ineinander über.
 * **Baumkronen.** Gekreuzte Flächen an den Zweigen waren aus der Nähe zu erkennen. Die Triebe und Blattstiele verjüngen sich nun räumlich. In der Entfernung verlieren die Blätter kleine Zacken und feine Falten.
 * **Erstes Bild.** Eine neue Textur konnte beim Hochladen die Bindung der Dachschattenkarte belegen. Dafür gibt es jetzt eine eigene Textureinheit. Die Fensterfahrt prüft zusätzlich auf WebGL-Fehler ab dem ersten Bild.
+
+## Gesichtszüge, Fenster in der Ferne und Blattflächen
+
+Die [sieben Vergleichspaare](docs/vergleich/index.html?nah#profil) verwenden die Browseraufnahmen aus dem Stand `c026a5c` als Ausgangspunkt.
+
+* **Augen und Mund.** Aufgesetzte Formen erzeugten harte Kanten. Die neuen Gesichtsflächen im Westen und Süden verbinden die Lider mit der Wange. Am Ostportal folgt die Steintextur den Rundungen. Die Haarbögen an der Stirn bleiben erkennbar stilisiert.
+* **Fernstadt.** Gleich große dunkle Fenster gaben ganzen Vierteln dasselbe Muster. Die neuen Fenster haben unterschiedliche Proportionen, Rollläden und Schatten. Die Erker und Dachgärten verändern die Silhouette. Die Fenster der Fernstadt sind weiterhin Teil des Materials.
+* **Licht im Laub.** Die erste Fassung zeigte überstrahlte Reflexe und zahlreiche gleichförmige braune Flecken. Nach der Bildkontrolle wurden die Glanzlichter verbreitert und die Verfärbungen auf kleinere, unterschiedlich alte Bereiche verteilt.
+* **Flug.** Der [Browsertest](tests/flight.mjs) liest die von WebGL verwendete Kameraposition aus und prüft Steigen, Sinken, diagonale Bewegung, Loslassen und den Tastaturfokus.

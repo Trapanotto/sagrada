@@ -27,26 +27,42 @@ export function attendant(index: number, busts: Busts) {
   else {
     c.oval(head(0, 0.081, -0.127), [0.209, 0.198, 0.174], 0.745)
     // Locks turn around the hairline and fall in curls behind the ear.
-    for (let i = 0; i < 23; i++) {
-      const a = (i * circle) / 23
-      const low = 0.18 * cos(a) - 0.083 + 0.063 * cos(i * 5)
-      c.vein(
-        Array.from({ length: 9 }, (_, j) => {
-          const t = j / 8,
-            b = a + 0.21 * sin(5 * t) + 0.075 * cos(i + 12 * t),
-            r = 0.232 * sin(t * 2.096)
-          return head(r * sin(b), 0.268 + low * t - (0.24 - 0.11 * cos(a)) * t * t, r * cos(b) - 0.016)
+    const part = index === 2 ? -0.31 : 0.167
+    for (let i = 0; i < 27; i++) {
+      const a = (i * circle) / 27
+      const phase = i * 5.19 + index * 2.157
+      const low = 0.153 * cos(a) - 0.081 + 0.028 * cos(phase)
+      const front = Math.max(0, cos(a))
+      const sign = Math.sign(sin(a - part))
+      c.lock(
+        Array.from({ length: 15 }, (_, j) => {
+          const t = j / 14
+          const b =
+            a +
+            0.137 * sin(4.43 * t + phase) +
+            0.085 * cos(11 * t + phase) +
+            front * (sign * 0.63 * (t - 0.365) + part)
+          const r = (0.23 + 0.013 * cos(phase)) * sin(t * 2.126)
+          const turn = 0.021 * sin(t * 6.84 + phase) * t
+          return head(
+            r * sin(b) + turn,
+            0.248 +
+              low * t -
+              (0.207 - 0.129 * cos(a)) * t * t +
+              0.028 * sin(PI * t) +
+              0.016 * sin(11.6 * t + phase) * t,
+            r * cos(b) - 0.025 + turn * 0.73,
+          )
         }),
-        0.045,
-        0.763 + 0.082 * cos(13 * i),
-        0.56,
-        7,
+        0.032 + 0.007 * cos(i * 5.98),
+        0.813 + 0.069 * cos(phase),
+        phase,
       )
     }
     if (index === 0)
       for (let k = -7; k <= 7; k++) {
         const t = k / 7
-        c.vein(
+        c.lock(
           [
             head(0.161 * t, -0.13 + 0.11 * t * t, 0.166 - 0.092 * t * t),
             head(0.162 * t, -0.177, 0.205 - 0.108 * t * t),
@@ -55,8 +71,7 @@ export function attendant(index: number, busts: Busts) {
           ],
           0.021,
           0.861 + 0.072 * sin(k),
-          0.42,
-          6,
+          k,
         )
       }
   }

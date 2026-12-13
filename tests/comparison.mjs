@@ -62,10 +62,10 @@ try {
   }, shots)
   await page.setViewport({ width: 972, height: 1368 })
   await page.screenshot({ path: 'view-comparison.jpg', quality: 95 })
-  for (const group of ['details#geburt', 'ausbau#west', 'studien#kreuz', 'kunst#meer']) {
+  for (const group of ['details#geburt', 'ausbau#west', 'studien#kreuz', 'kunst#meer', 'nah#profil']) {
     await page.goto(new URL('../docs/vergleich/index.html?' + group, import.meta.url).href)
     const revisions = await page.$$('nav button')
-    assert.equal(revisions.length, group.startsWith('kunst') ? 7 : 5)
+    assert.equal(revisions.length, /^(kunst|nah)#/.test(group) ? 7 : 5)
     for (const button of revisions) {
       await button.click()
       const sizes = await page.evaluate(() =>

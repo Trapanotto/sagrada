@@ -16,7 +16,13 @@ export class Carving {
   private uv: number[] = []
   private indices: number[] = []
   private grids: { first: number; n: number; m: number; closed: boolean }[] = []
-  grid(n: number, m: number, shade: number, point: (u: number, v: number) => XYZ, closed = false) {
+  grid(
+    n: number,
+    m: number,
+    shade: number | ((u: number, v: number) => number),
+    point: (u: number, v: number) => XYZ,
+    closed = false,
+  ) {
     const first = this.positions.length / 3,
       stride = closed ? n : n + 1
     this.grids.push({ first, n, m, closed })
@@ -27,7 +33,7 @@ export class Carving {
         this.uv.push((x + 0.43 * z) * 1.73, (y - 0.37 * z) * 1.73)
         const stain =
           0.91 + 0.045 * sin(19 * x + 3 * sin(y * 7)) * cos(9 * z - 12 * y) + 0.05 * cos(5 * x + y * 3)
-        const tone = shade * stain
+        const tone = (typeof shade === 'number' ? shade : shade(i / n, j / m)) * stain
         this.colors.push(tone, tone * 0.91, tone * 0.79)
         if (j === m || (!closed && i === n)) continue
         const a = first + j * stride + i,
@@ -82,6 +88,37 @@ export class Carving {
           .addScaledVector(axis.tangents[j], 0.38 * radiusAt * sin(end))
           .addScaledVector(axis.normals[j], r * cos(a))
           .addScaledVector(axis.binormals[j], r * sin(a))
+          .toArray()
+      },
+      true,
+    )
+  }
+  // A broad swept lock, with deep grooves that twist around the turn of a curl.
+  // Unlike a cylindrical rope, the strand flattens at the part and tapers to
+  // a point as it turns back into the hair behind the ear.
+  lock(path: XYZ[], radius: number, shade: number, seed: number) {
+    const curve = new T.CatmullRomCurve3(path.map((p) => vec(...p)))
+    const steps = 36
+    const axes = curve.computeFrenetFrames(steps, false)
+    const centres = curve.getSpacedPoints(steps)
+    const cut = (a: number, v: number) => {
+      const twist = 0.67 * v + 0.175 * cos(6 * v + seed)
+      const sweep = 5 * (a + twist) + 0.88 * sin(3 * a - v * 4.6) + seed
+      return (0.5 + 0.5 * cos(sweep)) ** 2 * (0.89 + 0.11 * cos(2 * a + v * 9))
+    }
+    this.grid(
+      23,
+      steps,
+      (u, v) => shade * (1.05 - 0.32 * cut(circle * u, v)),
+      (u, v) => {
+        const j = Math.round(v * steps)
+        const a = circle * u
+        const tip = 0.015 + Math.pow(sin(PI * v), 0.461)
+        const thickness = radius * tip * (1 - 0.224 * cut(a, v) + 0.075 * cos(a * 3 - v * 5 + seed))
+        return centres[j]
+          .clone()
+          .addScaledVector(axes.normals[j], thickness * cos(a))
+          .addScaledVector(axes.binormals[j], thickness * sin(a) * (0.719 + 0.16 * sin(PI * v)))
           .toArray()
       },
       true,

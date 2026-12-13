@@ -1,6 +1,8 @@
 import { upperStep } from './levels'
 import type { XYZ, Bounds } from './fabric'
 export type Station = [string, XYZ, XYZ]
+// The telephoto studies across the city can also be explored with the wheel.
+export const minFov = 14
 export const route: Station[] = [
   ['Säulenwald', [1.87, 1.67, -6.3], [-7.65, 7.6, -36]],
   ['Licht der Geburt', [13.65, 1.67, -23], [22, 10, -30]],
@@ -53,6 +55,12 @@ export const studies: Record<string, [number, Station, number, number]> = {
   '#mantel': [5, ['Unter dem Kreuz', [-36.96, 11.4, -59.392], [-33.64, 11.618, -59.826]], 43, 17.25],
   '#glories': [11, ['Stadt am Meer', [151.4, 107, -138], [1372, 43, 943]], 24.3, 17.75],
   '#dachmeer': [11, ['Dächer im Abendlicht', [-82, 85, -146], [-782, 16, -1042]], 25, 17.25],
+  '#augen': [7, ['Blick des Harfenisten', [35.319, 10.793, -56.344], [34.304, 10.753, -56.012]], 39, 8.75],
+  '#andacht': [6, ['Gebet des Engels', [10.9, 11.695, 5.92], [10.502, 12.024, 3.75]], 28, 15.25],
+  '#schmerz': [5, ['Der Kreuzträger', [-36.97, 11.778, -59.51], [-33.75, 12.078, -61.101]], 28, 17.75],
+  '#lichtblatt': [8, ['Blätter im Gegenlicht', [49.825, 8.56, -68.54], [51.412, 9.198, -69.423]], 31, 8.25],
+  '#fenstermeer': [11, ['Stadt im Morgenlicht', [-82, 85, -146], [-510, 10, -770]], 17.5, 8],
+  '#patios': [11, ['Blick zur Torre Glòries', [155, 124, -123], [856, 17, 661]], 15.35, 17.75],
   '#eixample': [11, route[11], 68, 16.5],
 }
 export function free(x: number, z: number, world: Bounds[]) {

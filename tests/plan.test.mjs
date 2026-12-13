@@ -15,7 +15,7 @@ const [
   { church },
   { skyline, peaks },
   { quarter },
-  { route, free, slide, studies },
+  { route, free, slide, studies, minFov },
   { upperStep, landing },
   { walks },
   { sunDirection },
@@ -201,7 +201,8 @@ test('Jede Detailansicht hat eine freie Kamera und ein Ziel', () => {
   for (const [key, [station, [title, eye, focus], lens, hour]] of Object.entries(studies)) {
     assert.ok(route[station] && title)
     assert.ok(new T.Vector3(...eye).distanceTo(new T.Vector3(...focus)) > 1, key)
-    assert.ok(lens > 23 && lens < 90 && hour >= 6 && hour <= 21)
+    assert.ok(lens >= minFov && lens <= 89 && hour >= 6 && hour <= 21)
+    if (lens < 24) assert.ok(eye[1] > 60 && station === 11, key)
     if (eye[1] < 2) assert.ok(free(eye[0], eye[2], model.bounds), key)
   }
 })
@@ -639,6 +640,16 @@ test('Platanen behalten getrennte Blatt- und Holzflächen in beiden Detailstufen
         const leaf = uv.getX(idx[i]) < 20
         assert.equal(uv.getX(idx[i + 1]) < 20, leaf)
         assert.equal(uv.getX(idx[i + 2]) < 20, leaf)
+        if (leaf) {
+          // Reversed chart triangles invert the rib relief on individual lobes.
+          const a = idx[i],
+            b = idx[i + 1],
+            c = idx[i + 2]
+          const area =
+            (uv.getX(b) - uv.getX(a)) * (uv.getY(c) - uv.getY(a)) -
+            (uv.getY(b) - uv.getY(a)) * (uv.getX(c) - uv.getX(a))
+          assert.ok(area > 0, g.name + ' at index ' + i)
+        }
         layers.add(leaf)
       }
       assert.equal(layers.size, 2)

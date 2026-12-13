@@ -1,4 +1,5 @@
 import puppeteer from 'puppeteer-core'
+import { watchCamera, checkFlight } from './flight.mjs'
 import { preview } from 'vite'
 import { mkdirSync, existsSync, readdirSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -31,6 +32,7 @@ const server = await preview({ preview: { port: 0, host: '127.0.0.1' } })
 try {
   const page = await browser.newPage(),
     issues = []
+  await page.evaluateOnNewDocument(watchCamera)
   page.on('request', (req) => {
     if (model.test(req.url()) || req.url().includes('/models/')) issues.push(req.url())
   })
@@ -94,9 +96,17 @@ try {
     console.log(n, await page.$eval('h1', (h) => h.innerText))
     return jpg
   }
+  const choosePlace = async (index) => {
+    const area = [[0, 1, 2, 3, 4, 12, 14], [5, 6, 7], [9, 10, 13], [8], [11]].findIndex(
+      (group) => group.includes(index),
+    )
+    await page.click('#areas button:nth-child(' + (area + 1) + ')')
+    await page.click('#links button[data-index="' + index + '"]')
+  }
   if (!process.env.VIEWS || process.env.ENTRY) {
     const locationOnMap = async () => {
       await page.keyboard.press('m')
+      await page.click('#show-map')
       const xy = await page.$eval('#compass', (e) => [
         e.transform.baseVal.getItem(0).matrix.e,
         e.transform.baseVal.getItem(0).matrix.f - 45,
@@ -134,7 +144,7 @@ try {
     assert.equal(await page.$eval('#sound', (b) => b.ariaPressed), 'false')
     await page.keyboard.press('Escape')
     await page.click('#menu')
-    await page.click('#links button:nth-child(8)')
+    await choosePlace(7)
     await page.click('#enter')
     await new Promise((r) => setTimeout(r, 1100))
     await page.keyboard.press('Escape')
@@ -167,7 +177,7 @@ try {
       ['stadt', 8],
     ]) {
       await page.click('#menu')
-      await page.click('#links button:nth-child(' + (i + 1) + ')')
+      await choosePlace(i)
       await page.keyboard.press('h')
       await page.evaluate(
         () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
@@ -177,11 +187,11 @@ try {
     }
     await page.setViewport({ width: process.env.HD ? 1920 : 1120, height: process.env.HD ? 1080 : 720 })
   }
-  const names = await page.$$eval('#links button', (bs) => bs.map((b) => b.textContent.slice(2)))
+  const names = await page.$$eval('#links [data-index]', (bs) => bs.map((b) => b.textContent.slice(2)))
   assert.equal(names.length, 15)
   for (const n of (process.env.VIEWS || names.map((_, n) => n).join(',')).split(',')) {
     await page.click('#menu')
-    await page.click('#links button:nth-child(' + (+n + 1) + ')')
+    await choosePlace(+n)
     assert.equal(await page.$eval('h1', (h) => h.textContent), names[n])
     if ([12, 13, 14].includes(+n)) assert.equal(await page.$eval('#mode', (b) => b.ariaPressed), 'false')
     await capture(n)
@@ -233,12 +243,25 @@ try {
   }
   if (!process.env.VIEWS) {
     await page.keyboard.press('m')
+    assert.equal(await page.$$eval('#areas button', (bs) => bs.length), 5)
+    await page.$$eval('#areas img', (images) => Promise.all(images.map((im) => im.decode())))
+    assert.ok(await page.$eval('#results', (e) => e.hidden))
+    await capture('-places')
+    await page.type('#find-place','glories')
+    assert.equal(await page.$$eval('#studies button:not([hidden])',bs=>bs.length),1)
+    await page.keyboard.press('Escape')
+    assert.ok(await page.$eval('dialog', (d) => d.open))
+    await page.type('#find-place','xyznotfound')
+    assert.equal(await page.$eval('#no-match', (e) => e.hidden), false)
+    await page.click('#areas-back')
+    await page.click('#show-map')
     await capture('-map')
-    await page.click('#links button:first-child')
+    await page.click('#links button[data-index="0"]')
     await page.keyboard.press('f')
     assert.equal(await page.$eval('#mode', (b) => b.ariaPressed), 'true')
+    await checkFlight(page)
     await page.click('#clock')
-    await page.focus('input')
+    await page.focus('#sun input')
     await page.keyboard.press('ArrowLeft')
     assert.equal(await page.$eval('time', (e) => e.textContent), '16:15')
     await page.keyboard.press('Escape')
@@ -334,12 +357,15 @@ try {
     assert.equal(await title(), names[2])
     await page.click('#walks')
     await page.click('#all-places')
-    await page.click('#links button:first-child')
+    await choosePlace(0)
     assert.equal(await title(), names[0])
     console.log('3 tours, 15 stops, light controls and free visit OK')
   }
   if (!process.env.VIEWS || process.env.VIEWS?.split(',').includes('11')) {
     await page.click('#menu')
+    await page.click('#areas button:nth-child(2)')
+    assert.equal(await page.$eval('#more', (e) => e.open), false)
+    await page.click('#more summary')
     await page.click('#studies button')
     assert.equal(await page.$eval('h1', (h) => h.textContent), 'Maria mit Kind')
     for (const [hash, title] of [
@@ -376,6 +402,12 @@ try {
       ['mantel', 'Unter dem Kreuz'],
       ['glories', 'Stadt am Meer'],
       ['dachmeer', 'Dächer im Abendlicht'],
+      ['augen', 'Blick des Harfenisten'],
+      ['andacht', 'Gebet des Engels'],
+      ['schmerz', 'Der Kreuzträger'],
+      ['lichtblatt', 'Blätter im Gegenlicht'],
+      ['fenstermeer', 'Stadt im Morgenlicht'],
+      ['patios', 'Blick zur Torre Glòries'],
       ['eixample', 'Eixample'],
     ]) {
       await page.goto(server.resolvedUrls.local[0] + '#' + hash)
@@ -440,7 +472,7 @@ try {
   if (!process.env.VIEWS) {
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
     await page.keyboard.press('m')
-    await page.click('#links button:nth-child(8)')
+    await choosePlace(7)
     await page.click('#enter')
     await new Promise((resolve) => setTimeout(resolve, 510))
     await page.keyboard.press('Escape')

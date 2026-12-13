@@ -201,11 +201,13 @@ void main(){
         pigment*=mix(1.,atlas.a,weight*.81)*vec3(.836,.858,.884);
     }
     if(finish==CARVED){
-        vec2 bed=vec2(point.z+.37*point.x,point.y-.17*point.x);
-        vec3 body=texture(surface,bed*.627).rgb;
-        vec3 flecks=texture(surface,mat2(1.91,1.044,-1.044,1.91)*bed+point.x*.64).rgb;
-        vec3 grain=texture(surface,mat2(4.4,1.34,-1.34,4.4)*bed+point.x*2.01).rgb;
-        pigment=(body*.29+flecks*.39+grain*.32)*clamp(1.+2.41*(grain.r-flecks.r),.674,1.174);
+        vec3 w=pow(abs(n),vec3(3.3));
+        w/=dot(w,vec3(1.));
+        vec3 p=point-pivot;
+        vec3 body=carvedGrain(p*.741,w);
+        vec3 flecks=carvedGrain(p*2.31+.437,w);
+        vec3 grain=carvedGrain(p*6.87+.218,w);
+        pigment=(body*.27+flecks*.39+grain*.34)*clamp(1.+2.14*(grain.r-flecks.r),.771,1.176);
         pigment*=mix(vec3(.729,.736,.769),vec3(1.071,1.045,1.013),smoothstep(.2,.9,albedo.r));
     }
     if(finish==ASHLAR||finish==LIME){
@@ -241,8 +243,12 @@ void main(){
     if(finish==FLOOR&&abs(point.y)<.016)color*=inlay(point);
     float r=clamp(rough*texture(roughnessMap,st).r,.155,1.);
     if(finish==CRAG)r=mix(.26,r,smoothstep(.018,.147,point.y));
-    vec3 N=strength>0.?detailNormal(n,st,strength):n;
-    if(finish==LEAF&&uv.x>4.5&&uv.x<20.)bladeSurface(uv,color,N,r);
+    vec3 N=n;
+    if(finish==CARVED||finish==FAMILIA) N=cutNormal(n,(point-pivot)*3.62,.477);
+    else if(finish==HONEYSTONE||finish==CHALKSTONE) N=cutNormal(n,point/scale,.681);
+    else if(strength>0.) N=detailNormal(n,st,strength);
+    float leafTransmission=1.;
+    if(finish==LEAF&&uv.x>4.5&&uv.x<20.)bladeSurface(uv,color,N,r,leafTransmission);
     if(finish==LEAF&&uv.x>20.){
         // Raised pores and pale lenticels around the twig.
         vec2 skin=vec2(point.x+point.z*.541,point.y+.373*point.z);
@@ -286,14 +292,13 @@ void main(){
         color*=mix(.714,1.027,smoothstep(.09,.374,crack));
     }
     if(finish==FAMILIA){
-        N=detailNormal(n,st,.588);
-        weather(n,.511,color,N,r);
+        weather(n,.417,color,N,r);
     }
     if(finish==DRESSED||finish==HONEYSTONE||finish==CHALKSTONE||finish==CRAG||finish==PAVERS){
-        weather(n,finish==PAVERS?.341:.742,color,N,r);
+        weather(n,finish==PAVERS?.341:(finish==HONEYSTONE||finish==CHALKSTONE?.511:.742),color,N,r);
     }
     if (finish==LIME||finish==ASHLAR||finish==CARVED) {
-        weather(n,(1.-inside)*(finish==CARVED?.61:1.),color,N,r);
+        weather(n,(1.-inside)*(finish==CARVED?.456:1.),color,N,r);
     }
     if(finish==NEIGHBOURHOOD&&uv.x>=16.)color=urbanBay(color,n,V,r);
     else if(finish==NEIGHBOURHOOD){
@@ -343,10 +348,11 @@ void main(){
     float zone=1.-smoothstep(.83,.98,max(max(edge.x,edge.y),edge.z));
     if(zone>0.)direct=mix(direct,visibility(entranceDepth,entranceVP,point+n*.008,.000013),zone);
     bool sculpture=finish==CARVED||finish==FAMILIA||finish==HONEYSTONE||finish==CHALKSTONE;
-    if(sculpture){
+    if(sculpture||finish==LEAF||finish==BARK){
         vec3 q=abs((nicheVP*vec4(point,1.)).xyz);
         float detail=1.-smoothstep(.82,.984,max(q.x,q.y));
-        if(detail>0.)direct=mix(direct,visibility(nicheDepth,nicheVP,point+n*.0024,.0000034),detail);
+        vec3 offset=finish==LEAF?toSun*.004:n*.0024;
+        if(detail>0.)direct=mix(direct,visibility(nicheDepth,nicheVP,point+offset,.0000034),detail);
     }
     float late=1.-smoothstep(.09,.57,toSun.y);
     vec3 sun=mix(vec3(1.,.869,.672),vec3(1.,.514,.19),late);
@@ -381,7 +387,7 @@ void main(){
         float cavity=smoothstep(2.6,24.,-k);
         float polish=smoothstep(4.,31.,k);
         float close=1.-smoothstep(6.,28.,length(eye-point));
-        color*=1.+(.093*polish-.219*cavity)*close;
+        color*=1.+(.076*polish-.184*cavity)*close;
         r=mix(r,max(.365,r*.731),polish*close);
         float edge=max(dot(n,vec3(-.533,.621,.574)),0.);
         vec3 skylightReturn=vec3(.519,.69,.942)*pow(edge,2.);
@@ -392,6 +398,10 @@ void main(){
         if(finish==HONEYSTONE){
             float west=exp(-.161*abs(point.x+34.)-.082*abs(point.z+60.));
             sky+=vec3(.157,.225,.318)*max(0.,dot(n,vec3(-.55,.797,.196)))*west;
+            // Light from the western forecourt wraps beneath the brow
+            // and the portico lintel, strongest towards the open plaza.
+            float exposed=max(0.,dot(n,vec3(-.78,-.38,.409)));
+            sky+=vec3(.418,.264,.143)*west*exposed*(1.-.69*cavity)*(.36+.64*late);
         }
     }
     vec3 indirect=sky*(1.-metal)*color;
@@ -406,11 +416,14 @@ void main(){
         float back=max(.0,-dot(N,toSun));
         float plane=smoothstep(16.6,17.,uv.x);
         float stiff=smoothstep(10.61,11.,uv.x)*(1.-smoothstep(13.,13.35,uv.x));
-        float thickness=mix(1.,.14,stiff);
-        float scatter=(.162+.118*plane)*thickness;
-        vec3 amber=mix(vec3(1.17,1.018,.492),vec3(1.42,1.041,.502),plane);
+        float thickness=leafTransmission*mix(1.,.14,stiff);
+        float scatter=(.162+.173*plane)*thickness;
+        vec3 amber=mix(vec3(1.17,1.018,.492),vec3(1.193,1.083,.659),plane);
         lit+=color*amber*scatter*(.68+.62*max(n.y,.0));
-        lit+=color*sun*amber*direct*thickness*back*(.594+1.768*through+.263*plane);
+        lit+=color*sun*amber*direct*thickness*back*(.594+1.721*through+.621*plane);
+        // Blue skylight scattered by tissue, including the portion of the
+        // tip that lies in the penumbra of a neighbouring leaf.
+        lit+=plane*color*vec3(.193,.217,.314)*thickness*(1.-direct*.64);
         float sheen=pow(max(dot(reflect(-toSun,N),V),.0),23.);
         lit+=direct*sun*(.023+.074*sheen)*smoothstep(.11,.77,ndl);
     }

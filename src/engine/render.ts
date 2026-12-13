@@ -23,6 +23,7 @@ import vertex from './architecture.vert?raw'
 import shadowCode from './shadow.frag?raw'
 import { horizon } from '../horizon'
 import exterior from './exterior.glsl?raw'
+import foliage from './foliage.glsl?raw'
 import skyCode from './sky.frag?raw'
 import light from './light.glsl?raw'
 import finishes from './finishes.glsl?raw'
@@ -81,7 +82,7 @@ function finish(mat: MeshStandardMaterial) {
 }
 type Cascade = 'skyline' | 'roof' | 'city' | 'basilica' | 'windows' | 'entrance' | 'sculpture'
 const porches = [new Vector3(34, 9, -60), new Vector3(-34, 12, -60), new Vector3(0, 12, 5)]
-const recesses = [
+const niches = [
   new Vector3(33.9, 15.25, -60),
   new Vector3(34, 15.1, -50.5),
   new Vector3(34, 15.1, -69.5),
@@ -91,7 +92,7 @@ const recesses = [
   new Vector3(-33.3, 5.6, -71.5),
   ...[-12, -8, -3, 3, 8, 12].map((x) => new Vector3(x, 10.92, 3.7)),
 ]
-function projection(dir: Vector3, cascade: Cascade, porch: number, recess: number) {
+function projection(dir: Vector3, cascade: Cascade, porch: number, focus: Vector3) {
   // A second sun cascade covers the city all the way to the shore. The
   // vertical depth map measures obstruction by surrounding roof terraces.
   if (cascade === 'skyline' || cascade === 'roof') {
@@ -115,7 +116,7 @@ function projection(dir: Vector3, cascade: Cascade, porch: number, recess: numbe
   const w = sculpture ? 3.76 : district ? 354 : entrance ? (porch === 2 ? 25 : 19) : throughGlass ? 54 : 111,
     h = sculpture ? 3.76 : district ? 354 : entrance ? 20 : throughGlass ? 45 : 130
   const target = sculpture
-    ? recesses[recess]
+    ? focus
     : entrance
       ? porches[porch]
       : new Vector3(0, throughGlass ? 10 : 51, throughGlass ? -37 : -46)
@@ -148,7 +149,7 @@ export function engine(
   const shader = program(
     gl,
     vertex,
-    types + windowGLSL + light + stone.replace('#include finishes', finishes + '\n' + exterior),
+    types + windowGLSL + light + stone.replace('#include finishes', [finishes, exterior, foliage].join('\n')),
   )
   uploadField(gl, field)
   shader.use()
@@ -187,6 +188,24 @@ export function engine(
   const sculpture = cells.find((mesh) => mesh.material === m.familia)!
   const sculpted = sculpture.geometry
   for (const mesh of cells) if (!mesh.boundingSphere) mesh.computeBoundingSphere()
+  // The inspection map can resolve either a portrait or the leaves of a
+  // plane tree. Anchor it to the model so the shadows stay still in flight.
+  const recesses = [...niches]
+  for (const tree of cells) {
+    if (tree.geometry.name !== 'Platane / Stamm') continue
+    if (!tree.boundingBox) tree.computeBoundingBox()
+    const crown = tree.boundingBox!.getCenter(new Vector3())
+    crown.y = tree.boundingBox!.max.y * 0.72
+    recesses.push(crown)
+    const reach = Math.min(3.6, tree.boundingBox!.max.y * 0.282)
+    for (const axis of ['x', 'z'] as const) {
+      for (const side of [-1, 1]) {
+        const outer = crown.clone()
+        outer[axis] += side * reach
+        recesses.push(outer)
+      }
+    }
+  }
   const frustum = new Frustum()
   const direction = m.toSun.value
   let sunMatrix: Matrix4,
@@ -200,7 +219,7 @@ export function engine(
   let porch = 0,
     recess = 0
   function shadowMap(cascade: Cascade) {
-    const vp = projection(direction, cascade, porch, recess)
+    const vp = projection(direction, cascade, porch, recesses[recess])
     const target = targets[cascade]
     target.bind()
     shadow.use()
