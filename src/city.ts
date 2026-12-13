@@ -147,7 +147,6 @@ interface Parcel {
 // Tile the entire ring with trapezoidal parcels. Neighbours share a
 // boundary and only the exposed part of each party wall is generated.
 function ring(g: Block, outer: Plan[], centre: Plan, ratio: number, rng: () => number, storeys: number) {
-  g.ground.shapes.push(outer)
   const lots: Parcel[] = []
   // Roof details use an independent sequence, so increasing their
   // fidelity cannot move a wall, alter a park or change the street grid.
@@ -181,6 +180,17 @@ function ring(g: Block, outer: Plan[], centre: Plan, ratio: number, rng: () => n
       })
     }
   }
+  g.ground.facade(outer, {
+    style: 1,
+    height: Math.min(...lots.map((l) => l.height)),
+    lots: lots.map(({ front: a, end: b, height, storeys: floors }) => ({
+      a,
+      b,
+      height,
+      floors,
+      bays: Math.max(1, Math.min(15, Math.round(length(a, b) / 3.23))),
+    })),
+  })
   for (const [i, lot] of lots.entries()) {
     const { front: a, end: b, rear: c, back: d, height: h, colour, storeys: n, style, code } = lot
     const prior = lots[(i + lots.length - 1) % lots.length]
@@ -487,30 +497,13 @@ function ring(g: Block, outer: Plan[], centre: Plan, ratio: number, rng: () => n
     }
     g.fine = false
   }
-  // Sidewalks follow the street line, including the chamfers.
-  const rim = outer.map((v) => mix(centre, v, 1.083))
-  g.slab(rim, 0.069, 0xb2a89a)
-  for (let k = 0; k < rim.length; k++) {
-    const a = rim[k],
-      b = rim[(k + 1) % rim.length]
-    g.wall(a, b, -0.15, 0.069, stone)
-    const { point, len } = parcelFrame(a, b)
-    if (len < 29) continue
-    g.fine = true
-    for (let j = 3; j < len - 1; j += 6.29) {
-      g.slab(
-        [point(j, -3.429), point(j + 2.41, -3.429), point(j + 2.41, -3.17), point(j, -3.17)],
-        -0.067,
-        0xe2d7b8,
-      )
-    }
-    g.fine = false
-  }
+  // avenue() owns the distant curb. The street layer fits the near paving
+  // to these same footprints, including the chamfers.
 }
 
 const shades = [0x626534, 0x59603c, 0x505d35, 0x757a3a, 0x87874c, 0x4f5734, 0x516341]
 function treetop(g: Block, x: number, z: number, r: number, root: number, rng: () => number) {
-  if (root < 0.5) g.ground.shapes.push(rect(x, z, 0.42, 0.42))
+  const start = g.uv.length
   const colour = shades[Math.floor(rng() * shades.length)]
   const h = root + r * (1.42 + 0.56 * rng()),
     fall = r * (0.708 + 0.25 * rng())
@@ -574,6 +567,10 @@ function treetop(g: Block, x: number, z: number, r: number, root: number, rng: (
   }
   g.wall([x - 0.211, z], [x + 0.211, z], root, h, 0x574538)
   g.wall([x, z - 0.211], [x, z + 0.211], root, h, 0x645342)
+  if (root < 0.5) {
+    g.ground.tree(rect(x, z, 0.42, 0.42), h, r)
+    for (let i = start + 1; i < g.uv.length; i += 2) g.uv[i] = -768
+  }
 }
 
 function gardenCourt(g: Block, rng: () => number) {
@@ -662,11 +659,13 @@ function gardenCourt(g: Block, rng: () => number) {
   }
 }
 
+export const carPaint = [0x9b392f, 0xdee1da, 0x395064, 0xbbc1bc, 0x515355, 0x232c36, 0x29282d]
+
 function avenue(g: Block, outline: Plan[], rng: () => number) {
   // A continuous curb follows the cut corners and the diagonal boulevard.
   const cx = outline.reduce((sum, p) => sum + p[0], 0) / outline.length
   const cz = outline.reduce((sum, p) => sum + p[1], 0) / outline.length
-  const curb = outline.map(p => mix([cx, cz], p, outline.length === 4 ? 1.104 : 1.079))
+  const curb = outline.map((p) => mix([cx, cz], p, outline.length === 4 ? 1.104 : 1.079))
   g.prism(curb, -0.2, 0.215, 0x928474, 0xb4a898)
   for (let k = 0; k < outline.length; k++) {
     const a = outline[k],
@@ -680,13 +679,30 @@ function avenue(g: Block, outline: Plan[], rng: () => number) {
         treetop(g, ...p, 2.311 + rng() * 2.14, 0.06, rng)
       }
       if (rng() > 0.29) {
-        // The car body is also an obstacle, including on the low-detail mesh.
+        // Keep a sloping windscreen in the skyline index too. This hull is
+        // inset so the incoming detailed vehicle can envelop it at 105 m.
         g.fine = false
-        const car = box(x + 0.87, -5.802, 4.416, 1.876)
-        const col = [0xdfdcd4, 0xa49b91, 0x68758a, 0x252637, 0x924232][Math.floor(rng() * 5)]
-        g.prism(car, -0.137, 1.061, col, col)
-        g.fine = true
-        g.prism(box(x + 0.767, -5.802, 2.765, 1.607), 0.924, 0.553, 0x444f59, col, 1)
+        const model = Math.floor(rng() * carPaint.length)
+        const size = model % 2 ? 4.276 : 4.596
+        const col = carPaint[model]
+        const s = x + 0.87
+        const start = g.uv.length
+        g.ground.vehicle(box(s, -5.802, size, 1.876), model)
+        const body = box(s, -5.802, size - 0.18, 1.515)
+        const glass = box(s - 0.082, -5.802, 2.55, 1.489)
+        const roof = box(s - 0.241, -5.802, 1.464, 1.347)
+        for (let i = 0; i < 4; i++) {
+          const j = (i + 1) % 4
+          g.wall(body[i], body[j], -0.079, 0.644, col, 7, 0, 1, 0.214)
+          g.face(
+            [at(glass[i], 0.644), at(glass[j], 0.644), at(roof[j], 1.25), at(roof[i], 1.25)],
+            0x46515d,
+            1,
+          )
+        }
+        g.slab(body, 0.644, col, 7)
+        g.slab(roof, 1.25, col, 7)
+        for (let i = start + 1; i < g.uv.length; i += 2) g.uv[i] = -770
       }
       g.fine = false
     }

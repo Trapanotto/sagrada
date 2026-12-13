@@ -1,0 +1,137 @@
+#map {
+  cursor: crosshair;
+}
+#landing-preview {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  border-radius: 9px;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  background: #131713ef;
+  color: #fff4dc;
+  pointer-events: none;
+}
+dialog:has(#atlas:not([hidden])) {
+  width: min(1280px, 96vw);
+  padding: clamp(14px, 2vw, 28px);
+  max-height: 95dvh;
+  margin: auto;
+}
+#atlas header {
+  display: flex;
+  align-items: center;
+  gap: clamp(24px, 5vw, 84px);
+  padding-right: 48px;
+  margin-bottom: 16px;
+}
+#atlas h2 {
+  margin: 0;
+  line-height: 1.05;
+  font-size: clamp(30px, 3vw, 46px);
+}
+#atlas header p {
+  max-width: 54ch;
+  color: #e3dbce;
+  font-size: 14px;
+  margin: 0;
+}
+#atlas .map-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  border: var(--line);
+  background: #142e34;
+}
+#city-map {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: clamp(260px, calc(91dvh - 177px), 800px);
+  cursor: crosshair;
+  touch-action: none;
+}
+#city-map:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+  border-radius: 14px;
+}
+#map-destinations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 16px;
+}
+#map-destinations button {
+  min-height: 36px;
+  background: #f5d4940b;
+  border: var(--line);
+  font-size: 13px;
+  padding: 6px 14px;
+}
+#map-destinations button:hover {
+  background: #695337;
+}
+#atlas .zoom-tools {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  background: #15140ff2;
+  border: var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+#atlas .zoom-tools button {
+  width: 40px;
+  min-width: 0;
+  min-height: 40px;
+  font-size: 22px;
+  border-radius: 0;
+  padding: 0;
+}
+#atlas .zoom-tools button + button {
+  border-top: var(--line);
+}
+#atlas .zoom-tools svg {
+  width: 20px;
+  height: 20px;
+}
+#map-note {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 30px;
+  background: #191712ee;
+  padding: 10px 15px;
+  color: var(--gold);
+  text-align: center;
+  pointer-events: none;
+  font-size: 14px;
+}
+@media (max-width: 1000px) {
+  #open-atlas {
+    display: none;
+  }
+  #directory-actions {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 640px) {
+  #atlas header {
+    display: block;
+    padding: 0;
+  }
+  #atlas header p {
+    margin-top: 10px;
+    font-size: 12px;
+  }
+  #city-map {
+    height: 54dvh;
+  }
+  #map-destinations button {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+}

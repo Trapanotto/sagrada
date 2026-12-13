@@ -1,23 +1,83 @@
 import type { Matrix4 } from 'three'
+import { elevation } from './land'
 
 export type Point = [number, number]
 export type Bounds = [number, number, number, number]
-interface Obstacle {
+export interface FrontLot {
+  a: Point
+  b: Point
+  height: number
+  floors: number
+  bays: number
+}
+export interface Front {
+  height: number
+  style: number
+  lots?: FrontLot[]
+}
+interface Tree {
+  height: number
+  radius: number
+}
+interface Vehicle {
+  model: number
+  proxy: boolean
+}
+export interface Obstacle {
   box: Bounds
   outline?: Point[]
   planes?: number[]
+  facade?: Front
+  tree?: Tree
+  vehicle?: Vehicle
 }
 
 // Each building prototype supplies convex footprints in the same local
 // coordinates as its mesh. Bake the instance transform once, not per step.
 export class Footprints {
   shapes: Point[][] = []
+  private fronts = new Map<Point[], Front>()
+  private trees = new Map<Point[], Tree>()
+  private vehicles = new Map<Point[], Vehicle>()
+  vehicle(shape: Point[], model: number) {
+    this.shapes.push(shape)
+    this.vehicles.set(shape, { model, proxy: true })
+  }
+  facade(shape: Point[], front: Front) {
+    this.shapes.push(shape)
+    this.fronts.set(shape, front)
+  }
+  tree(shape: Point[], height: number, radius: number) {
+    this.shapes.push(shape)
+    this.trees.set(shape, { height, radius })
+  }
 
   place(ground: Ground, transform?: Matrix4) {
     const m = transform?.elements
+    const at = ([x, z]: Point): Point =>
+      m ? [m[0] * x + m[8] * z + m[12], m[2] * x + m[10] * z + m[14]] : [x, z]
+    const scale = m ? m[5] : 1
+    const base = m ? m[13] - elevation(m[12], m[14]) : 0
+    const radius = m ? Math.hypot(m[0], m[2]) : 1
     for (const shape of this.shapes) {
+      const front = this.fronts.get(shape),
+        tree = this.trees.get(shape)
+      const facade = front && {
+        style: front.style,
+        height: front.height * scale + base,
+        lots: front.lots?.map(({ a, b, height, floors, bays }) => ({
+          a: at(a),
+          b: at(b),
+          height: height * scale + base,
+          floors,
+          bays,
+        })),
+      }
       ground.polygon(
-        m ? shape.map(([x, z]) => [m[0] * x + m[8] * z + m[12], m[2] * x + m[10] * z + m[14]]) : shape,
+        m ? shape.map(at) : shape,
+        facade,
+        tree && { height: tree.height * scale + base, radius: tree.radius * radius },
+        this.vehicles.get(shape),
       )
     }
   }
@@ -27,12 +87,14 @@ const cell = (x: number) => Math.floor(x / 32)
 const key = (i: number, j: number) => i * 65536 + j
 
 export class Ground {
+  readonly buildings: Obstacle[] = []
   // The interior route raster only needs the local axis-aligned obstructions.
   readonly walls: Bounds[] = []
   private cells = new Map<number, Obstacle[]>()
 
   private insert(o: Obstacle) {
     const [l, r, t, b] = o.box
+    if (!o.tree && (r - l) * (b - t) > 35) this.buildings.push(o)
     for (let i = cell(l - 1); i <= cell(r + 1); i++)
       for (let j = cell(t - 1); j <= cell(b + 1); j++) {
         const k = key(i, j)
@@ -45,7 +107,7 @@ export class Ground {
     this.walls.push(box)
     this.insert({ box })
   }
-  polygon(outline: Point[]) {
+  polygon(outline: Point[], facade?: Front, tree?: Tree, vehicle?: Vehicle) {
     const xs = outline.map((p) => p[0]),
       zs = outline.map((p) => p[1])
     const l = Math.min(...xs),
@@ -67,12 +129,22 @@ export class Ground {
         c = (sign * nz) / length
       planes.push(a, c, x * a + z * c + 0.29)
     }
-    this.insert({ box: [l - 0.29, r + 0.29, t - 0.29, b + 0.29], outline, planes })
+    const obstacle: Obstacle = {
+      box: [l - 0.29, r + 0.29, t - 0.29, b + 0.29],
+      outline,
+      planes,
+      facade,
+      tree,
+      vehicle,
+    }
+    this.insert(obstacle)
+    return obstacle
   }
-  clear(x: number, z: number, gap = 0) {
+  clear(x: number, z: number, gap = 0, ignoreVehicles = false) {
     const list = this.cells.get(key(cell(x), cell(z)))
     if (!list) return true
-    next: for (const { box, planes } of list) {
+    next: for (const { box, planes, vehicle } of list) {
+      if (ignoreVehicles && vehicle) continue
       if (x <= box[0] - gap || x >= box[1] + gap || z <= box[2] - gap || z >= box[3] + gap) continue
       if (planes)
         for (let i = 0; i < planes.length; i += 3)

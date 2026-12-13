@@ -79,7 +79,11 @@ export class District {
       z + w * s * sin(angle) + l * t * cos(angle),
     ]
     const plan = [pt(-1, -1), pt(1, -1), pt(1, 1), pt(-1, 1)]
-    if (solid) this.footprints.shapes.push(plan)
+    if (solid) {
+      if (y < -10 && w > 7 && l > 7 && h > 5 && h < 65 && abs(x) < 60 && abs(z) < 60)
+        this.footprints.facade(plan, { height: h, style: 3 })
+      else this.footprints.shapes.push(plan)
+    }
     this.quad(at(plan[0], h), at(plan[3], h), at(plan[2], h), at(plan[1], h), roof)
     for (let j = 0; j < 4; j++)
       this.wall(plan[j], plan[(j + 1) % 4], y, h, col, kind, kind >= 3 && kind <= 4 ? 0.91 : 0.71)
@@ -110,10 +114,24 @@ export class District {
 
 // Keep the upper silhouette even at several kilometres. Crown density
 // follows the streets instead of forming a uniformly filled green carpet.
-function grove(g: District, x: number, z: number, r: number, rng: Random, base = 0) {
+function grove(g: District, x: number, z: number, r: number, rng: Random, base = 0, rooted = base === 0) {
   const y = base + r * (1.19 + 0.7 * rng())
   // Street trees used to be floating crowns, visible only from the towers.
-  if (base === 0) g.building(x, z, 0.185, 0.185, -5, y, shade, shade, 0, 0)
+  const start = g.uv.length
+  if (rooted) {
+    g.building(x, z, 0.185, 0.185, base - 5, y, shade, shade, 0, 0, false)
+    const a = 0.185
+    g.footprints.tree(
+      [
+        [x - a, z - a],
+        [x + a, z - a],
+        [x + a, z + a],
+        [x - a, z + a],
+      ],
+      y - base,
+      r,
+    )
+  }
   const c = pick(rng, leaves)
   const top = g.vertex([x + r * (rng() - 0.5), y + r, z + r * (rng() - 0.5)], c, 6, 0, 1.19)
   const root = g.vertex([x, y - r, z], c, 6, 0, 0.267)
@@ -125,6 +143,7 @@ function grove(g: District, x: number, z: number, r: number, rng: Random, base =
       k = root + 1 + ((i + 1) % 5)
     g.idx.push(top, k, j, root, j, k)
   }
+  if (rooted) for (let i = start + 1; i < g.uv.length; i += 2) g.uv[i] = -768
 }
 
 function avenue(g: District, a: Plan, b: Plan, rng: Random) {
@@ -141,6 +160,7 @@ interface Parcel {
   c: Plan
   d: Plan
   height: number
+  floors: number
 }
 
 function frontages(
@@ -153,7 +173,6 @@ function frontages(
   near: boolean,
   old: boolean,
 ) {
-  g.footprints.shapes.push(outer)
   const lots: Parcel[] = []
   for (let i = 0; i < outer.length; i++) {
     const a = outer[i],
@@ -165,10 +184,28 @@ function frontages(
       const end = j + 1 === count ? b : mix(a, b, (j + 0.77 + rng() * 0.46) / count)
       const n = max(2, floors + floor(rng() * 4) - 2 + (count === 1 ? 1 : 0))
       const h = 1.33 + n * (3.1 + 0.32 * rng())
-      lots.push({ a: start, b: end, c: mix(start, origin, depth), d: mix(end, origin, depth), height: h })
+      lots.push({
+        a: start,
+        b: end,
+        c: mix(start, origin, depth),
+        d: mix(end, origin, depth),
+        height: h,
+        floors: n,
+      })
       start = end
     }
   }
+  g.footprints.facade(outer, {
+    style: 2,
+    height: min(...lots.map((l) => l.height)),
+    lots: lots.map(({ a, b, height, floors }) => ({
+      a,
+      b,
+      height,
+      floors,
+      bays: max(1, Math.round(dist(a, b) / 3.25)),
+    })),
+  })
   for (const [i, lot] of lots.entries()) {
     const { a, b, c, d, height: h } = lot
     const prior = lots[(i + lots.length - 1) % lots.length].height
@@ -323,6 +360,15 @@ function courtyard(id: number, near: boolean, old: boolean) {
       avenue(g, [-42, 56], [42, 56], rng)
     }
   }
+  if (!near) {
+    // Separate seeds preserve both the building layout and the traffic
+    // corridors. Stop before the chamfers to keep intersections clear.
+    const plants = seed(671232 + 7549 * id)
+    const side = id % 2 ? 1 : -1
+    const kerb = (s + 3.15) * side
+    avenue(g, [kerb, -q], [kerb, q], plants)
+    avenue(g, [-q, -kerb], [q, -kerb], plants)
+  }
   return g
 }
 
@@ -427,6 +473,13 @@ function hillside(id: number) {
     )
     if (rng() < 0.57) g.building(x + 1, z - 2, 5, 8, h - 0.1, h + 3.33, trim, slate, 0, 0)
   }
+  // Apartment terraces have an open forecourt, with a sparse second
+  // stand downhill. The trees belong to the same transformed parcel.
+  const plants = seed(3721 + id * 9281)
+  avenue(g, [-45, 39], [45, 39], plants)
+  for (const u of [-32, -17, 16, 34]) {
+    if (plants() > 0.19) grove(g, u + 6 * plants() - 3, -42 + 4 * plants(), 3.2 + plants() * 2.5, plants)
+  }
   return g
 }
 
@@ -439,7 +492,7 @@ function ridgeHomes(g: District, x: number, z: number, rng: Random) {
     const slopeZ = (surface(u, v + 9) - surface(u, v - 9)) / 18
     const steep = hypot(slopeX, slopeZ)
     if (steep > 0.67 || rng() < 0.31) {
-      grove(g, u, v, 4.2 + 4.6 * rng(), rng, y - 5)
+      grove(g, u, v, 4.2 + 4.6 * rng(), rng, y, true)
       continue
     }
     // The long axis of a house follows its local contour. Use a darker
@@ -455,7 +508,11 @@ function ridgeHomes(g: District, x: number, z: number, rng: Random) {
     g.building(u, v, w + 0.523, d + 0.523, y - 13, y + 1, grey, grey, yaw, 0, true)
     g.building(u, v, w, d, y + 0.61, h, col, roof, yaw, rng() < 0.42 ? 1 : 5)
     if (rng() > 0.49) g.building(u, v, w * 0.42, d * 0.58, h - 0.13, h + 1.99, grey, roof, yaw, 0)
-    if (rng() > 0.55) grove(g, u - (w + 2) * cos(yaw), v - (w + 2) * sin(yaw), 4.2 + 3.8 * rng(), rng, y - 4)
+    if (rng() > 0.55) {
+      const tx = u - (w + 2) * cos(yaw),
+        tz = v - (w + 2) * sin(yaw)
+      grove(g, tx, tz, 4.2 + 3.8 * rng(), rng, surface(tx, tz), true)
+    }
   }
 }
 

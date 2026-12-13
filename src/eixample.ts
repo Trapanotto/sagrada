@@ -1,4 +1,4 @@
-import { city } from './city'
+import { carPaint, city } from './city'
 import * as T from 'three'
 import { type Fabric, type XYZ, seed, distantGeometry, circle } from './fabric'
 import type { Palette } from './atelier'
@@ -486,6 +486,19 @@ export function eixample(f: Fabric, m: Palette, tuft: (p: XYZ, size: number, n: 
       if (i === 0 && j === 0) continue
       const X = i * 123 + Math.sign(i) * (j === 0 ? 49 : 0),
         Z = -45 + j * 134
+      f.bounds.polygon(
+        [
+          [X - 41, Z - 52],
+          [X + 41, Z - 52],
+          [X + 52, Z - 41],
+          [X + 52, Z + 41],
+          [X + 41, Z + 52],
+          [X - 41, Z + 52],
+          [X - 52, Z + 41],
+          [X - 52, Z - 41],
+        ],
+        { style: 0, height: 16.7 },
+      )
       f.box(m.blocks, [X, -0.148, Z], [113, 0.167, 113])
       courtyard(f, m, X, Z, seed(i * 931 + j * 47), tuft)
       for (let k = 0; k < 4; k++) {
@@ -497,11 +510,21 @@ export function eixample(f: Fabric, m: Palette, tuft: (p: XYZ, size: number, n: 
         for (let t = -4; t <= 4; t++) {
           const h = 4 + rng() * 3,
             [x, , z] = at(t * 10, 0, 55)
-          f.line(m.bark, [x, 0, z], [x, h, z], 0.167)
+          f.line(m.bark, [x, -0.17, z], [x, h, z], 0.167)
+          for (let i = 0; i < 4; i++) {
+            const a = t * 1.47 + i * 2.4 + h
+            f.line(
+              m.bark,
+              [x, h * (0.49 + 0.069 * i), z],
+              [x + 1.05 * cos(a), h - 0.48, z + 1.05 * sin(a)],
+              0.076,
+            )
+          }
 
           tuft([x, h, z], 5.3, 13)
           f.solid(x, z, 0.416, 0.416)
-          f.box(m.granite, [x, -0.055, z], [1.238, 0.077, 1.238])
+          f.box(m.granite, [x, -0.041, z], [1.34, 0.286, 1.34])
+          f.box(m.litter, [x, 0.097, z], [1.113, 0.056, 1.113])
         }
         const traffic = seed(129 * i + 745 * j + 313 * k)
         for (let t = -6; t <= 6; t++) {
@@ -509,13 +532,10 @@ export function eixample(f: Fabric, m: Palette, tuft: (p: XYZ, size: number, n: 
           if (traffic() > 0.62 || t === 0) continue
           const spot = at(u, -0.118, 58.01)
           if (Math.abs(spot[0]) < 10 || Math.abs(spot[2] + 60) < 6.843) continue
-          f.add(
-            town,
-            vehicles[Math.floor(traffic() * vehicles.length)],
-            spot,
-            [1, 1, 1],
-            angle + (traffic() > 0.5 ? PI : 0),
-          )
+          const model = vehicles[Math.floor(traffic() * vehicles.length)]
+          const turn = angle + (traffic() > 0.5 ? PI : 0)
+          if (!parkingSpace(f, spot[0], spot[2], turn)) continue
+          f.add(town, model, spot, [1, 1, 1], turn)
           f.solid(
             spot[0],
             spot[2],
@@ -608,6 +628,12 @@ function courtyard(
     }
   }
 }
+// Some parking strips at the edge of the original blocks extend into
+// adjacent avenues. Test the bumper ends too before adding a second car.
+function parkingSpace(f: Fabric, x: number, z: number, turn: number) {
+  return [-1.35, 0, 1.35].every((u) => f.bounds.clear(x + u * cos(turn), z - u * sin(turn), 1.015))
+}
+
 function coupe(col: number, id: number, taxi = false) {
   const car = new Lot(),
     box = car.box.bind(car)
@@ -636,7 +662,33 @@ function coupe(col: number, id: number, taxi = false) {
     const [l, r] = belt[j - 1],
       [left, right] = belt[j],
       pane = j === 5 || j === 10
-    car.quad([l, r, right, left], pane ? glass : col, pane ? 1 : 0)
+    // Crown the bonnet and roof, bowing the glazing towards the centre.
+    // Continuous edges between rows prevent daylight at the rubber seals.
+    const across = (p: XYZ, i: number, t: number): XYZ => {
+      const crown = 1 - t * t
+      const bow = i === 4 || i === 5 ? -0.079 : i === 9 || i === 10 ? 0.109 : 0
+      return [p[0] + bow * crown, p[1] + 0.047 * crown, p[2] * t]
+    }
+    for (let i = -4; i < 4; i++) {
+      const a = across(r, j - 1, i / 4),
+        b = across(r, j - 1, (i + 1) / 4)
+      const c = across(right, j, (i + 1) / 4),
+        d = across(right, j, i / 4)
+      car.quad([a, b, c, d], pane ? 0x25343e : col, pane ? 1 : 7)
+      if (j === 10 || j === 5) {
+        const inset = (p: XYZ, q: XYZ, k: number): XYZ => [
+          p[0] + k * (q[0] - p[0]) + (j === 10 ? 0.004 : -0.004),
+          p[1] + k * (q[1] - p[1]) + 0.003,
+          p[2] + k * (q[2] - p[2]),
+        ]
+        for (const [from, to] of [
+          [0, 0.064],
+          [0.918, 1],
+        ]) {
+          car.quad([inset(a, d, from), inset(b, c, from), inset(b, c, to), inset(a, d, to)], 0x14191c, 2)
+        }
+      }
+    }
     for (const s of [-1, 1]) {
       const a = s > 0 ? r : l,
         b = s > 0 ? right : left
@@ -690,11 +742,42 @@ function coupe(col: number, id: number, taxi = false) {
       box(iron, x, 0.837, side * 0.898, 0.181, 0.032, 0.02, 2)
       box(0x969593, x + 0.003, 0.852, side * 0.91, 0.159, 0.021, 0.017, 2)
     }
-    box(iron, 0.893, 1.037, side * 0.902, 0.115, 0.056, 0.121)
-    box(0x9eabb3, 0.845, 1.051, side * 0.977, 0.022, 0.071, 0.104, 1)
+    box(iron, 0.893, 1.025, side * 0.902, 0.115, 0.047, 0.139)
+    const mirror = (k: number, front: boolean): XYZ => {
+      const t = (k * circle) / 10
+      return [front ? 0.952 : 0.833, 1.073 + sin(t) * 0.076, side * (1.008 + cos(t) * 0.137)]
+    }
+    for (let k = 0; k < 10; k++) {
+      const a = mirror(k, false),
+        b = mirror(k + 1, false)
+      const c = mirror(k + 1, true),
+        d = mirror(k, true)
+      const tip: XYZ = [1.036, 1.073, side * 1.008]
+      const back: XYZ = [0.829, 1.073, side * 1.008]
+      car.quad([a, b, c, d], k < 5 ? col : iron, 7)
+      car.quad([c, d, tip, tip], col, 7)
+      car.quad([a, b, back, back], 0x8fa9b2, 1)
+    }
     if (side === 1) {
-      box(iron, length + 0.009, 0.472, 0, 0.022, 0.271, 0.967)
-      for (let k = 0; k < 4; k++) box(0x817c72, length + 0.022, 0.385 + 0.059 * k, 0, 0.016, 0.019, 0.912, 2)
+      const grille = (s: number, t: number, offset = 0): XYZ => [
+        length + 0.011 + offset,
+        0.333 + 0.268 * t,
+        s * (0.571 - t * 0.128),
+      ]
+      car.quad([grille(-1, 0), grille(1, 0), grille(1, 1), grille(-1, 1)], 0x0e1112, 2)
+      for (let i = 0; i < 6; i++) {
+        const v = i * 0.176 + 0.046
+        car.quad(
+          [
+            grille(-1, v, 0.006),
+            grille(1, v, 0.006),
+            grille(1, v + 0.037, 0.006),
+            grille(-1, v + 0.037, 0.006),
+          ],
+          i === 5 ? 0xb3c0c0 : 0x4b5054,
+          2,
+        )
+      }
     }
     car.fine = false
   }
@@ -714,12 +797,47 @@ function coupe(col: number, id: number, taxi = false) {
   for (const s of [-1, 1]) {
     box(col, -0.333, 1.179, s * 0.804, 0.087, 0.538, 0.076)
     box(iron, -0.12, 0.969, s * 0.863, 2.611, 0.058, 0.088)
-    box(col, 0.958, 1.041, s * 0.968, 0.223, 0.123, 0.158)
-    box(0xa83323, -length - 0.01, 0.78, s * 0.54, 0.081, 0.153, 0.427)
-    box(cream, length - 0.074, 0.73, s * 0.61, 0.137, 0.116, 0.391)
+    // Swept headlight housings, segmented reflectors and a narrow light
+    // guide wrapping the fender. Rear lamps share the lens profile.
+    for (const end of [-1, 1]) {
+      const lens = (u: number, h: number, depth = 0): XYZ => [
+        end * (length + 0.027 - 0.177 * u ** 5 - 0.016 * h + depth),
+        (end > 0 ? 0.628 : 0.717) + 0.086 * u + 0.124 * h,
+        s * (0.362 + 0.494 * u - 0.051 * u ** 5),
+      ]
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6,
+          b = (i + 1) / 6
+        const band = (from: number, to: number, colour: number, depth: number) =>
+          car.quad(
+            [lens(a, from, depth), lens(b, from, depth), lens(b, to, depth), lens(a, to, depth)],
+            colour,
+            7,
+          )
+        band(-0.09, 1.1, 0x15191d, 0)
+        band(0.08, 0.76, end > 0 ? (i % 2 ? 0x87969e : 0xcbd5d7) : 0x922322, 0.004)
+        band(0.79, 0.99, end > 0 ? 0xeef7ff : 0xee3931, 0.006)
+        if (i === 5) band(0.04, 0.71, 0xec9136, 0.009)
+      }
+    }
     box(0xc6c2b5, s * (length + 0.042), 0.49, 0, 0.036, 0.123, 0.492)
     for (const j of [-1, 1]) {
       const x = j * (length - 0.774)
+      const arch = (k: number, r: number, depth: number): XYZ => {
+        const angle = (k / 14) * PI
+        return [x + r * cos(angle), 0.347 + r * sin(angle), s * depth]
+      }
+      for (let k = 0; k < 14; k++) {
+        const trim = (r: number, d: number, outer: number, edge: number, hue: number, kind: number) =>
+          car.quad(
+            [arch(k, r, d), arch(k + 1, r, d), arch(k + 1, outer, edge), arch(k, outer, edge)],
+            hue,
+            kind,
+          )
+        trim(0.325, 0.907, 0.368, 0.923, 0x17181a, 2)
+        trim(0.368, 0.923, 0.406, 0.892, col, 7)
+        trim(0.406, 0.892, 0.433, 0.848, col, 7)
+      }
       car.fine = true
       for (let k = 0; k < 7; k++) {
         const spoke = (r: number, t: number): XYZ => [x + r * cos(t), 0.347 + r * sin(t), s * 0.926]
@@ -752,10 +870,9 @@ function coupe(col: number, id: number, taxi = false) {
   }
   return car.geometry('Straße / Wagen ' + id)
 }
-const vehicles = [0x9b392f, 0xdee1da, 0x395064, 0xbbc1bc, 0x515355, 0x232c36].map((colour, i) =>
-  coupe(colour, i),
-)
-const cab = coupe(0x29282d, 6, true)
+const vehicles = carPaint.slice(0, -1).map((colour, i) => coupe(colour, i))
+const cab = coupe(carPaint[vehicles.length], vehicles.length, true)
+export const fleet = { material: town, models: [...vehicles, cab] }
 
 // Align every parking strip with the curb of the walkable block. Leave
 // both transept crossings and the processional approach unobstructed.
@@ -828,7 +945,9 @@ function streets(f: Fabric, m: Palette, tuft: (p: XYZ, size: number, n: number) 
     f.solid(x, z, 0.516, 0.516)
   }
   function vehicle(x: number, z: number, turn: number, taxi: boolean) {
-    f.add(town, taxi ? cab : vehicles[Math.floor(rng() * vehicles.length)], [x, -0.121, z], [1, 1, 1], turn)
+    const model = taxi ? cab : vehicles[Math.floor(rng() * vehicles.length)]
+    if (!parkingSpace(f, x, z, turn)) return
+    f.add(town, model, [x, -0.121, z], [1, 1, 1], turn)
     const s = Math.abs(sin(turn)),
       c = Math.abs(cos(turn))
     f.solid(x, z, 4.532 * c + 1.804 * s, 4.532 * s + 1.804 * c)

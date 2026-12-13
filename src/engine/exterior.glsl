@@ -141,6 +141,13 @@ vec3 urbanBay(vec3 paint,vec3 n,vec3 v,inout float roughness){
 }
 // The same map shades all blocks on both sides of the geometry transition.
 // Offset along the facade first, to avoid self-shadowing on nearly vertical walls.
+float streetSun(float distant,vec3 n){
+    vec3 p=abs((nicheVP*vec4(point,1.)).xyz);
+    float weight=1.-smoothstep(.74,.99,max(max(p.x,p.y),p.z));
+    if(weight<=0.)return distant;
+    float value=visibility(nicheDepth,nicheVP,point+n*.049,.000051);
+    return mix(distant,value,weight);
+}
 float districtSun(vec3 n){
     vec3 q=(skylineVP*vec4(point,1.)).xyz;
     float edge=1.-smoothstep(.84,.995,max(abs(q.x),abs(q.y)));
@@ -178,6 +185,51 @@ vec3 crownTint(vec3 leaf,vec3 n,inout vec3 adjusted){
     leaf*=mix(vec3(.328,.397,.359),vec3(1.457,1.358,.86),smoothstep(.231,.824,crown));
     return leaf*(.866+.448*flecks);
 }
+// In the lobby chart uv.y is continuous distance along one lobby wall.
+// Intersect a shallow room behind the glass. Both mullions and canopy
+// project in front of the image, so the virtual ceiling meets the real one.
+vec3 lobbyGlass(vec3 pigment,vec3 n,vec3 v){
+    vec3 tangent=vec3(-n.z,0.,n.x);
+    vec2 face=vec2(uv.y,point.y);
+    float front=clamp(dot(n,v),.02,1.);
+    vec2 slope=-vec2(dot(v,tangent),v.y)/front;
+    float h=slope.y>0.?6.08:0.;
+    float depth=min(6.8,abs(h-face.y)/max(.001,abs(slope.y)));
+    vec2 p=face+slope*depth;
+    float edge=fwidth(p.x);
+    float lath=stripe(.5,fract(p.x*5.2),.352,clamp(edge*2.6,.002,.48));
+    float post=stripe(.5,fract(p.x*.164),.038,clamp(edge*.082,.002,.48));
+    float lamp=stripe(.52,fract(p.x*.488),.013,clamp(edge*.244,.002,.48));
+    vec3 wall=mix(vec3(.054,.033,.019),vec3(.21,.104,.042),lath);
+    wall=mix(wall,pigment*.311,post);
+    wall*=.46+.63*smoothstep(.12,2.8,p.y);
+    wall+=vec3(1.73,.826,.276)*lamp*stripe(4.14,p.y,1.41,.15);
+    vec2 slab=vec2(p.x*.39,depth*.36);
+    vec2 joint=abs(fract(slab)-.5);
+    vec3 floorTile=vec3(.082,.088,.083)*(.76+.34*lotNoise(floor(slab)));
+    floorTile*=1.-.42*smoothstep(.469,.499,max(joint.x,joint.y));
+    vec3 soffit=vec3(.051,.043,.032)+vec3(1.8,1.18,.634)*lamp;
+    vec3 inside=mix(h>0.?soffit:floorTile,wall,smoothstep(6.6,6.8,depth));
+    // A line of lighter stone bays for the reflected street, an uninterrupted
+    // sky over the quay. Fade the reflected ground on downward rays.
+    float shore=step(2330.,point.z);
+    vec2 range=face+slope*19.;
+    vec2 cell=range*vec2(.324,.289);
+    vec2 aa=clamp(fwidth(cell)*.5,vec2(.001),vec2(.5));
+    float aperture=stripe(.5,fract(cell.x),.235,aa.x)*stripe(.43,fract(cell.y),.315,aa.y);
+    float roof=(1.-shore)*(14.+12.*lotNoise(vec2(floor(range.x*.037),7.1)));
+    vec3 street=vec3(.227,.181,.136)*(1.-aperture*.77);
+    vec3 sky=mix(vec3(.55,.67,.787),vec3(.134,.281,.511),smoothstep(.0,.87,-v.y));
+    vec3 reflectedLight=mix(street,sky,smoothstep(roof-.2,roof+.25,range.y));
+    reflectedLight=mix(vec3(.118,.117,.109),reflectedLight,smoothstep(-1.,.03,-v.y));
+    float dust=field2(face*vec2(23.9,6.61));
+    vec3 pane=mix(inside,reflectedLight,.27+.61*pow(1.-front,3.))*vec3(.72,.92,1.2);
+    // Screen-printed safety bands at two heights.
+    float frit=stripe(.5,fract(face.x*6.2),.21,clamp(.5*fwidth(face.x)*6.2,.002,.48));
+    float stripeAA=clamp(fwidth(face.y)*.5,.001,.18);
+    float band=stripe(1.41,face.y,.035,stripeAA)+stripe(.884,face.y,.018,stripeAA);
+    return pane*(.925+.121*dust)+vec3(.43,.48,.477)*band*frit;
+}
 vec3 coastline(vec3 n,vec3 v){
     float d=length(eye-point);
     vec3 pigment=albedo;
@@ -185,7 +237,10 @@ vec3 coastline(vec3 n,vec3 v){
     float spec=0.;
     float late=1.-smoothstep(.09,.57,toSun.y);
     vec3 sun=mix(vec3(1.,.869,.672),vec3(1.,.514,.19),late);
-    if(uv.x>5.5){
+    if(uv.x<-.5){
+        pigment=lobbyGlass(pigment,n,v);
+        spec=.085*pow(1.-clamp(dot(n,v),0.,1.),3.);
+    }else if(uv.x>5.5){
         pigment=crownTint(pigment,n,N);
     }else if(uv.x>1.5&&uv.x<2.5){
         float pine=field2(point.xz*.035)+.257*field2(point.xz*.089);
@@ -259,7 +314,8 @@ vec3 coastline(vec3 n,vec3 v){
     }
     vec3 sky=mix(vec3(.215,.18,.159),vec3(.439,.565,.773),N.y*.5+.5)*(1.-late*.37);
     float shelter=openSky(n);
-    float light=max(dot(N,toSun),0.)*districtSun(n);
+    float shadow=districtSun(n);
+    float light=max(dot(N,toSun),0.)*(localShadow?streetSun(shadow,n):shadow);
     vec3 diffuse=sky*shelter+sun*(1.65+.83*toSun.y)*light;
     return aerial(pigment*diffuse+spec*vec3(.821,.909,1.)*(.42+light),-v,d);
 }

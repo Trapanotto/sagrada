@@ -37,6 +37,11 @@ const { stairTrack, liftX, liftZ, towerHeight, stairX, stairZ } = await load('as
 const { journey, destinations, cityDestinations, ride, rideTime } = await load('directions')
 const { horizon } = await load('horizon')
 const { elevation, surface, coast } = await load('land')
+const { landingPoint, streetHeading } = await load('teleport')
+const { streetDetail } = await load('streetDetail')
+const { streetFurniture } = await load('streetFurniture')
+const { parkedVehicles } = await load('parkedVehicles')
+const { streetTrees } = await load('streetTrees')
 await vite.close()
 
 const model = new Fabric()
@@ -47,6 +52,12 @@ skyline(model, palette, entrance, busts)
 porches(model, palette)
 quarter(model, palette, material)
 const sections = horizon(model.bounds, material)
+const streets = [
+  streetTrees(model.bounds, palette),
+  streetDetail(model.bounds, palette),
+  parkedVehicles(model.bounds),
+  streetFurniture(model.bounds),
+]
 test('Alle Bodenansichten haben Platz zum Stehen', () => {
   const invalid = route.filter(([, [x, y, z]]) => y < 2 && !free(x, z, model.bounds))
   assert.deepEqual(invalid, [])
@@ -632,6 +643,93 @@ test('Straßen, Parkwege und die Diagonale bleiben offen, Häuser und das Meer s
   assert.ok(elevation(150, 2804) < -5)
 })
 
+test('Kartenklicks behalten freie Positionen, versetzen Dachziele und lehnen Wasser und ungültige Ziele ab', () => {
+  const world = model.bounds
+  for (const p of [
+    [150, coast(150) + 1],
+    [-8001, 0],
+    [0, -8071],
+    [NaN, 88],
+    [0, Infinity],
+  ]) {
+    assert.equal(landingPoint(world, ...p), null)
+  }
+  for (const [, x, z] of Object.values(cityStarts)) {
+    assert.deepEqual(landingPoint(world, x, z), [x, z])
+    assert.ok(Number.isFinite(streetHeading(world, x, z, -0.1)))
+  }
+  for (const [x, z] of [
+    [492, -45],
+    [1221, 1082],
+    [-732, 2480],
+  ]) {
+    assert.ok(!free(x, z, world))
+    const p = landingPoint(world, x, z)
+    assert.ok(p && free(...p, world))
+    assert.ok(world.clear(...p, 1.24))
+    assert.ok(Math.hypot(p[0] - x, p[1] - z) <= 100)
+    assert.deepEqual(landingPoint(world, ...p), p)
+  }
+})
+
+test('Nach einem Ortswechsel stimmen Sichtbarkeit und Position der Straßenobjekte', () => {
+  const used = new Set()
+  const m = new T.Matrix4()
+  for (const [x, z] of [
+    [517, -112],
+    [1585, 550],
+    [-1843, 2062],
+    [-2399, 2825],
+    [1221, 1000],
+    [-215, -4175],
+    [517, -112],
+  ]) {
+    for (const layer of streets) {
+      layer.update(x, z)
+      for (const mesh of layer.meshes) {
+        if (!mesh.count) continue
+        used.add(layer)
+        assert.ok(mesh.count <= mesh.instanceMatrix.count)
+        assert.ok(Number.isFinite(mesh.boundingSphere?.radius), mesh.geometry.name)
+        for (let i = 0; i < mesh.count; i++) {
+          mesh.getMatrixAt(i, m)
+          assert.ok(m.elements.every(Number.isFinite), mesh.geometry.name)
+          if (layer === streets[2] || layer === streets[3]) {
+            assert.ok(!model.bounds.clear(m.elements[12], m.elements[14]), mesh.geometry.name)
+            assert.ok(Math.hypot(x - m.elements[12], z - m.elements[14]) < 180)
+          }
+        }
+      }
+    }
+  }
+  assert.equal(used.size, streets.length)
+})
+
+test('Straßenfronten und Baumstandorte sind auch außerhalb des Zentrums räumlich erfasst', () => {
+  const world = model.bounds
+  for (const [x, z] of [
+    [517, -112],
+    [1585, 550],
+    [-1843, 2062],
+  ]) {
+    const visible = Array.from(world.nearby(x, z, 200))
+    assert.ok(
+      visible.some((o) => o.facade?.lots?.length),
+      String([x, z]),
+    )
+    assert.ok(
+      visible.some((o) => o.tree?.radius > 0 && o.tree.height > 0),
+      String([x, z]),
+    )
+  }
+  for (const { facade } of world.buildings) {
+    for (const { a, b, height, bays, floors } of facade?.lots ?? []) {
+      assert.ok([...a, ...b, height, bays, floors].every(Number.isFinite))
+      assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.001)
+    }
+  }
+})
+
 test('Höhe folgt den tatsächlich gerenderten Dreiecken bis an den Strand', () => {
   for (const { geometry: g } of sections.filter((m) => /Relieve|Carrers/.test(m.geometry.name))) {
     const coords = g.attributes.position
@@ -671,7 +769,7 @@ test('Die Stadt reicht über die Küste bis in die Hanglagen und enthält alle M
     const { uv } = g.attributes
     for (let i = 0; i < uv.count; i++) kinds.add(uv.getX(i))
   }
-  assert.deepEqual([...kinds].sort(), [0, 1, 2, 3, 4, 5, 6])
+  assert.deepEqual([...kinds].sort(), [-1, 0, 1, 2, 3, 4, 5, 6])
 })
 
 test('Platanen behalten getrennte Blatt- und Holzflächen in beiden Detailstufen', () => {

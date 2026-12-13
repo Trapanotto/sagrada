@@ -7,6 +7,7 @@ uniform highp sampler2DShadow entranceDepth,districtDepth,nicheDepth,skylineDept
 uniform mat4 entranceVP,districtVP,nicheVP,skylineVP,roofVP;
 uniform vec2 viewport;
 uniform bool reflected,planar;
+uniform bool localShadow,streetLevel;
 uniform float strength,scale,metal,rough,cut;
 uniform vec3 base,emission;
 uniform int finish;
@@ -82,6 +83,7 @@ vec3 brdf(vec3 n,vec3 V,vec3 f0,float r){
     return fresnel(f0,dot(H,V))*D*G;
 }
 void main(){
+    if(streetLevel && uv.y < -767. && distance(point.xz,eye.xz)<(uv.y < -769. ? 105. : 239.))discard;
     if(reflected&&point.y<.024)discard;
     vec3 V=normalize(eye-point);
     if(finish==GLASS){outColor=vec4(windowGlass(-V),1.);return;}
@@ -120,6 +122,7 @@ void main(){
     vec4 texel=texture(surface,st);
     if(texel.a<cut)discard;
     vec3 pigment=texel.rgb;
+    if(finish==SHOPS)pigment=vec3(1.);
     // A reflection is sampled through a broad roughness lobe. Resolve
     // the silhouettes, stained light and shadow, skipping subpixel relief.
     if(reflected){
@@ -333,12 +336,14 @@ void main(){
             color*=1.-.49*(1.-smoothstep(.09,.49,fwidth(st.y*13.)))*step(.753,fract(st.y*13.));
         }
     }
+    if(finish==SHOPS)shopSurface(color,N,V,r);
+    if(finish==STREET||finish==STREETDETAIL)streetFinish(color,N,r);
     float ndl=max(dot(N,toSun),0.);
     float direct=visibility(skylight,sunMatrix,point+n*.033,.000047);
     vec3 city=abs((sunMatrix*vec4(point,1.)).xyz);
     float distant=smoothstep(.902,.996,max(max(city.x,city.y),city.z));
     if(distant>0.)direct=mix(direct,visibility(districtDepth,districtVP,point+n*.106,.000051),distant);
-    if(finish==NEIGHBOURHOOD||finish==STREET){
+    if(finish==NEIGHBOURHOOD||finish==STREET||finish==STREETDETAIL||finish==SHOPS){
         vec3 reach=abs((districtVP*vec4(point,1.)).xyz);
         float outer=smoothstep(.85,.99,max(max(reach.x,reach.y),reach.z));
         if(outer>0.)direct=mix(direct,districtSun(n),outer);
@@ -348,7 +353,8 @@ void main(){
     float zone=1.-smoothstep(.83,.98,max(max(edge.x,edge.y),edge.z));
     if(zone>0.)direct=mix(direct,visibility(entranceDepth,entranceVP,point+n*.008,.000013),zone);
     bool sculpture=finish==CARVED||finish==FAMILIA||finish==HONEYSTONE||finish==CHALKSTONE;
-    if(sculpture||finish==LEAF||finish==BARK){
+    if(localShadow) direct=streetSun(direct,n);
+    else if(sculpture||finish==LEAF||finish==BARK){
         vec3 q=abs((nicheVP*vec4(point,1.)).xyz);
         float detail=1.-smoothstep(.82,.984,max(q.x,q.y));
         vec3 offset=finish==LEAF?toSun*.004:n*.0024;
@@ -371,7 +377,7 @@ void main(){
     }
     vec3 f0=mix(vec3(.039),color,metal);
     sky=ambientCube(n,sky,inside);
-    if(finish==NEIGHBOURHOOD) sky*=openSky(n);
+    if(finish==NEIGHBOURHOOD||finish==SHOPS||finish==STREETDETAIL||finish==STREET) sky*=openSky(n);
     float portico=exp(-.165*abs(point.x+34.)-.046*abs(point.z+60.))+
                    exp(-.171*abs(point.z-4.)-.054*abs(point.x));
     sky+=vec3(.151,.127,.105)*portico*(1.-smoothstep(9.,23.,point.y));

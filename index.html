@@ -73,6 +73,9 @@
           <kbd>F</kbd><span>Gehen</span>
         </button>
         <div class="tools">
+          <button id="open-atlas" aria-label="Barcelona-Karte" title="Barcelona-Karte · C" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>
+          </button>
           <button id="clock" aria-controls="sun" title="Licht ändern" aria-expanded="false">
             <svg viewBox="0 0 24 24">
               <circle cx="12" cy="12" r="5" />
@@ -93,11 +96,29 @@
         </div>
       </footer>
       <div id="tip">Ins Bild klicken zum Umsehen &nbsp; · &nbsp; WASD zum Gehen</div>
-      <div id="look-tip">WASD bewegen &nbsp; · &nbsp; M Orte &nbsp; · &nbsp; Esc Maus freigeben</div>
+      <div id="look-tip">WASD bewegen &nbsp; · &nbsp; C Stadtkarte &nbsp; · &nbsp; Esc Maus freigeben</div>
     </main>
     <div id="landing-hint" role="status" hidden></div>
     <dialog aria-label="Besuch planen">
       <button id="close" aria-label="Schließen">×</button>
+      <section id="atlas" hidden>
+        <header>
+          <div><small>Stadtkarte</small><h2>Barcelona</h2></div>
+          <p id="map-help">Klicke auf dein Ziel, um dort weiterzugehen. Ziehe die Karte zum Verschieben und zoome mit dem Mausrad.</p>
+        </header>
+        <div class="map-frame">
+          <canvas id="city-map" tabindex="0" aria-label="Stadtkarte. Pfeiltasten verschieben, Plus und Minus zoomen, Eingabe landet in der Mitte." aria-describedby="map-help"></canvas>
+          <div class="zoom-tools">
+            <button id="zoom-in" title="Vergrößern" aria-label="Vergrößern">+</button>
+            <button id="zoom-out" title="Verkleinern" aria-label="Verkleinern">−</button>
+            <button id="locate" title="Mein Standort" aria-label="Mein Standort"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
+            <button id="fit-city" title="Ganze Stadt" aria-label="Ganze Stadt"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
+          </div>
+          <div id="map-note" role="status" hidden></div>
+          <div id="landing-preview" aria-hidden="true" hidden></div>
+        </div>
+        <div id="map-destinations" aria-label="Direkt zu einem Ort"></div>
+      </section>
       <section id="selection" hidden>
         <small>Rundgänge &nbsp; / &nbsp; Sagrada Família</small>
         <h2>Dem Licht folgen</h2>
@@ -130,7 +151,7 @@
           <div class="directory">
             <div id="overview" hidden>
               <div id="distance" hidden></div>
-              <svg id="map" viewBox="-210 -210 420 420" aria-label="Standort und Blickrichtung">
+              <svg id="map" viewBox="-210 -210 420 420" aria-label="Standort und Blickrichtung. Zum Ortswechsel auf den Plan klicken.">
                 <g id="district" transform="translate(0 45)" fill="#27241e" stroke="none">
                   <path id="land" />
                   <rect />
@@ -159,10 +180,11 @@
           <p id="no-match" hidden>Kein Treffer. Versuche zum Beispiel „Harfe“ oder „Garten“.</p>
         </div>
         <div id="directory-actions">
+          <button id="show-city"><kbd>C</kbd> Barcelona-Karte</button>
           <button id="show-map">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16" /></svg
-            >Karte
+            >Ortsplan
           </button>
           <button id="directions">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -217,6 +239,7 @@
           <dd>P oder N</dd>
           <dt>Orte suchen oder Karte öffnen</dt>
           <dd>M</dd>
+          <dt>Barcelona-Karte und Teleport</dt><dd>C</dd>
           <dt>Ansicht zurücksetzen</dt>
           <dd>R</dd>
           <dt>Raumklang ein- oder ausschalten</dt>
@@ -225,7 +248,7 @@
           <dd>H</dd>
         </dl>
         <p>Im Flug kannst du Wände durchqueren. Zum Landen eine freie Fläche wählen.</p>
-        <p>Über Orte → Barcelona kannst du direkt in der Stadt losgehen. Die Karte zeigt dir die Richtung zur Basilika. Mit B wählst du einen Rückweg zu Fuß.</p>
+        <p>Mit C öffnest du die Stadtkarte. Klicke auf eine Straße oder einen Platz, um dort zu Fuß weiterzugehen. Bei einem Klick auf ein Dach landest du daneben. Mit B wählst du einen Rückweg zur Basilika.</p>
       </section>
     </dialog>
     <aside role="status">

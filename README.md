@@ -16,19 +16,30 @@ Die Abschnitte `#platz`, `#portal`, `#schwelle`, `#querschiff` und `#vierung` st
 
 ## Barcelona zu Fuß erkunden
 
+[Stadtkarte im Browser](docs/stadtkarte.jpg) · [Schaufenster und Gehweg](docs/schaufenster.jpg) · [Promenade am Hafen](docs/hafen.jpg)
+
 Du kannst die Plätze an der Basilika in alle vier Richtungen verlassen. Folge den Straßen zu Fuß oder fliege mit **F** über die Dächer und lande mit **F** auf einer freien Fläche. Der Boden folgt dem Gelände bis in die Hügel und ans Meer. Häuser, Fahrzeuge und Wasser begrenzen die begehbaren Wege.
 
-Unter **M → Barcelona** wählst du zwischen fünf weiteren Ausgangspunkten. Ein Klick auf den Namen öffnet den Ort sofort. **Zu Fuß** führt dich vom aktuellen Standort dorthin. **Umschalt** beschleunigt, **Esc** beendet die Wegführung. Für den Rückweg wählst du mit **B** ein Ziel an der Basilika. **M → Karte** zeigt dir unterwegs die umliegenden Häuser, deine Blickrichtung und die Luftlinie zur Kirche.
+Mit **C** oder über das Kartensymbol öffnest du die [Barcelona-Karte](https://trapanotto.github.io/sagrada/#stadtkarte). Ein Klick auf die Karte bringt dich direkt ans Ziel. Bei einem Klick auf ein Gebäude sucht die Karte einen freien Platz in der Nähe. Im Meer kannst du nicht landen. Dein Standort erscheint blau, das Blickfeld zeigt deine Richtung.
+
+- Mit dem Mausrad zoomst du zum Mauszeiger. Ziehen verschiebt die Karte.
+- Die Standorttaste vergrößert deine Umgebung. Die Rahmentaste zeigt wieder die ganze Stadt.
+- Mit den Pfeiltasten verschiebst du den Kartenausschnitt, mit **+** und **−** zoomst du. **Eingabe** setzt dich in der Kartenmitte ab. **Esc** schließt die Karte.
+- Nach einem freien Klick enthält die Adresse die gewählte Position, etwa [eine Kreuzung im Eixample](https://trapanotto.github.io/sagrada/#karte/517/-112). Mit **R** kehrst du zum letzten gewählten Ausgangspunkt zurück.
+
+Unter **M → Barcelona** wählst du zwischen fünf weiteren Ausgangspunkten. Ein Klick auf den Namen öffnet den Ort sofort. **Zu Fuß** führt dich vom aktuellen Standort dorthin. **Umschalt** beschleunigt, **Esc** beendet die Wegführung. Für den Rückweg wählst du mit **B** ein Ziel an der Basilika. **M → Ortsplan** zeigt dir unterwegs die umliegenden Häuser, deine Blickrichtung und die Luftlinie zur Kirche.
 
 [Boulevard im Eixample](https://trapanotto.github.io/sagrada/#avenida) · [Plaça de les Glòries](https://trapanotto.github.io/sagrada/#placa) · [Strand](https://trapanotto.github.io/sagrada/#strand) · [Hafen](https://trapanotto.github.io/sagrada/#hafen) · [Hügel](https://trapanotto.github.io/sagrada/#huegel)
 
-Die Stadt ist eine frei gestaltete Interpretation Barcelonas. Die Detailtiefe nimmt mit der Entfernung von der Basilika ab. Die Wohnhäuser und Hochhäuser sind nur von außen ausgearbeitet.
+[Zum Schaufenster](https://trapanotto.github.io/sagrada/#karte/235.95/-79.31)
+
+Die Karte zeigt die frei gestaltete Stadt des Rundgangs. Die Straßen und Häuser weichen vom realen Barcelona ab. In deiner Umgebung erscheinen einzelne Balkone, Schaufenster mit Waren, Caféplätze, Fahrräder, parkende Autos und Straßenbäume. Die 16 Ladenmarken sind erfunden. Die Stadtgebäude und Geschäfte lassen sich von außen betrachten.
 
 ## Dem Licht folgen
 
 Über **Rundgänge** oder **G** lassen sich drei Wege mit je fünf Stationen öffnen. „Licht im Stein“ führt durch das Innere, „Der Aufstieg“ bis zur Turmspitze und „Stadt und Fassade“ vom Teich über die Portale bis zum Eixample. Das [Entwicklungskonzept](docs/KONZEPT.md) beschreibt die gestalterischen Entscheidungen und nächsten Schritte.
 
-Mit **N** geht es weiter, mit **P** zurück. Über die fünf Striche lässt sich eine Station direkt wählen. Jede Station setzt eine eigene Uhrzeit. Über die Uhr kannst du Morgen, Mittag und Abend vergleichen oder die Zeit in Viertelstunden einstellen. Das Kreuz neben „Rundgänge“ beendet die Führung an Ort und Stelle. Die Karte erreichst du über **M → Karte**. Die Wahl eines Orts auf der Karte führt in die freie Erkundung.
+Mit **N** geht es weiter, mit **P** zurück. Über die fünf Striche lässt sich eine Station direkt wählen. Jede Station setzt eine eigene Uhrzeit. Über die Uhr kannst du Morgen, Mittag und Abend vergleichen oder die Zeit in Viertelstunden einstellen. Das Kreuz neben „Rundgänge“ beendet die Führung an Ort und Stelle. Die Karte erreichst du über **M → Ortsplan**. Die Wahl eines Orts auf der Karte führt in die freie Erkundung.
 
 ## Zu Fuß durch die Basilika
 
@@ -54,7 +65,7 @@ Für den Direkteinstieg im Morgenlicht den passenden Pfad auf dem lokalen Server
 
 ## Orte finden
 
-**M** öffnet die [Ortsauswahl](docs/orte.jpg). Wähle Innenraum, Fassaden, Türme, Garten oder Barcelona. Ein Klick auf den Namen bringt dich direkt zum Standort. An passenden Zielen kannst du im Gehmodus auch **Zu Fuß** wählen. Über **Karte** siehst du deinen Standort und deine Blickrichtung.
+**M** öffnet die [Ortsauswahl](docs/orte.jpg). Wähle Innenraum, Fassaden, Türme, Garten oder Barcelona. Ein Klick auf den Namen bringt dich direkt zum Standort. An passenden Zielen kannst du im Gehmodus auch **Zu Fuß** wählen. Über **Ortsplan** siehst du deinen Standort und deine Blickrichtung.
 
 Das Suchfeld durchsucht alle Bereiche, auch die eingeklappten Details. „Glories“ findet „Glòries“. **Enter** öffnet den ersten Treffer. **Esc** löscht zuerst die Eingabe und schließt bei leerer Suche das Menü.
 
@@ -101,7 +112,7 @@ npm ci
 npm run dev
 ```
 
-Ein Linksklick in die Szene fängt den Mauszeiger ein. Beweg die Maus zum Umsehen und nutze das Rad zum Zoomen. **WASD** oder die Pfeiltasten bewegen dich relativ zur Blickrichtung. **Umschalt** beschleunigt. **Esc** gibt den Mauszeiger frei und zeigt die Bedienung. Auch die Menüs **M** (Orte), **G** (Rundgänge) und **B** (Fußwege) geben die Maus frei. Ein weiterer Klick ins Bild aktiviert die Ego-Ansicht erneut. Auf einem Touchscreen oder bei gesperrter Maussteuerung kannst du zum Umsehen ziehen. Mit der Tastatur geht es über **IJKL**.
+Ein Linksklick in die Szene fängt den Mauszeiger ein. Beweg die Maus zum Umsehen und nutze das Rad zum Zoomen. **WASD** oder die Pfeiltasten bewegen dich relativ zur Blickrichtung. **Umschalt** beschleunigt. **Esc** gibt den Mauszeiger frei und zeigt die Bedienung. Auch die Menüs **C** (Stadtkarte), **M** (Orte), **G** (Rundgänge) und **B** (Fußwege) geben die Maus frei. Ein weiterer Klick ins Bild aktiviert die Ego-Ansicht erneut. Auf einem Touchscreen oder bei gesperrter Maussteuerung kannst du zum Umsehen ziehen. Mit der Tastatur geht es über **IJKL**.
 
 **F** schaltet den freien Flug ein. Halte die **Leertaste** zum Steigen oder **Strg (Ctrl)** zum Sinken. Alternativ funktionieren E und Q. **R** setzt die Ansicht zurück. **H** blendet die Bedienung aus. Der Zeitregler verändert das Licht. Die Sonne ist künstlerisch eingestellt.
 

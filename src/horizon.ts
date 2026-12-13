@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { seed, circle, type XYZ } from './fabric'
 import { District, urbanHorizon } from './districts'
+import { landmarkBases } from './landmarks'
 
 import { beach, columns, rows, vertexHeight, quay, onQuay, north, regions, width } from './land'
 import type { Ground } from './ground'
@@ -93,21 +94,16 @@ export function horizon(ground?: Ground, street?: T.Material) {
       )
     }
   }
-  // Plinth and lower galleries, stepped away from the skin.
-  tower.building(x, z, 31, 27, -12, 6.6, steel, zinc, 0.244, 4)
-  tower.building(x - 39, z + 18, 8.4, 21, -13, 17, steel, top, 0.244, 4)
-  for (let j = 0; j < 22; j++) {
-    const a = (circle * j) / 22
-    tower.building(x + 47 * cos(a), z + 47 * sin(a), 2.07, 3.07, -10, 3.74, steel, zinc, a, 0)
-  }
   // Twin towers by the marina.
-  for (const [u, d, h] of [
+  const marina = [
     [-732, 2480, 148],
     [-591, 2464, 142],
     [2180, 1700, 113],
     [2380, 1930, 93],
     [2692, 2091, 108],
-  ]) {
+  ]
+  meshes.push(...landmarkBases(marina, ground))
+  for (const [u, d, h] of marina) {
     const cladding =
       u === -732 ? new T.Color(0x537783) : u === -591 ? new T.Color(0x979493) : new T.Color(0x73838b)
     const angle = 0.131
@@ -116,7 +112,6 @@ export function horizon(ground?: Ground, street?: T.Material) {
       y,
       d + t * cos(angle) + s * sin(angle),
     ]
-    tower.building(u, d, 31, 33, -16, 11.65, cladding, zinc, angle, 1)
     tower.building(u, d, 18, 17, 10.24, h, cladding, pick(roofs), angle, 4)
     tower.building(u + 3, d, 9, 11, h - 0.074, h + 4, steel, charcoal, angle, 0)
     for (const side of [-1, 1]) {
@@ -196,23 +191,6 @@ export function horizon(ground?: Ground, street?: T.Material) {
       deck(u, t, 0.09, 0.09, 0.69, 5.4, charcoal)
       deck(u - side * 0.55, t, 0.69, 0.19, 5.34, 5.51, steel)
     }
-  }
-  for (let k = 0; k < 27; k++) {
-    const t = k / 27,
-      l = 51 * (1 - 0.83 * t * t)
-    tower.building(
-      -2530 - l * 0.78,
-      2950,
-      l,
-      15,
-      3.86 * k,
-      4 + 3.86 * k,
-      new T.Color(0x5b92ad),
-      new T.Color(0x79939f),
-      -0.26,
-      4,
-      k === 0,
-    )
   }
   if (ground) tower.footprints.place(ground)
   const shore = new District()

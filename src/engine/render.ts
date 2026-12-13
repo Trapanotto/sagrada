@@ -22,6 +22,13 @@ import { program, framebuffer, geometryStore, textures } from './device'
 import vertex from './architecture.vert?raw'
 import shadowCode from './shadow.frag?raw'
 import { horizon } from '../horizon'
+import { shopfronts } from '../shopfronts'
+import { streetTrees } from '../streetTrees'
+import { streetDetail } from '../streetDetail'
+import { parkedVehicles } from '../parkedVehicles'
+import { streetFurniture } from '../streetFurniture'
+import shops from './shops.glsl?raw'
+import roadDetail from './streetDetail.glsl?raw'
 import { elevation } from '../land'
 import type { Ground } from '../ground'
 import exterior from './exterior.glsl?raw'
@@ -70,6 +77,8 @@ const styles = {
   GRASS: 27,
   CABIN: 28,
   STREET: 29,
+  SHOPS: 30,
+  STREETDETAIL: 31,
 }
 const types = Object.entries(styles)
   .map(([key, value]) => '#define ' + key + ' ' + value + '\n')
@@ -83,7 +92,7 @@ function finish(mat: MeshStandardMaterial) {
   if (mat.name === 'paving') return styles.FLOOR
   return styles[mat.name.toUpperCase() as keyof typeof styles] ?? 0
 }
-type Cascade = 'skyline' | 'roof' | 'city' | 'basilica' | 'windows' | 'entrance' | 'sculpture'
+type Cascade = 'skyline' | 'roof' | 'city' | 'basilica' | 'windows' | 'entrance' | 'sculpture' | 'street'
 const porches = [new Vector3(34, 9, -60), new Vector3(-34, 12, -60), new Vector3(0, 12, 5)]
 const niches = [
   new Vector3(33.9, 15.25, -60),
@@ -95,20 +104,26 @@ const niches = [
   new Vector3(-33.3, 5.6, -71.5),
   ...[-12, -8, -3, 3, 8, 12].map((x) => new Vector3(x, 10.92, 3.7)),
 ]
-function projection(dir: Vector3, cascade: Cascade, porch: number, focus: Vector3) {
+function projection(dir: Vector3, cascade: Cascade, porch: number, focus: Vector3, anchor: Vector3) {
   // A second sun cascade covers the city all the way to the shore. The
   // vertical depth map measures obstruction by surrounding roof terraces.
   if (cascade === 'skyline' || cascade === 'roof') {
     const roof = cascade === 'roof'
     const width = roof ? 1650 : 2670
     const c = new OrthographicCamera(-width, width, width, -width, 1, roof ? 760 : 9400)
-    const anchor = new Vector3(0, 30, -45)
     if (roof) c.up.set(0, 0, -1)
     c.position
       .copy(roof ? new Vector3(0, 1, 0) : dir)
       .multiplyScalar(roof ? 610 : 4650)
       .add(anchor)
     c.lookAt(anchor)
+    c.updateMatrixWorld()
+    return new Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)
+  }
+  if (cascade === 'street') {
+    const c = new OrthographicCamera(-73, 73, 73, -73, 0.3, 630)
+    c.position.copy(dir).multiplyScalar(360).add(focus)
+    c.lookAt(focus)
     c.updateMatrixWorld()
     return new Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)
   }
@@ -153,7 +168,10 @@ export function engine(
   const shader = program(
     gl,
     vertex,
-    types + windowGLSL + light + stone.replace('#include finishes', [finishes, exterior, foliage].join('\n')),
+    types +
+      windowGLSL +
+      light +
+      stone.replace('#include finishes', [finishes, exterior, foliage, shops, roadDetail].join('\n')),
   )
   uploadField(gl, field)
   shader.use()
@@ -185,13 +203,26 @@ export function engine(
     windows: room,
     entrance: contact,
     sculpture: niche,
+    street: niche,
   }
   const lifts = elevators()
   const cells = [...(scene.children as InstancedMesh[]), ...lifts.parts, ...horizon(ground, m.street)]
+  const layers = ground
+    ? [
+        shopfronts(ground, m),
+        streetTrees(ground, m),
+        streetDetail(ground, m),
+        parkedVehicles(ground),
+        streetFurniture(ground),
+      ]
+    : []
+  const details = layers.flatMap((l) => l.meshes)
+  const permanent = cells.length
+  cells.push(...details)
   // Keep the fine shadow caster even if the initial view opens on the other side of town.
   const sculpture = cells.find((mesh) => mesh.material === m.familia)!
   const sculpted = sculpture.geometry
-  for (const mesh of cells) if (!mesh.boundingSphere) mesh.computeBoundingSphere()
+  for (const mesh of cells) if (mesh.count && !mesh.boundingSphere) mesh.computeBoundingSphere()
   // The inspection map can resolve either a portrait or the leaves of a
   // plane tree. Anchor it to the model so the shadows stay still in flight.
   const recesses = [...niches]
@@ -222,24 +253,32 @@ export function engine(
     needsSun = true
   let porch = 0,
     recess = 0
+  let localShadow = false,
+    streetLevel = false
+  const streetCenter = new Vector3(),
+    cityCenter = new Vector3(0, 30, -45)
   function shadowMap(cascade: Cascade) {
-    const vp = projection(direction, cascade, porch, recesses[recess])
+    const street = cascade === 'street'
+    const vp = projection(direction, cascade, porch, street ? streetCenter : recesses[recess], cityCenter)
     const target = targets[cascade]
     target.bind()
     shadow.use()
     shadow.mat('vp', vp.elements)
     shadow.int('throughGlass', Number(cascade === 'windows'))
+    shadow.v2('nearStreet', street ? streetCenter.x : 1e6, street ? streetCenter.z : 1e6)
     gl.enable(gl.DEPTH_TEST)
     gl.enable(gl.POLYGON_OFFSET_FILL)
     gl.polygonOffset(1.18, 2)
     gl.clear(gl.DEPTH_BUFFER_BIT)
     frustum.setFromProjectionMatrix(vp)
     let prior = -1
-    for (const mesh of cells) {
+    for (let i = 0; i < (street ? cells.length : permanent); i++) {
+      const mesh = cells[i]
+      if (!mesh.count) continue
       const mat = mesh.material as MeshStandardMaterial
       if (cascade === 'skyline' || cascade === 'roof') {
         if (mat.name !== 'neighbourhood' && mat.name !== 'skyline') continue
-      } else if (!mesh.castShadow) continue
+      } else if (!mesh.castShadow && !(street && (mat.name === 'skyline' || i >= permanent))) continue
       if (!frustum.intersectsObject(mesh)) continue
       if (prior !== mat.id) {
         shadow.float('cut', mat.alphaTest)
@@ -315,6 +354,8 @@ export function engine(
     shader.sampler('portraits', 12, tex(m.familia.userData.atlas))
     shader.sampler('districtDepth', 11, district.depth!)
     shader.mat('nicheVP', nicheMatrix.elements)
+    shader.int('localShadow', Number(localShadow))
+    shader.int('streetLevel', Number(streetLevel))
     shader.sampler('nicheDepth', 13, niche.depth!)
     shader.mat('entranceVP', detailMatrix.elements)
     shader.sampler('entranceDepth', 10, contact.depth!)
@@ -334,7 +375,9 @@ export function engine(
           : (throughDoor(eye) ?? insideWalls(eye))
         : (behindPortal(eye) ?? insideWalls(eye))
     let prior = -1
-    for (const mesh of cells) {
+    for (let i = 0; i < (streetLevel ? cells.length : permanent); i++) {
+      const mesh = cells[i]
+      if (!mesh.count) continue
       if (!frustum.intersectsObject(mesh) || hidden?.(mesh.boundingSphere!)) continue
       const mat = mesh.material as MeshStandardMaterial
       if (prior !== mat.id) {
@@ -404,6 +447,19 @@ export function engine(
   ]
   const doorBounds = new Box3(new Vector3(29.92, -0.15, -63.55), new Vector3(30.08, 8.53, -56.45))
   function render(sample = 0, clipWalls = true) {
+    const { x, z } = camera.position
+    const altitude = camera.position.y - elevation(x, z)
+    streetLevel = !!ground && altitude < 115
+    if (streetLevel && !sample) for (const layer of layers) layer.update(x, z)
+    const priorStreet = localShadow
+    localShadow = streetLevel && Math.max(Math.abs(x), Math.abs(z + 45)) > 88
+    if (
+      localShadow &&
+      (needsSun || !priorStreet || Math.hypot(x - streetCenter.x, z - streetCenter.z) > 20)
+    ) {
+      streetCenter.set(x, elevation(x, z) + 11, z)
+      nicheMatrix = shadowMap('street')
+    }
     // Reuse the contact atlas on whichever portico is currently closest.
     // A two metre deadband prevents rebuilding it at every step near a tie.
     const previous = porch
@@ -418,10 +474,18 @@ export function engine(
       const gap = camera.position.distanceTo(p)
       if (gap < 13 && gap + 0.407 < camera.position.distanceTo(recesses[recess])) recess = i
     }
-    if (oldRecess !== recess || needsSun) nicheMatrix = shadowMap('sculpture')
-    if (needsSun) {
+    if (!localShadow && (oldRecess !== recess || needsSun || priorStreet))
+      nicheMatrix = shadowMap('sculpture')
+    const recenter = Math.hypot(x - cityCenter.x, z - cityCenter.z) > 1060
+    if (recenter) {
+      if (Math.hypot(x, z + 45) < 900) cityCenter.set(0, 30, -45)
+      else cityCenter.set(x, elevation(x, z) + 30, z)
+    }
+    if (needsSun || recenter) {
       skylineMatrix = shadowMap('skyline')
-      roofMatrix ??= shadowMap('roof')
+      if (!roofMatrix || recenter) roofMatrix = shadowMap('roof')
+    }
+    if (needsSun) {
       districtMatrix = shadowMap('city')
       sunMatrix = shadowMap('basilica')
       roomMatrix = shadowMap('windows')
@@ -429,7 +493,6 @@ export function engine(
     }
     // Conserve depth precision at altitude. At 250 m a 9 cm near plane
     // gives only a few depth values between the paving and the road.
-    const altitude = camera.position.y - elevation(camera.position.x, camera.position.z)
     const farView = Math.max(0, Math.min(1, (altitude - 45) / 90))
     const offTower = Math.max(
       0,

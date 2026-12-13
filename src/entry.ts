@@ -13,6 +13,8 @@ import { engine } from './engine/render'
 import { landing, upperStep } from './levels'
 import { elevation, onLand } from './land'
 import { cityMap } from './cityMap'
+import { atlas } from './atlas'
+import { landingPoint, streetHeading } from './teleport'
 import { route, free, slide, studies, cityStarts, minFov } from './route'
 const ui = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
 const progress = ui<HTMLProgressElement>('progress')
@@ -352,7 +354,26 @@ async function open() {
     ui('#sun').hidden = !visible
     ui('#clock').setAttribute('aria-expanded', String(visible))
   }
-  const panel = (section: 'places' | 'instructions' | 'selection' | 'foot' = 'places') => {
+  const jumpTo = ([x, z]: [number, number], hash?: string) => {
+    const link = hash ?? '#karte/' + x.toFixed(2) + '/' + z.toFixed(2)
+    history.replaceState(null, '', link)
+    openLink()
+  }
+  const showCity = atlas(fabric.bounds, jumpTo)
+  const localMap = document.querySelector<SVGSVGElement>('#map')!
+  localMap.addEventListener('click', (e) => {
+    if ((e.target as Element).closest('#dots')) return
+    const matrix = localMap.getScreenCTM()
+    if (!matrix) return
+    const { x, y } = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse())
+    const point = landingPoint(fabric.bounds, x, y - 45)
+    if (point) jumpTo(point)
+    else {
+      ui('#distance').hidden = false
+      ui('#distance').textContent = 'Wähle eine freie Stelle an Land.'
+    }
+  })
+  const panel = (section: 'places' | 'instructions' | 'selection' | 'foot' | 'atlas' = 'places') => {
     look.release()
     if (guided) takeControl()
     keys.clear()
@@ -368,7 +389,7 @@ async function open() {
       ui('#targets').hidden = fly || !!escort?.riding
     }
     const local = Math.abs(p.x) < 32 && p.z < 5 && p.z > -94
-    if (section === 'places') cityMap(document.querySelector('#map')!, fabric.bounds, p.x, p.z, local)
+    if (section === 'places') cityMap(localMap, fabric.bounds, p.x, p.z, local)
     Array.from(dots.children).forEach((g, i) => {
       g.classList.toggle('current', i === index)
       g.setAttribute('display', local && i !== index && i >= 5 && i !== 12 && i !== 14 ? 'none' : 'inline')
@@ -384,7 +405,10 @@ async function open() {
         `translate(${p.x} ${p.z + 45}) rotate(${(-camera.rotation.y * 180) / Math.PI}) scale(${local ? 0.44 : 1})`,
       )
     if (!dialog.open) dialog.showModal()
-    ui('#close').focus()
+    if (section === 'atlas') {
+      showCity(p.x, p.z, camera.rotation.y)
+      ui('#city-map').focus({ preventScroll: true })
+    } else ui('#close').focus()
   }
   const toggle = () => {
     if (escort?.riding) return
@@ -404,6 +428,7 @@ async function open() {
   }
   ui('#mode').onclick = toggle
   ui('#menu').onclick = () => panel()
+  ui('#open-atlas').onclick = ui('#show-city').onclick = () => panel('atlas')
   ui('#guide').onclick = () => panel('instructions')
   ui('#walks').onclick = () => panel('selection')
   ui('#all-places').onclick = () => panel()
@@ -494,7 +519,14 @@ async function open() {
     if (document.hidden) loseFocus()
   })
   addEventListener('keydown', (e) => {
-    if (e.altKey || e.metaKey || dialog.open) return
+    if (e.altKey || e.metaKey) return
+    if (dialog.open) {
+      if (!e.repeat && !e.ctrlKey && e.code === 'KeyC' && !(e.target instanceof HTMLInputElement)) {
+        if (ui('#atlas').hidden) panel('atlas')
+        else dialog.close()
+      }
+      return
+    }
     if (e.code === 'Tab' || e.code === 'Escape') {
       look.release()
       if (look.locked || e.code === 'Tab') return
@@ -534,10 +566,15 @@ async function open() {
     if (e.code === 'KeyT') sound.click()
     if (e.code === 'KeyF') toggle()
     if (e.code === 'KeyM') panel()
+    if (e.code === 'KeyC') return panel('atlas')
     if (e.code === 'KeyG') panel('selection')
     if (e.code === 'KeyP') step(-1)
     if (e.code === 'KeyN') step(1)
-    if (e.code === 'KeyR') streetStart ? startInCity(streetStart) : visit(index)
+    if (e.code === 'KeyR') {
+      if (streetStart.startsWith('#karte/')) fromMap(streetStart)
+      else if (streetStart) startInCity(streetStart)
+      else visit(index)
+    }
     if (e.code === 'KeyH') {
       ui('main').hidden = !ui('main').hidden
       canvas.focus()
@@ -658,11 +695,34 @@ async function open() {
     ui('#number').textContent = 'Barcelona · Freie Erkundung'
     tip.hidden = true
   }
+  function fromMap(hash: string) {
+    const point = /^#karte\/(-?\d{1,5}(?:\.\d+)?)\/(-?\d{1,5}(?:\.\d+)?)$/.exec(hash)
+    if (!point) return false
+    const safe = landingPoint(fabric.bounds, Number(point[1]), Number(point[2]))
+    if (!safe) return false
+    const [x, z] = safe
+    const yaw = streetHeading(fabric.bounds, x, z, camera.rotation.y)
+    visit(11)
+    streetStart = hash
+    p.set(x, 1.67 + elevation(x, z), z)
+    camera.rotation.set(-0.055, yaw, 0, 'YXZ')
+    setFlight(false)
+    markLocation('Barcelona')
+    ui('#number').textContent = 'Freie Erkundung'
+    tip.hidden = true
+    return true
+  }
   function openLink() {
+    if (location.hash === '#stadtkarte') {
+      if (!ui('aside').hidden) visit(7)
+      panel('atlas')
+      return
+    }
     manualHour = false
     walk = undefined
     const group = portalLinks.indexOf(location.hash)
     const study = studies[location.hash]
+    if (fromMap(location.hash)) return
     if (cityStarts[location.hash]) startInCity(location.hash)
     else if (location.hash === '#turm' || location.hash === '#westturm') {
       const east = location.hash === '#turm'
