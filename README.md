@@ -6,7 +6,7 @@ Ein frei begehbarer Architekturraum für leistungsfähige Desktoprechner mit 15 
 
 ## Vom Platz in die Basilika
 
-Der Start liegt vor der Geburtsfassade um 08:00 Uhr. Halte **W** oder **↑** gedrückt, um geradeaus durch das offene Mittelportal zu gehen. **Hineingehen** führt auf demselben Weg zur Vierung und wendet den Blick ins Langhaus. Mit **Esc**, einer Bewegungstaste oder Ziehen übernimmst du die Steuerung. Über **Orte → Fassaden → Geburtsfassade** kommst du wieder zum Ausgangspunkt.
+Der Start liegt vor der Geburtsfassade um 08:00 Uhr. **Klicke ins Bild**, um dich mit der Maus frei umzusehen. Halte **W** oder **↑** gedrückt, um geradeaus durch das offene Mittelportal zu gehen. **Esc** gibt die Maus wieder frei. **Hineingehen** führt automatisch zur Vierung und wendet den Blick ins Langhaus. Mit **Esc**, einer Bewegungstaste oder einem Klick ins Bild übernimmst du die Steuerung. Über **Orte → Fassaden → Geburtsfassade** kommst du wieder zum Ausgangspunkt.
 
 [Durch die Tür](docs/eingang.jpg) · [Querschiff](docs/querschiff.jpg) · [Ins Langhaus](docs/ankunft.jpg) · [Beurteilung und Vergleich](docs/BILDQUALITAET.md)
 
@@ -91,7 +91,9 @@ npm ci
 npm run dev
 ```
 
-Mit gedrückter Maustaste umsehen, mit dem Rad zoomen. WASD oder Pfeiltasten bewegen, Umschalt beschleunigt, IJKL drehen die Kamera. **F** schaltet den freien Flug ein. Halte die **Leertaste** zum Steigen oder **Strg (Ctrl)** zum Sinken. Alternativ funktionieren E und Q. M öffnet die Ortsauswahl, R setzt die Ansicht zurück. H blendet die Bedienung aus, Escape stellt sie wieder her. Der Zeitregler verändert das Licht. Die Sonne ist künstlerisch eingestellt.
+Ein Linksklick in die Szene fängt den Mauszeiger ein. Beweg die Maus zum Umsehen und nutze das Rad zum Zoomen. **WASD** oder die Pfeiltasten bewegen dich relativ zur Blickrichtung. **Umschalt** beschleunigt. **Esc** gibt den Mauszeiger frei und zeigt die Bedienung. Auch die Menüs **M** (Orte), **G** (Rundgänge) und **B** (Fußwege) geben die Maus frei. Ein weiterer Klick ins Bild aktiviert die Ego-Ansicht erneut. Auf einem Touchscreen oder bei gesperrter Maussteuerung kannst du zum Umsehen ziehen. Mit der Tastatur geht es über **IJKL**.
+
+**F** schaltet den freien Flug ein. Halte die **Leertaste** zum Steigen oder **Strg (Ctrl)** zum Sinken. Alternativ funktionieren E und Q. **R** setzt die Ansicht zurück. **H** blendet die Bedienung aus. Der Zeitregler verändert das Licht. Die Sonne ist künstlerisch eingestellt.
 
 ## Prüfen
 

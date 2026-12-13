@@ -450,6 +450,36 @@ main {
   background: linear-gradient(transparent 75%, #090706ab);
   transition: opacity 0.5s;
 }
+main.looking {
+  background: none;
+}
+main.looking > :not(#passage, #look-tip),
+main:not(.looking) #look-tip {
+  display: none;
+}
+#look-tip {
+  position: absolute;
+  bottom: var(--space);
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff6e6;
+  background: var(--frost);
+  border: var(--line);
+  border-radius: 30px;
+  padding: 10px 18px;
+  font-size: 13px;
+  white-space: nowrap;
+  animation: look-hint 3.6s forwards;
+}
+@keyframes look-hint {
+  0%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
 main.quiet:not(:has(#passage:not([hidden]))):not(:focus-within):not(:has(#sun:not([hidden]))):not(
     :has(button:hover)
   ) {

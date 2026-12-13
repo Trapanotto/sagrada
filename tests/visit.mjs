@@ -1,5 +1,6 @@
 import puppeteer from 'puppeteer-core'
 import { watchCamera, checkFlight } from './flight.mjs'
+import { checkMouseLook } from './look.mjs'
 import { preview } from 'vite'
 import { mkdirSync, existsSync, readdirSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -97,8 +98,8 @@ try {
     return jpg
   }
   const choosePlace = async (index) => {
-    const area = [[0, 1, 2, 3, 4, 12, 14], [5, 6, 7], [9, 10, 13], [8], [11]].findIndex(
-      (group) => group.includes(index),
+    const area = [[0, 1, 2, 3, 4, 12, 14], [5, 6, 7], [9, 10, 13], [8], [11]].findIndex((group) =>
+      group.includes(index),
     )
     await page.click('#areas button:nth-child(' + (area + 1) + ')')
     await page.click('#links button[data-index="' + index + '"]')
@@ -480,6 +481,8 @@ try {
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
     await page.keyboard.press('m')
     await choosePlace(7)
+    await checkMouseLook(page)
+    await page.keyboard.press('r')
     await page.click('#enter')
     await new Promise((resolve) => setTimeout(resolve, 510))
     await page.keyboard.press('Escape')

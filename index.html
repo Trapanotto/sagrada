@@ -8,7 +8,10 @@
     <link rel="stylesheet" href="./src/gallery.css" />
   </head>
   <body>
-    <canvas tabindex="0" aria-label="Begehbare Basilika. Ziehen zum Umsehen. Pfeiltasten zum Gehen."></canvas>
+    <canvas
+      tabindex="0"
+      aria-label="Begehbare Basilika. Klicken zum Umsehen, WASD oder Pfeiltasten zum Gehen, Esc für den Mauszeiger."
+    ></canvas>
     <main>
       <button id="passage" hidden></button>
       <div id="arrival" hidden>
@@ -89,7 +92,8 @@
           </button>
         </div>
       </footer>
-      <div id="tip">W oder ↑ zum Hineingehen &nbsp; · &nbsp; Ziehen zum Umsehen</div>
+      <div id="tip">Ins Bild klicken zum Umsehen &nbsp; · &nbsp; WASD zum Gehen</div>
+      <div id="look-tip">WASD bewegen &nbsp; · &nbsp; M Orte &nbsp; · &nbsp; Esc Maus freigeben</div>
     </main>
     <dialog aria-label="Besuch planen">
       <button id="close" aria-label="Schließen">×</button>
@@ -174,8 +178,12 @@
         <dl>
           <dt>Details vergrößern</dt>
           <dd>Mausrad</dd>
-          <dt>Umsehen</dt>
-          <dd>Maus ziehen oder I J K L</dd>
+          <dt>Frei umsehen</dt>
+          <dd>Ins Bild klicken, Maus bewegen</dd>
+          <dt>Maus freigeben</dt>
+          <dd>Esc</dd>
+          <dt>Blick per Tastatur</dt>
+          <dd>I J K L</dd>
           <dt>Bewegen</dt>
           <dd>W A S D oder Pfeiltasten</dd>
           <dt>Schneller</dt>

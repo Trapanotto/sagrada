@@ -1,5 +1,6 @@
 import { Escort } from './escort'
 import { directory } from './directory'
+import { mouseLook } from './look'
 import { journey, tower, destinations, type Destination } from './directions'
 import { liftX, liftZ } from './ascent'
 import { acoustics } from './sound'
@@ -64,6 +65,7 @@ async function open() {
   }
   let timeout = 0
   function wake() {
+    if (document.pointerLockElement === canvas) return
     controls.classList.remove('quiet')
     clearTimeout(timeout)
     timeout = window.setTimeout(() => controls.classList.add('quiet'), walk ? 12500 : 5200)
@@ -116,7 +118,7 @@ async function open() {
     ui('h1').textContent = title
     showStop()
     document
-      .querySelectorAll('#links button')
+      .querySelectorAll('#links [data-index]')
       .forEach((node, n) => node.setAttribute('aria-current', String(n === index)))
   }
   const passage = ui<HTMLButtonElement>('#passage')
@@ -208,6 +210,7 @@ async function open() {
   let subject = 1,
     range = 0
   const visit = (next: number, detail = 0, group = 1) => {
+    look.release()
     halt()
     takeControl()
     index = (next + route.length) % route.length
@@ -343,6 +346,7 @@ async function open() {
     ui('#clock').setAttribute('aria-expanded', String(visible))
   }
   const panel = (section: 'places' | 'instructions' | 'selection' | 'foot' = 'places') => {
+    look.release()
     if (guided) takeControl()
     keys.clear()
     controls.hidden = false
@@ -421,7 +425,6 @@ async function open() {
     setHour(slider.valueAsNumber)
   }
   setHour(slider.valueAsNumber)
-  let pointer: number | undefined
   const rotate = (yaw: number, pitch: number) => {
     camera.rotation.y += yaw
     camera.rotation.x = T.MathUtils.clamp(camera.rotation.x + pitch, -1.564, 1.564)
@@ -436,29 +439,55 @@ async function open() {
     tip.hidden = true
     dirty = true
   }
-  canvas.onpointerdown = (e) => {
-    pointer = e.pointerId
-    canvas.setPointerCapture(pointer)
-    canvas.focus()
-    showTime(false)
-    tip.hidden = true
-  }
-  canvas.onpointermove = (e) => {
-    if (pointer === e.pointerId && (e.movementX || e.movementY)) {
+  let tipTimer = 0
+  const look = mouseLook(canvas, {
+    focus() {
+      showTime(false)
+      tip.hidden = true
+    },
+    capture(active) {
+      controls.classList.toggle('looking', active)
+      if (active) {
+        clearTimeout(timeout)
+        controls.classList.remove('quiet')
+        if (guided) takeControl()
+        if (escort && !escort.riding) halt()
+        frameApproach = false
+      } else {
+        keys.clear()
+        controls.hidden = false
+        wake()
+      }
+    },
+    turn(dx, dy) {
       if (guided) takeControl()
-      if (escort && !escort.riding) halt()
+      if (!look.locked && escort && !escort.riding) halt()
       frameApproach = false
-      rotate(-e.movementX * 0.003, -e.movementY * 0.003)
-    }
-  }
-  canvas.onlostpointercapture = () => (pointer = undefined)
-  addEventListener('blur', () => {
+      const sensitivity = 0.0027 * Math.min(1, Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6))
+      rotate(-dx * sensitivity, -dy * sensitivity)
+    },
+    fallback() {
+      tip.textContent = 'Zum Umsehen mit gedrückter Maustaste ziehen'
+      tip.hidden = false
+      clearTimeout(tipTimer)
+      tipTimer = window.setTimeout(() => (tip.hidden = true), 4200)
+    },
+  })
+  function loseFocus() {
+    look.release()
     keys.clear()
-    pointer = undefined
     if (guided) takeControl()
+  }
+  addEventListener('blur', loseFocus)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) loseFocus()
   })
   addEventListener('keydown', (e) => {
     if (e.altKey || e.metaKey || dialog.open) return
+    if (e.code === 'Tab' || e.code === 'Escape') {
+      look.release()
+      if (look.locked || e.code === 'Tab') return
+    }
     // Keep native Space activation on focused buttons and form controls.
     const flying = fly && (e.target === canvas || e.target === document.body)
     const control = e.code === 'ControlLeft' || e.code === 'ControlRight'
@@ -567,7 +596,14 @@ async function open() {
       z = p.z
     if (escort) {
       if (!dialog.open && !escort.paused) {
-        level = escort.advance(camera, level, dt, !!pressed('ShiftLeft', 'ShiftRight'), reducedMotion.matches)
+        level = escort.advance(
+          camera,
+          level,
+          dt,
+          !!pressed('ShiftLeft', 'ShiftRight'),
+          reducedMotion.matches,
+          look.locked,
+        )
         dirty = true
         if (escort.done) {
           const d = goal!
@@ -664,7 +700,7 @@ async function open() {
   frame(performance.now())
   ui('aside').hidden = true
   wake()
-  setTimeout(() => (tip.hidden = true), 7300)
+  tipTimer = window.setTimeout(() => (tip.hidden = true), 7300)
 }
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault()

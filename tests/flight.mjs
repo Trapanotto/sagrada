@@ -10,6 +10,11 @@ export function watchCamera() {
     // skipped high above the church, leaving their last indoor view cached.
     if (loc && name === 'eye' && original.call(this, program, 'roofDepth')) {
       window.readEye = () => Array.from(this.getUniform(program, loc))
+      const vp = original.call(this, program, 'vp')
+      window.readDirection = () => {
+        const matrix = this.getUniform(program, vp)
+        return [matrix[3], matrix[7], matrix[11]]
+      }
     }
     return loc
   }

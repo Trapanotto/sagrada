@@ -23,12 +23,20 @@ export class Escort {
   stop() {
     if (this.riding) this.lift(Math.sign(this.legs[this.leg].x), 0, 0)
   }
-  advance(camera: PerspectiveCamera, height: number, dt: number, fast: boolean, steady: boolean) {
+  advance(
+    camera: PerspectiveCamera,
+    height: number,
+    dt: number,
+    fast: boolean,
+    steady: boolean,
+    freeLook = false,
+  ) {
     const p = camera.position,
       rot = camera.rotation
     if (this.done || this.paused) return height
     let time = dt * (fast ? 3 : 1)
     const look = (yaw: number, pitch: number, seconds: number) => {
+      if (freeLook) return
       const delta = yaw - rot.y
       const k = steady ? 1 : 1 - Math.exp(-8 * seconds)
       rot.y += k * Math.atan2(Math.sin(delta), Math.cos(delta))
