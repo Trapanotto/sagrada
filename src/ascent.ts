@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { circle, type Fabric, type XYZ } from './fabric'
+import { circle, closedStone, type Fabric, type XYZ } from './fabric'
 import type { Palette } from './atelier'
 
 // The two transepts are mirror images. Use a positive transverse coordinate
@@ -103,11 +103,7 @@ function slab(roof: boolean, side: number) {
   shaft.lineTo(cx - r, cy + r)
   shaft.closePath()
   shape.holes.push(stair, shaft)
-  const plate = new T.ExtrudeGeometry(shape, {
-    depth: roof ? 0.83 : 0.6,
-    curveSegments: 42,
-    bevelEnabled: false,
-  })
+  const plate = closedStone(shape, roof ? 0.83 : 0.6, 42)
   plate.rotateX(-PI / 2)
   plate.name = roof ? 'Campanar / Volta' : 'Campanar / Pont'
   return plate

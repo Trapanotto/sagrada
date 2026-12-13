@@ -33,9 +33,10 @@ const { Gait, enclosure } = await load('footfall')
 const { approach } = await load('approach')
 const { behindPortal } = await load('engine/visibility')
 const { readField } = await load('engine/indirect')
-const { stairTrack, liftX, liftZ, towerHeight, stairX, stairZ } = await load('ascent')
+const { stairTrack, liftX, liftZ, towerHeight, stairX, stairZ, onBridge } = await load('ascent')
 const { journey, destinations, cityDestinations, ride, rideTime } = await load('directions')
 const { horizon } = await load('horizon')
+const { lowerGoals, belowFree, lowerLanding, shafts } = await load('below')
 const { elevation, surface, coast } = await load('land')
 const { landingPoint, streetHeading } = await load('teleport')
 const { streetDetail } = await load('streetDetail')
@@ -567,6 +568,69 @@ test('Kopfstudien lehnen fehlende und unvollständige Daten ab', async () => {
   await assert.rejects(() => readBusts(new Response(null, { status: 404 })), /fehlen/)
   const { gzipSync } = await import('node:zlib')
   await assert.rejects(() => readBusts(new Response(gzipSync(Buffer.alloc(8)))), /Beschädigte/)
+})
+
+test('Auf beiden Glockenbrücken liegt zwischen letzter Stufe und Aufzug massiver Boden', () => {
+  const bridges = scene.children.filter((m) => m.geometry.name === 'Campanar / Pont')
+  assert.equal(bridges.length, 2)
+  const ray = new T.Raycaster()
+  for (const side of [-1, 1]) {
+    const above = (x, z) => {
+      ray.set(new T.Vector3(side * x, 65.6, z), new T.Vector3(0, -1, 0))
+      return ray.intersectObjects(bridges).some((hit) => Math.abs(hit.point.y - towerHeight) < 0.002)
+    }
+    for (let z = -66.81; z < -53.18; z += 0.29)
+      for (let x = 24.16; x < 28.15; x += 0.285) {
+        if (onBridge(side * x, z)) assert.ok(above(x, z), String([side * x, z]))
+      }
+    assert.equal(above(stairX - 1.35, stairZ), false)
+    assert.equal(above(liftX, liftZ), false)
+  }
+})
+
+test('Alle 182 Wege zwischen Geburtsfassade und Untergeschossen folgen begehbaren Stufen und Räumen', () => {
+  const goals = [destinations.find((d) => d.index === 7), ...lowerGoals]
+  assert.equal(goals.length, 14)
+  for (const a of goals)
+    for (const b of goals) {
+      if (a === b) continue
+      const route = journey(a.point, a.height, b, model.bounds)
+      const label = a.name + ' → ' + b.name
+      assert.ok(route?.length, label)
+      let [x, z] = a.point,
+        h = a.height
+      for (const leg of route) {
+        const p = slide(x, z, leg.x - x, leg.z - z, model.bounds, h)
+        assert.ok(
+          Math.hypot(p[0] - leg.x, p[1] - leg.z) < 0.13 && Math.abs(leg.h - p[2]) < 0.25,
+          label + ' ' + JSON.stringify(leg),
+        )
+        ;[x, z, h] = p
+      }
+      assert.equal(h, b.height)
+    }
+})
+test('Die Routen nutzen die Treppe am gewählten Eingang, auch am westlichen Podest', () => {
+  for (const side of [-1, 1]) {
+    for (const z of [-78.3, -79.8]) {
+      const legs = journey([side * 21, z], 0, lowerGoals[0], model.bounds)
+      const firstStep = legs?.find((leg) => leg.h < 0)
+      assert.ok(firstStep && Math.abs(firstStep.x - side * 21) < 0.4)
+    }
+    const metro = journey([side * 37, -70], -10, lowerGoals[9], model.bounds)
+    assert.equal(metro?.find((leg) => leg.h < -10)?.x, side * 37)
+  }
+})
+
+test('Die Liftkabinen sperren beide Ebenen, Vorplätze und ausgewiesene Ziele sind frei', () => {
+  for (const [x, z, h] of shafts) {
+    assert.ok(!model.bounds.clear(x, z) && model.bounds.clear(x, z + 2.46))
+    assert.ok(!belowFree(x, z, h) && belowFree(x, z + 2.46, h))
+  }
+  for (const d of lowerGoals) assert.deepEqual(lowerLanding(...d.point, d.height), d.point)
+  assert.equal(lowerLanding(150, -110, -10), null)
+  assert.equal(lowerLanding(0, -76, -18), null)
+  assert.equal(lowerLanding(NaN, 4, -10), null)
 })
 
 test('Beide Glockentreppen lassen sich über alle Windungen in beiden Richtungen gehen', () => {

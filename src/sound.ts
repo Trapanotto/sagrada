@@ -143,7 +143,9 @@ function soundscape(ctx: AudioContext) {
     }
     const t = ctx.currentTime
     outdoors.gain.setTargetAtTime(1 - 0.924 * interior, t, 0.124)
-    wet.gain.setTargetAtTime(0.095 + 1.715 * interior, t, 0.107)
+    const underground = y < 0 && interior === 1
+    const reflection = underground ? (y < -11 ? 2.32 : z < -65 && Math.abs(x) < 20 ? 1.91 : 0.87) : 1.715
+    wet.gain.setTargetAtTime(0.095 + reflection * interior, t, 0.107)
     dry.gain.setTargetAtTime(0.896 - 0.197 * interior, t, 0.065)
   }
   return {

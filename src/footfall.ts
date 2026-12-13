@@ -1,6 +1,7 @@
 import { MathUtils, type PerspectiveCamera } from 'three'
 
 export function enclosure(x: number, y: number, z: number) {
+  if (y < 0 && z > -125 && z < -20 && x > -67 && x < 196) return 1
   const transept = MathUtils.smoothstep(-z, 43, 49) * (1 - MathUtils.smoothstep(-z, 71, 79))
   const wall = 22.5 + 7.5 * transept
   return (

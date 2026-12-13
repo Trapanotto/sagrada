@@ -1,4 +1,5 @@
 import type { Ground } from './ground'
+import { undergroundRoute } from './below'
 import { route, cityStarts } from './route'
 import { footpath, type Point } from './path'
 import { stairTrack, stairX, stairZ, liftX, liftZ } from './ascent'
@@ -49,7 +50,8 @@ export const destinations: Destination[] = [
   { name: 'Plaça de Gaudí', index: 8, point: [95.6, -63.4], height: 0 },
 ]
 export type Leg = { x: number; z: number; h: number; kind: 'walk' | 'steps' | 'lift' }
-export function journey(start: Point, h: number, dest: Destination, bounds: Ground) {
+export function journey(start: Point, h: number, dest: Destination, bounds: Ground): Leg[] | null {
+  if (h < 0 || dest.height < 0) return undergroundRoute(start, h, dest, (p, y, d) => journey(p, y, d, bounds))
   const legs: Leg[] = []
   const side = Math.sign(start[0])
   let p = start

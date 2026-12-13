@@ -135,3 +135,32 @@ dialog:has(#atlas:not([hidden])) {
     padding: 5px 8px;
   }
 }
+
+#decks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 0 13px;
+}
+#decks button {
+  min-height: 34px;
+  padding: 5px 14px;
+  border: var(--line);
+  font-size: 13px;
+}
+#decks button[aria-pressed='true'] {
+  background: #edcb91;
+  color: #241b10;
+}
+#city-map {
+  height: clamp(240px, calc(90dvh - 275px), 780px);
+}
+@media (max-width: 640px) {
+  #decks button {
+    font-size: 11px;
+    padding: 5px 8px;
+  }
+  #city-map {
+    height: 47dvh;
+  }
+}

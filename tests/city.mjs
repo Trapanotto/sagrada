@@ -79,6 +79,33 @@ export async function checkCity(page) {
   await key('Escape')
   console.log('City OK: crossing on foot, flight, landing, local map, return route, hill, shore and harbour')
   await checkAtlas(page)
+  await checkBasement(page)
+}
+
+async function checkBasement(page) {
+  const key = (k) => page.keyboard.press(k)
+  await key('c')
+  await page.click('#decks [data-h="-10"]')
+  await page.click('#map-destinations button:first-child')
+  await page.waitForFunction(() => Math.abs(readEye()[1] + 8.33) < 0.04 && readEye()[2] < -91.9)
+  await key('c')
+  await page.waitForSelector('#decks [data-h="-10"][aria-pressed="true"]')
+  await page.click('#decks [data-h="-18"]')
+  await page.click('#map-destinations button:first-child')
+  await page.waitForFunction(() => readEye()[1] < -15)
+  await key('f')
+  assert.equal(await page.$eval('#mode', (b) => b.ariaPressed), 'false')
+  await page.keyboard.down('w')
+  await page.waitForFunction(() => readEye()[0] > -31)
+  await page.keyboard.up('w')
+  await page.evaluate(() => (location.hash = 'karte/31/-82.54'))
+  await page.waitForFunction(() => Math.abs(readEye()[0] - 31) < 0.05 && readEye()[1] > 1)
+  await page.waitForSelector('#passage:not([hidden])')
+  await page.keyboard.down('Shift')
+  await key('e')
+  await page.waitForFunction(() => readEye()[1] < -8.32 && readEye()[2] > -82.61, { timeout: 60000 })
+  await page.keyboard.up('Shift')
+  console.log('Underground OK: floor plans, crypt, platform walk and lift')
 }
 
 async function checkAtlas(page) {

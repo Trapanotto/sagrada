@@ -4,6 +4,19 @@ import { Ground } from './ground'
 export const distantGeometry = new WeakMap<T.BufferGeometry, T.BufferGeometry>()
 export type XYZ = [number, number, number]
 export const circle = Math.PI * 2
+// This Three.js version triangulates the caps from the first bevel ring.
+// A small eased edge keeps both faces and both original bearing planes.
+export function closedStone(shape: T.Shape, depth: number, curveSegments = 12) {
+  const edge = 0.004
+  return new T.ExtrudeGeometry(shape, {
+    depth: depth - 2 * edge,
+    curveSegments,
+    bevelEnabled: true,
+    bevelThickness: edge,
+    bevelSize: edge,
+    bevelSegments: 1,
+  }).translate(0, 0, edge)
+}
 export const vec = (...p: XYZ) => new T.Vector3(...p)
 export const middle = (a: XYZ, b: XYZ, t = 0.5) =>
   vec(...a)

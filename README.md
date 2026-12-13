@@ -14,6 +14,23 @@ Mit **T** oder der Lautsprechertaste den Raumklang einschalten. Die Schritte rea
 
 Die Abschnitte `#platz`, `#portal`, `#schwelle`, `#querschiff` und `#vierung` starten den Besuch direkt aus den fünf Kamerapositionen des [Bildvergleichs](docs/vergleich/index.html).
 
+## Von den Glockenbrücken bis unter die Apsis
+
+Auf beiden Glockenbrücken schließt das Steinpodest an die letzte Stufe der Wendeltreppe an. [Westlicher Austritt](https://trapanotto.github.io/sagrada/#weststufen) · [Östlicher Austritt](https://trapanotto.github.io/sagrada/#stufen) · [Bild des Übergangs zum Aufzug](docs/treppenaustritt.jpg)
+
+**B** öffnet die Fußziele. Wähle **Krypta**, um von deinem Standort zu einer der beiden Wendeltreppen an der Apsis zu gehen. **Umschalt** beschleunigt den Weg. Mit **Esc** oder den Bewegungstasten übernimmst du wieder selbst. An den drei Aufzügen startet **E** die Fahrt und pausiert sie auf Wunsch. Im Untergeschoss ist der Flugmodus gesperrt.
+
+Mit **C** wechselst du zwischen der Stadt und den beiden Grundrissen. Ein Klick auf ein Ziel oder eine freie Stelle versetzt dich dorthin. [Untergeschosskarte öffnen](https://trapanotto.github.io/sagrada/#untergrund) · [Grundriss ansehen](docs/untergeschoss.jpg)
+
+| Ebene | Ziele mit Direktlink |
+| --- | --- |
+| −10 m | [Krypta](https://trapanotto.github.io/sagrada/#krypta), [Gaudís Grab](https://trapanotto.github.io/sagrada/#gaudi), [Josefskapelle](https://trapanotto.github.io/sagrada/#josep), [Sakristei](https://trapanotto.github.io/sagrada/#sakristei), [Museum](https://trapanotto.github.io/sagrada/#museum), [Hängemodell](https://trapanotto.github.io/sagrada/#modell), [Modellwerkstatt](https://trapanotto.github.io/sagrada/#werkstatt), [Technikraum](https://trapanotto.github.io/sagrada/#technik), [Tiefgarage](https://trapanotto.github.io/sagrada/#garage) |
+| −18 m | [Bahnsteig Sagrada Família](https://trapanotto.github.io/sagrada/#metro), [Verbindungstunnel](https://trapanotto.github.io/sagrada/#tunnel), [Bahnsteig Eixample](https://trapanotto.github.io/sagrada/#eixamplemetro), [Kanal](https://trapanotto.github.io/sagrada/#kanal) |
+
+![Blick durch die Krypta zum Altar](docs/krypta.jpg)
+
+Für die Gestaltung der Krypta dienten die [Publikation der Basilika zur Krypta und Apsis](https://sagradafamilia.org/documents/20142/1693659/SF_Booklet_05_20260227_digital_AF.pdf/c340aa2a-6e6f-9a66-cee1-a85808d77c80#page=3) und das [Heft zu Gaudís Arbeitsweise](https://sagradafamilia.org/documents/20142/1693659/SF_Booklet_03_20260227_digital_AF.pdf/69bd64ad-a6e1-aaeb-63e7-2b71dcec12b5#page=4) als Orientierung. Die Räume sind künstlerisch interpretiert. Aufzüge, Verbindungswege und die unterirdische Stadtstrecke sind frei angelegt. Sie zeigen einen Ausschnitt rund um die Basilika mit zwei statischen Bahnsteigen ohne Zugbetrieb. Die Karte eignet sich ausschließlich für den virtuellen Besuch.
+
 ## Barcelona zu Fuß erkunden
 
 [Stadtkarte im Browser](docs/stadtkarte.jpg) · [Schaufenster und Gehweg](docs/schaufenster.jpg) · [Promenade am Hafen](docs/hafen.jpg)

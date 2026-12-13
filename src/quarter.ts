@@ -1,4 +1,5 @@
 import { planting } from './botany'
+import { reserveOpenings } from './below'
 import { eixample } from './eixample'
 import { bench, forecourt } from './forecourt'
 import { approaches, lantern, planter } from './precinct'
@@ -8,6 +9,7 @@ import type { Palette } from './atelier'
 
 import { foliage, grove, shore } from './garden'
 export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
+  reserveOpenings(f.bounds)
   const rng = seed(33)
   const garden = grove(f, m, leaves)
   const { tree: planeTree, tuft } = garden

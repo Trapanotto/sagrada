@@ -1,8 +1,9 @@
 import { Escort } from './escort'
+import type { XYZ } from './fabric'
 import { directory } from './directory'
 import { mouseLook } from './look'
 import { journey, tower, destinations, type Destination } from './directions'
-import { liftX, liftZ } from './ascent'
+import { liftX, liftZ, stairTrack } from './ascent'
 import { acoustics } from './sound'
 import { Gait } from './footfall'
 import { approach, firstLens, viewpoints } from './approach'
@@ -14,6 +15,7 @@ import { landing, upperStep } from './levels'
 import { elevation, onLand } from './land'
 import { cityMap } from './cityMap'
 import { atlas } from './atlas'
+import { lowerGoals, sites, lowerLanding, belowName, shafts, portalZ } from './below'
 import { landingPoint, streetHeading } from './teleport'
 import { route, free, slide, studies, cityStarts, minFov } from './route'
 const ui = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
@@ -81,6 +83,46 @@ async function open() {
   const landingHint = ui('#landing-hint')
   let landingTimer = 0
   let level = 0
+  let carriage:
+    | { id: number; start: number; end: number; time: number; paused: boolean; from: XYZ }
+    | undefined
+  const shaftHere = () =>
+    shafts.findIndex(
+      ([x, z, h]) =>
+        (level === 0 || level === h) && Math.abs(p.x - x) < 1.47 && p.z - z > 1.52 && p.z - z < 4.78,
+    )
+  function rideDown(dt: number) {
+    if (!carriage || carriage.paused || dialog.open) return
+    const trip = carriage
+    const [x, z] = shafts[trip.id]
+    const t = (trip.time += dt * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2 : 1))
+    const ease = (a: number, b: number) => {
+      const u = Math.max(0, Math.min(1, (t - a) / (b - a)))
+      return u * u * (3 - 2 * u)
+    }
+    const travel = 3 + Math.abs(trip.end - trip.start) / 2.7
+    const door =
+      ease(0.38, 1) - ease(2.26, 2.93) + ease(travel, travel + 0.65) - ease(travel + 1.96, travel + 2.62)
+    level = trip.start + (trip.end - trip.start) * ease(3, travel)
+    const approach = ease(0, 0.54),
+      enter = ease(1, 2.21),
+      leave = ease(travel + 0.69, travel + 1.91)
+    p.set(
+      trip.from[0] + (x - trip.from[0]) * approach,
+      1.67 + level,
+      trip.from[2] + (z + 2.46 - trip.from[2]) * approach - 2.46 * (enter - leave),
+    )
+    if (!look.locked) camera.rotation.set(-0.07, Math.PI * ease(2.21, 3.95), 0, 'YXZ')
+    pipeline.setLowerLift(trip.id, level, door)
+    dirty = true
+    if (t >= travel + 2.62) {
+      carriage = undefined
+      pipeline.setLowerLift(-1, 0, 0)
+      keys.clear()
+      markLocation(level < 0 ? belowName(p.x, p.z, level) : 'Barcelona')
+      ui('#number').textContent = level < 0 ? 'Untergeschoss · ' + level + ' m' : 'Freie Erkundung'
+    }
+  }
   const setFlight = (flight: boolean) => {
     landingHint.hidden = true
     gait.reset()
@@ -134,6 +176,15 @@ async function open() {
   let goal: Destination | undefined
   const nearby = () => {
     if (fly || walk || guided || !arrival.hidden || !ui('#sculpture').hidden) return
+    if (level < 0) {
+      if (Math.abs(Math.abs(p.x) - 21) < 2.97 && Math.abs(p.z + 81.8) < 4.9)
+        return destinations.find((d) => d.index === 7)
+      if (Math.abs(Math.abs(p.x) - 37) < 2.1 && p.z < -68 && p.z > -90)
+        return level === -18 ? lowerGoals[0] : lowerGoals[9]
+      return
+    }
+    if (level === 0 && Math.abs(Math.abs(p.x) - 21) < 1.93 && Math.abs(p.z - portalZ) < 1.52)
+      return lowerGoals[0]
     if (level >= 64.99 || (level > 0 && Math.abs(p.x) > 23)) return destinations.find((d) => d.index === 3)
     if (level <= 0.001 && Math.abs(Math.abs(p.x) - liftX) < 1.84 && p.z < liftZ - 1.33 && p.z > liftZ - 5.22)
       return tower(Math.sign(p.x))
@@ -141,6 +192,20 @@ async function open() {
       return destinations.find((d) => d.index === (level < 7 ? 12 : 14))
   }
   function showPassage() {
+    const lift = shaftHere()
+    if (carriage || (!escort && !fly && lift >= 0)) {
+      passage.hidden = false
+      passage.textContent = carriage
+        ? carriage.paused
+          ? 'Weiterfahren · E'
+          : 'Aufzug   ' + Math.round(level) + ' m   ·   Pause'
+        : level < 0
+          ? 'Aufzug ↑ Oberfläche · E'
+          : lift === 2
+            ? 'Aufzug ↓ Metro · E'
+            : 'Aufzug ↓ Krypta und Museum · E'
+      return
+    }
     const offer = escort ? undefined : nearby()
     const label = escort?.riding
       ? escort.paused
@@ -159,6 +224,10 @@ async function open() {
     if (label && passage.textContent !== label) passage.textContent = label
   }
   function halt() {
+    if (carriage) {
+      carriage = undefined
+      pipeline.setLowerLift(-1, 0, 0)
+    }
     if (escort && goal) {
       markLocation(level > 0 ? (Math.abs(p.x) > 23 ? 'Glockenturm' : 'Wendeltreppe') : 'Freie Erkundung')
     }
@@ -170,7 +239,7 @@ async function open() {
     passage.hidden = true
   }
   function guideTo(dest: Destination) {
-    if (fly || escort?.riding) return
+    if (fly || escort?.riding || carriage) return
     const legs = journey([p.x, p.z], level, dest, fabric.bounds)
     if (!legs) {
       panel('foot')
@@ -193,7 +262,21 @@ async function open() {
     dirty = true
   }
   function action() {
-    if (escort?.riding) escort.paused = !escort.paused
+    const id = shaftHere()
+    if (carriage) carriage.paused = !carriage.paused
+    else if (id >= 0 && !escort && !fly) {
+      keys.clear()
+      takeControl()
+      carriage = {
+        id,
+        start: level,
+        end: level === 0 ? shafts[id][2] : 0,
+        time: 0,
+        paused: false,
+        from: p.toArray(),
+      }
+      dirty = true
+    } else if (escort?.riding) escort.paused = !escort.paused
     else if (escort) halt()
     else {
       const offer = nearby()
@@ -205,7 +288,7 @@ async function open() {
   passage.onclick = action
   ui('#all').onclick = () => panel()
   ui('#onfoot').onclick = ui('#directions').onclick = () => panel('foot')
-  for (const d of destinations) {
+  for (const d of [...destinations, ...lowerGoals]) {
     const b = document.createElement('button')
     b.textContent = d.name
     b.onclick = () => guideTo(d)
@@ -379,14 +462,14 @@ async function open() {
     keys.clear()
     controls.hidden = false
     showTime(false)
-    if (section === 'places') openDirectory(index, !fly && !escort?.riding, streetStart)
+    if (section === 'places') openDirectory(index, !fly && !escort?.riding && !carriage, streetStart)
     if (section === 'foot') {
       ui('#explain').textContent = fly
         ? 'Du bist im Flugmodus. Geh mit F an einer freien Stelle zu Boden oder wähle auf der Ortskarte einen Ausgangspunkt.'
-        : escort?.riding
+        : escort?.riding || carriage
           ? 'Beende zuerst die Aufzugfahrt.'
           : 'Wähle dein Ziel. Du gehst von hier aus los. Umschalt beschleunigt, Esc hält an. Zu den Türmen geht es mit dem Aufzug hinauf und über die Wendeltreppe hinunter.'
-      ui('#targets').hidden = fly || !!escort?.riding
+      ui('#targets').hidden = fly || !!escort?.riding || !!carriage
     }
     const local = Math.abs(p.x) < 32 && p.z < 5 && p.z > -94
     if (section === 'places') cityMap(localMap, fabric.bounds, p.x, p.z, local)
@@ -406,12 +489,19 @@ async function open() {
       )
     if (!dialog.open) dialog.showModal()
     if (section === 'atlas') {
-      showCity(p.x, p.z, camera.rotation.y)
+      showCity(p.x, p.z, camera.rotation.y, level)
       ui('#city-map').focus({ preventScroll: true })
     } else ui('#close').focus()
   }
   const toggle = () => {
-    if (escort?.riding) return
+    if (escort?.riding || carriage) return
+    if (!fly && level < 0) {
+      landingHint.hidden = false
+      landingHint.textContent = 'Unterirdisch zu Fuß · B für den Rückweg oder C für die Karte'
+      clearTimeout(landingTimer)
+      landingTimer = window.setTimeout(() => (landingHint.hidden = true), 3700)
+      return
+    }
     halt()
     takeControl()
     if (fly && !landing(p.x, p.z, p.y) && (!free(p.x, p.z, fabric.bounds) || upperStep(p.x, p.z, 0) !== 0)) {
@@ -553,7 +643,8 @@ async function open() {
       return
     }
     if (e.code === 'Escape') {
-      if (escort?.riding) escort.paused = !escort.paused
+      if (carriage) carriage.paused = !carriage.paused
+      else if (escort?.riding) escort.paused = !escort.paused
       else if (escort) halt()
       if (guided) takeControl()
       showTime(false)
@@ -571,7 +662,8 @@ async function open() {
     if (e.code === 'KeyP') step(-1)
     if (e.code === 'KeyN') step(1)
     if (e.code === 'KeyR') {
-      if (streetStart.startsWith('#karte/')) fromMap(streetStart)
+      if (streetStart.startsWith('#ug/') || sites[streetStart]) fromBelow(streetStart)
+      else if (streetStart.startsWith('#karte/')) fromMap(streetStart)
       else if (streetStart) startInCity(streetStart)
       else visit(index)
     }
@@ -611,7 +703,17 @@ async function open() {
       const before = p.x
       const [x, z, next] = slide(p.x, p.z, dx, dz, fabric.bounds, level)
       p.set(x, next + 1.67 + elevation(x, z), z)
+      const previous = level
       level = next
+      if (level < 0 || previous < 0) {
+        takeControl()
+        const name = level < 0 ? belowName(x, z, level) : 'Basilika · Kryptazugang'
+        if (ui('h1').textContent !== name) markLocation(name)
+        ui('#number').textContent =
+          level < 0 ? 'Untergeschoss · ' + Math.round(level) + ' m' : 'Freie Erkundung'
+        dirty = true
+        return
+      }
       if (frameApproach) followApproach(x)
       if (guided) {
         elapsed += dt
@@ -640,7 +742,8 @@ async function open() {
     const dt = Math.min((now - last) / 1000, 0.07)
     const x = p.x,
       z = p.z
-    if (escort) {
+    if (carriage) rideDown(dt)
+    else if (escort) {
       if (!dialog.open && !escort.paused) {
         level = escort.advance(
           camera,
@@ -658,7 +761,9 @@ async function open() {
           index = d.index
           streetStart = d.street ?? ''
           markLocation(d.name)
-          if (streetStart) ui('#number').textContent = 'Barcelona · Freie Erkundung'
+          if (streetStart)
+            ui('#number').textContent =
+              level < 0 ? 'Untergeschoss · ' + level + ' m' : 'Barcelona · Freie Erkundung'
           wake()
         }
       }
@@ -712,6 +817,26 @@ async function open() {
     tip.hidden = true
     return true
   }
+  function fromBelow(hash: string) {
+    const site = sites[hash]
+    const custom = /^#ug\/(10|18)\/(-?[\d.]+)\/(-?[\d.]+)$/.exec(hash)
+    if (!site && !custom) return false
+    const depth = site ? site[1] : -Number(custom![1])
+    const safe = site ? site[2] : lowerLanding(Number(custom![2]), Number(custom![3]), depth)
+    if (!safe) return false
+    const [x, z] = safe
+    visit(11)
+    streetStart = hash
+    setFlight(false)
+    level = depth
+    p.set(x, depth + 1.67, z)
+    if (site) camera.lookAt(...site[3])
+    else camera.rotation.set(-0.09, 0, 0, 'YXZ')
+    markLocation(site ? site[0] : belowName(x, z, level))
+    ui('#number').textContent = 'Untergeschoss · ' + depth + ' m'
+    tip.hidden = true
+    return true
+  }
   function openLink() {
     if (location.hash === '#stadtkarte') {
       if (!ui('aside').hidden) visit(7)
@@ -722,9 +847,22 @@ async function open() {
     walk = undefined
     const group = portalLinks.indexOf(location.hash)
     const study = studies[location.hash]
-    if (fromMap(location.hash)) return
+    if (location.hash === '#untergrund') {
+      fromBelow('#krypta')
+      panel('atlas')
+      return
+    }
+    if (fromBelow(location.hash) || fromMap(location.hash)) return
     if (cityStarts[location.hash]) startInCity(location.hash)
-    else if (location.hash === '#turm' || location.hash === '#westturm') {
+    else if (location.hash === '#stufen' || location.hash === '#weststufen') {
+      const side = location.hash === '#stufen' ? 1 : -1
+      const [x, z] = stairTrack(64.65, side)
+      visit(13)
+      p.set(x, 64.65 + 1.67, z)
+      camera.lookAt(side * 26.41, 64.87, -60.31)
+      setFlight(false)
+      markLocation('Glockenbrücke · Treppenaustritt')
+    } else if (location.hash === '#turm' || location.hash === '#westturm') {
       const east = location.hash === '#turm'
       setHour(east ? 8 : 16.5)
       visit(3)

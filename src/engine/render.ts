@@ -1,4 +1,6 @@
 import { elevators } from '../cabin'
+import { lowerWorld } from '../underground'
+import crypt from './crypt.glsl?raw'
 import { distantGeometry } from '../fabric'
 import { behindPortal, throughDoor, insideWalls } from './visibility'
 import dustVert from './motes.vert?raw'
@@ -79,6 +81,7 @@ const styles = {
   STREET: 29,
   SHOPS: 30,
   STREETDETAIL: 31,
+  SUBLEVEL: 32,
 }
 const types = Object.entries(styles)
   .map(([key, value]) => '#define ' + key + ' ' + value + '\n')
@@ -171,7 +174,7 @@ export function engine(
     types +
       windowGLSL +
       light +
-      stone.replace('#include finishes', [finishes, exterior, foliage, shops, roadDetail].join('\n')),
+      stone.replace('#include finishes', [finishes, exterior, foliage, shops, roadDetail, crypt].join('\n')),
   )
   uploadField(gl, field)
   shader.use()
@@ -206,6 +209,7 @@ export function engine(
     street: niche,
   }
   const lifts = elevators()
+  const subterranean = lowerWorld()
   const cells = [...(scene.children as InstancedMesh[]), ...lifts.parts, ...horizon(ground, m.street)]
   const layers = ground
     ? [
@@ -375,7 +379,9 @@ export function engine(
           : (throughDoor(eye) ?? insideWalls(eye))
         : (behindPortal(eye) ?? insideWalls(eye))
     let prior = -1
-    for (let i = 0; i < (streetLevel ? cells.length : permanent); i++) {
+    const underground =
+      !reflected && eye.y < -3.15 && eye.x > -66 && eye.x < 196 && eye.z > -125 && eye.z < -19
+    for (let i = 0; !underground && i < (streetLevel ? cells.length : permanent); i++) {
       const mesh = cells[i]
       if (!mesh.count) continue
       if (!frustum.intersectsObject(mesh) || hidden?.(mesh.boundingSphere!)) continue
@@ -391,6 +397,18 @@ export function engine(
         draw(mesh, frustum, hidden)
         mesh.geometry = visible
       } else draw(mesh, frustum, hidden)
+    }
+    if (!reflected && eye.x > -360 && eye.x < 500 && eye.z > -440 && eye.z < 300) {
+      const nearStairs = Math.hypot(Math.abs(eye.x) - 21, eye.z + 81.8) < 12
+      for (const mesh of eye.y < 1 || nearStairs ? subterranean.parts : subterranean.entrances) {
+        if (!mesh.count || !frustum.intersectsObject(mesh)) continue
+        const mat = mesh.material as MeshStandardMaterial
+        if (prior !== mat.id) {
+          material(mat)
+          prior = mat.id
+        }
+        draw(mesh, frustum)
+      }
     }
     return inverse
   }
@@ -519,7 +537,7 @@ export function engine(
       clipWalls && outside
         ? frustum.intersectsBox(doorBounds)
         : frustum.intersectsBox(floorBounds[0]) || frustum.intersectsBox(floorBounds[1])
-    const reflect = floorInView && (floorVisible || frustum.intersectsBox(floorBounds[2]))
+    const reflect = eye.y > 0 && floorInView && (floorVisible || frustum.intersectsBox(floorBounds[2]))
     if (reflect)
       view(
         mirror,
@@ -533,7 +551,7 @@ export function engine(
     // supersampling budget on the six refinements once the camera settles.
     const world = sample === 0 && native ? native : fine
     const inverse = view(world, vp, eye, false, mirror.color!, clipWalls)
-    const beams = Math.abs(eye.x) < 36 && eye.y < 42 && eye.z < 2 && eye.z > -92
+    const beams = Math.abs(eye.x) < 36 && eye.y > 0 && eye.y < 42 && eye.z < 2 && eye.z > -92
     if (beams) {
       particles.use()
       lighting(particles, eye)
@@ -600,6 +618,7 @@ export function engine(
   return {
     render,
     setLift: lifts.set,
+    setLowerLift: subterranean.setLowerLift,
     resize,
     samples: offsets.length,
     setTime(hour: number) {

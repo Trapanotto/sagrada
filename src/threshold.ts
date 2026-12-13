@@ -2,7 +2,7 @@ import * as T from 'three'
 import type { Palette } from './atelier'
 import { Carving } from './carving'
 import { flower } from './sculpture'
-import { Fabric, circle, seed, vec, type XYZ } from './fabric'
+import { Fabric, circle, seed, vec, closedStone, type XYZ } from './fabric'
 
 const { sin, cos, PI, abs } = Math
 const stud = new T.IcosahedronGeometry(1, 1)
@@ -219,7 +219,7 @@ function insidePortal(f: Fabric, m: Palette, face: number) {
       const t = k / 12
       slab.lineTo(sign * (3.26 - 1.603 * t * t), t * 8)
     }
-    const cut = new T.ExtrudeGeometry(slab, { depth: 1.39, bevelEnabled: false })
+    const cut = closedStone(slab, 1.39)
     f.add(m.blocks, cut, point(0, 0, -0.694), [1, 1, 1], yaw)
     f.solid(point(sign * 3.182, 0, 1.21)[0], point(sign * 3.182, 0, 1.21)[2], 0.651, 0.651)
   }

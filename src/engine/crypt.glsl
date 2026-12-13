@@ -1,0 +1,104 @@
+// Local light sources for the chapels, exhibition and platforms.
+vec3 cryptLight(vec3 n,vec3 v,vec3 delta,vec3 watts,float shine){
+    float d=dot(delta,delta);
+    vec3 l=delta*inversesqrt(.0001+d);
+    float ndl=max(dot(n,l),0.);
+    return watts*(.11+ndl+.28*pow(max(dot(n,normalize(l+v)),0.),shine))/(1.+d);
+}
+bool lowerHole(vec3 p) {
+    vec2 q=abs(p.xz);
+    bool spiral=length(q-vec2(21.,81.8))<2.827;
+    bool lift=all(lessThan(abs(q-vec2(31.,85.)),vec2(1.345))) ||
+        all(lessThan(abs(p.xz-vec2(184.,-108.)),vec2(1.345)));
+    return spiral||lift;
+}
+vec3 belowSurface(vec3 n,vec3 view){
+    float k=rough;
+    vec3 p=point;
+    if(k==8. && lowerHole(p))discard;
+    if(abs(p.y+10.1)<.13&&abs(abs(p.x)-37.)<1.634&&p.z< -71.&&p.z> -87.&&k==6.)discard;
+    vec2 chart=abs(n.y)>.63?p.xz:vec2(dot(p.xz,vec2(n.z,-n.x)),p.y);
+    vec3 c=base;
+    float noise=field2(chart*3.1);
+    float grain=field2(chart*38.7);
+    float pores=field2(chart*112.);
+    float patina=field2(chart*.751+.116*noise);
+    float a=atan(p.x,p.z+79.);
+    float r=length(p.xz-vec2(0.,-79.));
+    bool metro=p.y< -11.;
+    bool crypt=abs(p.x)<20. && p.z< -65.&&!metro;
+    if(k==7.) return texture(surface,uv).rgb*vec3(.91,.86,.74);
+    if(k==4.) return c*4.5;
+    if(k==5.){
+        vec2 q=vec2(abs(uv.x-.5)*2.,uv.y);
+        if(q.y>1.-.267*(1.-sqrt(max(.0,1.-q.x*q.x))))discard;
+        vec2 t=vec2(uv.x*9.,uv.y*21.);
+        vec2 rose=vec2(uv.x-.5,(uv.y-.723)*2.5);
+        if(length(rose)<.419)t=vec2(atan(rose.x,rose.y)*1.91,length(rose)*11.);
+        else t=mat2(.707,-.707,.707,.707)*t;
+        vec2 edge=abs(fract(t)-.5);
+        float tint=lotNoise(floor(t)+floor(pivot.xz));
+        vec3 pane=tint<.24?vec3(.82,.044,.012):tint<.42?vec3(.018,.293,.38):tint<.69?vec3(.034,.16,.82):vec3(1.,.52,.105);
+        pane=mix(pane,vec3(.98,.82,.546),.47*smoothstep(.81,.97,tint));
+        float lead=1.-smoothstep(.413,.497,max(edge.x,edge.y));
+        return pane*(1.41+grain*.62+patina)*(.04+.96*lead);
+    }
+    if(k==1.)c*=.54+.86*field2(chart*vec2(3.7,62.)+.36*noise);
+    if(k==2.)c*=.79+.44*patina;
+    if(k==0.||k==3.||k==6.){
+       vec2 t=chart*(k==3.?20.:k==6.?1.73:vec2(1.36,2.62).y);
+       if(k==0.)t.x=t.x*.545+mod(floor(t.y),2.)*.5;
+       vec2 e=abs(fract(t)-.5);
+       float fade=1.-smoothstep(.12,.67,length(fwidth(t)));
+       float grout=smoothstep(k==3.?.42:.471,.492,max(e.x,e.y))*fade;
+       if(k==3.){
+          float border=abs(fract(r*.158+.61)-.5);
+          float vines=abs(fract(r*.158+.61+.027*sin(a*36.))-.5);
+          if(border<.054)c=mix(vec3(.05,.09,.074),vec3(.321,.077,.03),step(.49,fract(a*12.73)));
+          if(abs(vines-.027)<.007)c=vec3(.81,.561,.226);
+          if(abs(border-.067)<.007||abs(border-.081)<.004)c=vec3(.1,.047,.021);
+          vec2 flower=vec2(sin(a*12.)*r*.078,r-5.8);
+          if(length(flower)<.18)c=vec3(.21,.095,.032);
+       }
+       c*=.92+.19*lotNoise(floor(t))-.37*grout;
+    }
+    c*=.56+.32*noise+.236*grain+.21*patina+.16*pores;
+    vec3 normal=normalize(n+.088*vec3(grain-.5,pores-.5,noise-.5));
+    float shine=k==2.?47.:12.;
+    vec3 light=vec3(.167,.146,.135)+n.y*.044;
+    if(crypt){
+       light+=cryptLight(normal,view,vec3(0.,-4.6,-71.)-p,vec3(19.,13.,6.),shine);
+       light+=cryptLight(normal,view,vec3(0.,-5.,-84.)-p,vec3(7.,5.5,4.),shine);
+       for(int i=0;i<7;i++){
+          float angle=float(i-3)*.44879895;
+          vec2 ray=vec2(sin(angle),-cos(angle));
+          vec3 source=vec3(15.55*ray.x,-5.32,-79.+15.55*ray.y);
+          light+=cryptLight(normal,view,source-p,vec3(6.45,4.6,2.55),shine);
+          light+=cryptLight(normal,view,source+vec3(ray.x*3.,-.21,ray.y*3.)-p,vec3(2.19,4.,8.1),shine);
+       }
+       if(n.y>.6&&k==3.) {
+          float window=pow(max(0.,cos(a*14.)),3.);
+          float caustic=smoothstep(.29,.8,field2(p.xz*1.61)+.18*noise);
+          vec3 glass=mix(vec3(.21,.35,1.),vec3(1.,.17,.04),smoothstep(.35,.73,field2(p.xz*.89)));
+          light+=glass*caustic*1.72*window*smoothstep(6.,15.,r);
+       }
+       if(p.z> -75.)light+=cryptLight(normal,view,vec3(round(p.x/5.)*5.,-6.04,-67.91)-p,vec3(5.7,3.82,1.99),shine);
+       light*=.7+.3*smoothstep(.1,1.29,abs(r-10.85)+.71*abs(sin((a+1.57)*7.)));
+    }else{
+       vec3 lum=metro?vec3(.73,.906,1.):vec3(1.,.82,.563);
+       vec3 lamp=vec3(round(p.x/7.)*7.,metro?-13.69:-5.48,round(p.z/7.)*7.);
+       if(metro&&p.x< -48.)lum=vec3(.451,.82,.719);
+       light+=cryptLight(normal,view,lamp-p,lum*7.21,shine);
+       light+=cryptLight(normal,view,vec3(1.1,.81,1.65),lum*.57,shine);
+    }
+    if((k==3.||k==6.)&&n.y>.92){
+       vec2 st=metro?(p.xz+vec2(62.,121.))/vec2(256.,96.):(p.xz+vec2(44.,101.))/vec2(88.,76.);
+       light*=.15+.85*texture(surface,st).r;
+    }
+    if(abs(n.y)<.56)light*=.51+.49*smoothstep(.04,1.35,p.y+(metro?18.:10.));
+    if(p.y> -4.)light+=vec3(.821,.793,.691)*smoothstep(-4.,1.,p.y);
+    if(k==9.)return vec3(.031,.14,.121)*(.56+noise)+.21*pow(grain,3.);
+    if(k==2.)c+=.154*vec3(1.,.796,.54)*pow(1.-max(0.,dot(view,n)),3.);
+    float fog=1.-exp(-length(eye-p)*.008);
+    return mix(c*light,vec3(.122,.094,.066),fog);
+}

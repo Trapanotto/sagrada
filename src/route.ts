@@ -1,4 +1,5 @@
 import { upperStep } from './levels'
+import { lowerStep } from './below'
 import type { XYZ } from './fabric'
 import type { Ground } from './ground'
 import { onLand } from './land'
@@ -83,8 +84,9 @@ export function slide(x: number, z: number, u: number, v: number, world: Ground,
       [u / count, 0],
       [0, v / count],
     ]) {
-      const next = upperStep(x + dx, z + dz, level)
-      if (next !== null && (next > 0 || free(x + dx, z + dz, world))) {
+      const under = level <= 0 ? lowerStep(x + dx, z + dz, level) : undefined
+      const next = under === undefined ? upperStep(x + dx, z + dz, level) : under
+      if (next !== null && (under !== undefined || next > 0 || free(x + dx, z + dz, world))) {
         x += dx
         z += dz
         level = next

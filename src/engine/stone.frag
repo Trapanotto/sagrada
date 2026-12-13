@@ -86,6 +86,12 @@ void main(){
     if(streetLevel && uv.y < -767. && distance(point.xz,eye.xz)<(uv.y < -769. ? 105. : 239.))discard;
     if(reflected&&point.y<.024)discard;
     vec3 V=normalize(eye-point);
+    if(finish==SUBLEVEL){
+        vec3 face=normalize(N0);
+        outColor=vec4(belowSurface(dot(face,V)<0.?-face:face,V),1.);
+        return;
+    }
+    if(point.z<0. && point.y<.24 && lowerHole(point))discard;
     if(finish==GLASS){outColor=vec4(windowGlass(-V),1.);return;}
     if(finish==LAMP){outColor=vec4(base,1.);return;}
     vec3 n=normalize(N0);

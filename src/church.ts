@@ -2,7 +2,7 @@ import { collar, vaultDetail, sanctuary } from './ornament'
 import { offerings, pew } from './votive'
 import { levels, galleryCentre, galleryWidth } from './levels'
 import * as T from 'three'
-import { Fabric, vec, sweep, circle, type XYZ } from './fabric'
+import { Fabric, vec, sweep, circle, closedStone, type XYZ } from './fabric'
 import type { Palette } from './atelier'
 
 const ring = new T.TorusGeometry(1, 0.064, 8, 48)
@@ -298,7 +298,7 @@ export function church(f: Fabric, m: Palette) {
   for (let i = 1; i <= 7; i++)
     apse.lineTo(-outer * Math.cos((i * Math.PI) / 7), outer * Math.sin((i * Math.PI) / 7))
   apse.closePath()
-  const stoneFloor = new T.ExtrudeGeometry(apse, { depth: 0.24, bevelEnabled: false })
+  const stoneFloor = closedStone(apse, 0.24)
   stoneFloor.rotateX(-Math.PI / 2)
   f.add(m.paving, stoneFloor, [0, -0.24, -75])
   f.box(m.paving, [0, -0.12, -37.5], [45, 0.24, 75])
