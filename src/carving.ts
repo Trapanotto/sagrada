@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { smooth } from './normals'
 import { circle, vec, distantGeometry, type XYZ } from './fabric'
 
 const { sin, cos, PI } = Math
@@ -83,12 +84,18 @@ export class Carving {
           gather * (1.42 * sin(crease) - 0.61 * cos(2 * crease)) +
           0.51 * cos(2 * a + v * 3)
         const r = radiusAt * cos(end) * (1 + folds * ridges * sin(PI * v))
-        return line[j]
-          .clone()
-          .addScaledVector(axis.tangents[j], 0.38 * radiusAt * sin(end))
-          .addScaledVector(axis.normals[j], r * cos(a))
-          .addScaledVector(axis.binormals[j], r * sin(a))
-          .toArray()
+        const o = line[j],
+          e = axis.tangents[j],
+          n = axis.normals[j],
+          b = axis.binormals[j]
+        const along = 0.38 * radiusAt * sin(end),
+          across = r * cos(a),
+          up = r * sin(a)
+        return [
+          o.x + e.x * along + n.x * across + b.x * up,
+          o.y + e.y * along + n.y * across + b.y * up,
+          o.z + e.z * along + n.z * across + b.z * up,
+        ]
       },
       true,
     )
@@ -136,13 +143,20 @@ export class Carving {
       false,
       'catmullrom',
     )
+    let height = -1,
+      p = path.getPoint(0),
+      r = sizes.getPoint(0)
     this.grid(
       112,
       rows.length * 8,
       shade,
       (u, v) => {
-        const p = path.getPoint(v),
+        // A whole ring shares its height, so ask the curves once.
+        if (v !== height) {
+          height = v
+          p = path.getPoint(v)
           r = sizes.getPoint(v)
+        }
         const a = circle * u,
           phase = turn * (v - 0.5) + 0.27 * sin(a * 3 + v * 4) + 0.158 * cos(v * 8 - a * 2) * v
         const t = 10 * a + phase * 4 + 2.44 * sin(a * 2 + v) + 0.65 * cos(a * 3 - 6 * v)
@@ -198,7 +212,7 @@ export class Carving {
     g.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2))
     g.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3))
     g.setIndex(this.indices)
-    g.computeVertexNormals()
+    smooth(g)
     patina(g)
     if (name) {
       g.name = name
@@ -211,13 +225,15 @@ export class Carving {
 // Approximate accessible sky in object space. The same crevices stay dark when
 // seen from the plaza, where the screen-space contact pass cannot resolve them.
 function patina(g: T.BufferGeometry) {
-  const point = g.getAttribute('position')
-  const tint = g.getAttribute('color')
-  const opacity = new Float32Array(point.count)
-  const cells = new Int32Array(point.count)
-  const z = new Float32Array(point.count)
+  const xyz = g.getAttribute('position').array
+  const tint = g.getAttribute('color').array
+  const total = xyz.length / 3
+  const opacity = new Float32Array(total)
+  const cells = new Int32Array(total)
+  const z = new Float32Array(total)
   const resolution = 256
   const depth = new Float32Array(resolution * resolution)
+  const roof = new Float32Array(depth.length)
   const count = 14
   for (let pass = 0; pass < count; pass++) {
     const a = pass * 2.4
@@ -225,33 +241,39 @@ function patina(g: T.BufferGeometry) {
     const u = vec(0, 1, 0).cross(normal).normalize().multiplyScalar(26)
     const v = normal.clone().cross(u)
     depth.fill(-Infinity)
-    for (let i = 0; i < point.count; i++) {
-      const x = point.getX(i),
-        y = point.getY(i) - 2,
-        d = point.getZ(i)
+    const { x: ux, y: uy, z: uz } = u,
+      { x: vx, y: vy, z: vz } = v,
+      { x: nx, y: ny, z: nz } = normal
+    for (let i = 0, o = 0; i < total; i++, o += 3) {
+      const x = xyz[o],
+        y = xyz[o + 1] - 2,
+        d = xyz[o + 2]
       const cell =
-        Math.floor(x * u.x + y * u.y + d * u.z + 128) +
-        resolution * Math.floor(x * v.x + y * v.y + d * v.z + 128)
+        Math.floor(x * ux + y * uy + d * uz + 128) + resolution * Math.floor(x * vx + y * vy + d * vz + 128)
       cells[i] = cell
-      z[i] = x * normal.x + y * normal.y + d * normal.z
-      depth[cell] = Math.max(depth[cell], z[i])
+      z[i] = x * nx + y * ny + d * nz
+      if (z[i] > depth[cell]) depth[cell] = z[i]
     }
-    for (let i = 0; i < point.count; i++) {
-      const cell = cells[i]
-      const occluder = Math.max(
+    // The highest point around each cell is the same for everything inside it.
+    for (let cell = resolution; cell < depth.length - resolution; cell++)
+      roof[cell] = Math.max(
         depth[cell],
         depth[cell - 1],
         depth[cell + 1],
         depth[cell - resolution],
         depth[cell + resolution],
       )
-      opacity[i] += T.MathUtils.smoothstep(occluder - z[i], 0.039, 0.14) / count
+    for (let i = 0; i < total; i++) {
+      const gap = roof[cells[i]] - z[i]
+      if (gap <= 0.039) continue
+      const t = gap >= 0.14 ? 1 : (gap - 0.039) / (0.14 - 0.039)
+      opacity[i] += (t * t * (3 - 2 * t)) / count
     }
   }
   // Diffuse the sampling noise over the mesh, respecting silhouettes.
   const edges = g.index!.array
-  const accum = new Float32Array(point.count)
-  const degree = new Uint16Array(point.count)
+  const accum = new Float32Array(total)
+  const degree = new Uint16Array(total)
   for (let k = 0; k < edges.length; k++) degree[edges[k]]++
   for (let pass = 0; pass < 6; pass++) {
     accum.fill(0)
@@ -263,10 +285,7 @@ function patina(g: T.BufferGeometry) {
       accum[b] += opacity[c] + opacity[a]
       accum[c] += opacity[a] + opacity[b]
     }
-    for (let i = 0; i < point.count; i++) opacity[i] = 0.36 * opacity[i] + (0.32 * accum[i]) / degree[i]
+    for (let i = 0; i < total; i++) opacity[i] = 0.36 * opacity[i] + (0.32 * accum[i]) / degree[i]
   }
-  for (let i = 0; i < point.count; i++) {
-    const a = 1 - 0.69 * opacity[i]
-    tint.setXYZ(i, tint.getX(i) * a, tint.getY(i) * a, tint.getZ(i) * a)
-  }
+  for (let i = 0; i < tint.length; i++) tint[i] *= 1 - 0.69 * opacity[Math.floor(i / 3)]
 }

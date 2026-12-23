@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { leafMaterial } from './botany'
-import { seed, vec, circle } from './fabric'
+import { distantGeometry, seed, vec, circle, type Fabric } from './fabric'
 import type { Ground, Point } from './ground'
 import type { Palette } from './atelier'
 import { elevation, quay } from './land'
@@ -156,6 +156,23 @@ function blade(
     if (sign > 0) g.idx.push(last, tip, joint)
     else g.idx.push(tip, last, joint)
   }
+}
+
+/** A standing tree for places the moving street layer does not cover. */
+const standing = new Map<number, ReturnType<typeof model>>()
+export function standingTree(f: Fabric, m: Palette, x: number, y: number, z: number, h: number, id: number) {
+  const forms = standing.get(id) ?? model(id)
+  if (!standing.has(id)) {
+    standing.set(id, forms)
+    for (const part of ['bark', 'crown'] as const) {
+      forms[1][part].userData.detail = 60
+      distantGeometry.set(forms[1][part], forms[2][part])
+    }
+  }
+  const k = h / 6.05,
+    turn = 1.7 * x + 2.3 * z
+  f.add(m.bark, forms[1].bark, [x, y, z], [k, k, k], turn)
+  f.add(leafMaterial, forms[1].crown, [x, y, z], [k * 1.05, k, k * 1.05], turn)
 }
 
 function model(id: number) {

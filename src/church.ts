@@ -104,17 +104,20 @@ export function church(f: Fabric, m: Palette) {
     ].map(([x, y]) => new T.Vector2(x, y)),
     64,
   )
-  const stem = sweep(
-    new T.LineCurve3(vec(0, 0, 0), vec(0, 19, 0)),
-    65,
-    96,
-    (v, a) =>
-      (1.04 - 0.37 * v + 0.079 * Math.exp(-v * 60) + 0.28 * Math.pow(v, 14)) *
-      (1 +
-        0.049 *
-          T.MathUtils.smoothstep(v, 0.044, 0.087) *
-          (Math.cos(10 * a + 10 * v) + Math.cos(10 * a - 10 * v))),
-  )
+  // Gaudí's double twist: two equal stars turn against each other on the way
+  // up and only their common core is stone. Every crossing doubles the number
+  // of edges and makes them shallower, until the shaft is almost round.
+  const shaft = (points: number) => {
+    const star = (a: number) => 0.95 + 0.105 * Math.cos(points * a)
+    return sweep(new T.LineCurve3(vec(0, 0, 0), vec(0, 19, 0)), 76, points * 16, (v, a) => {
+      const turn = (Math.PI / points) * v * 1.5
+      return (
+        (1.04 - 0.3 * v + 0.079 * Math.exp(-v * 60) + 0.21 * Math.pow(v, 14)) *
+        Math.min(star(a + turn), star(a - turn))
+      )
+    })
+  }
+  const shafts = { 6: shaft(6), 8: shaft(8), 10: shaft(10), 12: shaft(12) }
   const branch = (dx: number, dz: number, h: number) =>
     sweep(
       new T.QuadraticBezierCurve3(vec(0, 0, 0), vec(dx * 0.88, h * 0.34, dz * 0.88), vec(dx, h, dz)),
@@ -132,10 +135,15 @@ export function church(f: Fabric, m: Palette) {
         cross = main && Math.abs(z + 60) === 7.5
       const h = main ? 18 : 19.1,
         r = cross ? 1.21 : main ? 0.93 : 0.72
-      const mat = cross ? m.porphyry : main ? m.granite : m.bone
+      // Porphyry carries the crossing, basalt the evangelists' towers behind
+      // it, granite the nave and the apse, sandstone the aisles and the choir.
+      const depth = Math.abs(z + 60)
+      const second = (main && depth === 15) || (!main && depth === 7.5)
+      const points = cross ? 12 : second ? 10 : main ? 8 : 6
+      const mat = cross ? m.shaftPorphyry : second ? m.shaftBasalt : main ? m.shaftGranite : m.shaftSandstone
       collar(f, m, x, h, z, r)
-      f.add(m.ivory, footing, [x, 0, z], [r, 1, r])
-      f.add(mat, stem, [x, 0, z], [r, h / 19, r])
+      f.add(m.ivory, footing, [x, 0, z], [r * 1.09, 1, r * 1.09])
+      f.add(mat, shafts[points], [x, 0, z], [r, h / 19, r])
       f.solid(x, z, r * 2.32, r * 2.32)
       for (const [y, d] of [
         [h - 1.5, 0.93],
@@ -195,7 +203,7 @@ export function church(f: Fabric, m: Palette) {
       if (Math.abs(x) > 22.5 && Math.abs(z + 60) < 7.5) continue
       const h = Math.abs(x) > 7.5 ? 30 : Math.abs(z + 60) < 7.5 ? 60 : 45
       vaultDetail(f, m, x, h, z)
-      f.add(m.bone, fan, [x, h - 4.1, z])
+      f.add(m.vault, fan, [x, h - 4.1, z])
       f.add(m.gold, ring, [x, h - 0.69, z], [0.91, 0.91, 1.7], horizontal)
       f.jewel(m.lamp, [x, h - 0.2, z], [0.74, 0.34, 0.74])
       for (let k = 0; k < 16; k++) {
@@ -279,7 +287,7 @@ export function church(f: Fabric, m: Palette) {
     for (const y of [0, 28]) lancet(f, m, x, y, z, -a, 6.74, 28)
     const X = 11 * Math.sin(a),
       Z = -75 - 11 * Math.cos(a)
-    f.add(m.bone, stem, [X, 0, Z], [0.54, 2.95, 0.54])
+    f.add(m.shaftGranite, shafts[8], [X, 0, Z], [0.54, 2.95, 0.54])
     f.solid(X, Z, 1.2, 1.2)
     f.line(m.ivory, [X, 54, Z], [0, 74, -77], 0.35)
   }
@@ -289,7 +297,7 @@ export function church(f: Fabric, m: Palette) {
     96,
     (v, a) => 14.9 * Math.sqrt(1 - v * 0.997) * (1 + 0.022 * Math.cos(24 * a)),
   )
-  f.add(m.bone, cupola, [0, 56, -75])
+  f.add(m.bone, cupola, [0, 55.4, -75], [0.86, 0.82, 0.86])
   // Match the seven apse bays. A rectangular slab here used to extend
   // through the rear wall and reflect the nave into the public garden.
   const apse = new T.Shape()

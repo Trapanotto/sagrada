@@ -1,4 +1,7 @@
+import { contents, type Source } from './unpack'
 import * as T from 'three'
+import { smooth } from './normals'
+import { numbering } from './numbering'
 import { distantGeometry, type Fabric, type XYZ } from './fabric'
 import type { Palette } from './atelier'
 
@@ -13,11 +16,11 @@ interface Part {
   part: string
   stone: 'lime' | 'bronze' | 'metal' | 'glaze'
   high: Level
-  low: Level
+  /** Missing in the light version, where `high` holds the coarse shape. */
+  low?: Level
 }
-export async function fronts(response: Response) {
-  if (!response.ok || !response.body) throw Error('West- und Südportal fehlen')
-  const data = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+export async function fronts(source: Source) {
+  const data = await contents(source, 'West- und Südportal fehlen')
   let cursor = new DataView(data).getUint32(0, true) + 4
   const manifest = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, cursor - 4)))
   if (manifest.version !== 1) throw Error('Unbekannte Fassadenversion')
@@ -37,15 +40,21 @@ export async function fronts(response: Response) {
     g.setAttribute('color', new T.BufferAttribute(rgb, 3))
     g.setIndex(new T.BufferAttribute(new Uint32Array(data, cursor, i), 1))
     cursor += 4 * i
-    g.computeVertexNormals()
+    smooth(g)
     return g
   }
-  const parts = (manifest.parts as Part[]).map(({ side, part, stone, high, low }) => {
+  // The finished Glory porch stays in the file, but it is not built yet. Skip
+  // over it instead of decoding half a million triangles nobody sees.
+  const parts = (manifest.parts as Part[]).flatMap(({ side, part, stone, high, low }) => {
+    if (side === 'South') {
+      for (const { n, i } of low ? [high, low] : [high]) cursor = ((cursor + 9 * n + 3) & ~3) + 4 * i
+      return []
+    }
     const title = side + ' / ' + part + ' / ' + stone
-    const g = read(title, high)
+    const g = part === 'Calvary' && stone === 'lime' ? chiselled(read(title, high)) : read(title, high)
     g.userData.detail = side === 'West' ? 10 : 13
-    distantGeometry.set(g, read(title, low))
-    return { side, g, stone }
+    if (low) distantGeometry.set(g, read(title, low))
+    return [{ side, g, stone }]
   })
   if (cursor !== data.byteLength) throw Error('Beschädigtes Fassadenmodell')
   return (f: Fabric, m: Palette) => {
@@ -59,7 +68,7 @@ export async function fronts(response: Response) {
             : stone === 'glaze'
               ? m.ceramic
               : west
-                ? m.honeyStone
+                ? m.ashen
                 : m.chalkStone
       f.add(mat, g, west ? [-30, 0, -60] : [0, 0, 0], [1, 1, 1], west ? -Math.PI / 2 : 0)
     }
@@ -71,10 +80,43 @@ export async function fronts(response: Response) {
         [16.28, 6.25, 2.9],
       ])
         f.solid(-30 - z, -60 + s * x, r, r)
-      for (const x of [4.15, 9.4, 15.66]) f.solid(x * s, 7.55, 2.76, 2.76)
-      for (const x of [3.624, 7.101, 10.788, 14.11]) f.solid(x * s, 2.671, 1.718, 1.718)
-      for (const x of [18.9 - 3.176, 18.9 + 3.176]) f.solid(x * s * 0.949, 5.182, 1.733, 1.733)
-      f.solid(2.727 * s, 1.649, 0.201, 2.742)
     }
   }
+}
+
+/**
+ * Subirachs cut his figures in hard planes. Gather the smooth normals of each
+ * small region into a few directions, so light breaks on edges instead of
+ * rolling over soft cloth. The outline of the sculpture stays as it is.
+ */
+function chiselled(g: T.BufferGeometry) {
+  const p = g.attributes.position.array,
+    n = g.attributes.normal.array
+  const cell = 0.17
+  const groups = numbering(p.length / 30)
+  const group = new Uint32Array(p.length / 3)
+  const sums: number[] = []
+  const at = (v: number) => Math.floor(v / cell) + 512
+  const facing = (v: number) => Math.round(v * 1.15) + 1
+  for (let i = 0; i < p.length; i += 3) {
+    const facet = facing(n[i]) + 3 * (facing(n[i + 1]) + 3 * facing(n[i + 2]))
+    const id = groups.of(facet + 27 * (at(p[i]) + 1024 * (at(p[i + 1]) + 1024 * at(p[i + 2]))))
+    group[i / 3] = id
+    for (let k = 0; k < 3; k++) sums[3 * id + k] = (sums[3 * id + k] ?? 0) + n[i + k]
+  }
+  for (let i = 0; i < sums.length; i += 3) {
+    const l = Math.hypot(sums[i], sums[i + 1], sums[i + 2]) || 1
+    for (let k = 0; k < 3; k++) sums[i + k] /= l
+  }
+  for (let i = 0; i < n.length; i += 3) {
+    const s = 3 * group[i / 3]
+    const x = n[i] * 0.18 + sums[s] * 0.82,
+      y = n[i + 1] * 0.18 + sums[s + 1] * 0.82,
+      z = n[i + 2] * 0.18 + sums[s + 2] * 0.82
+    const l = Math.hypot(x, y, z) || 1
+    n[i] = x / l
+    n[i + 1] = y / l
+    n[i + 2] = z / l
+  }
+  return g
 }

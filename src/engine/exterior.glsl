@@ -1,11 +1,19 @@
 // Optical depth increases first over the roofscape, then through the
 // foothills. Warm aerosol highlights look toward the same sun as the glass.
+// Air thins out with height and scatters blue more than red. What it adds is
+// the light of the sky in that direction, so the last hills fade into it.
 vec3 aerial(vec3 radiance,vec3 direction,float d){
-    float low=1.-smoothstep(.1,.63,toSun.y);
-    float glare=pow(max(dot(direction,toSun),0.),5.);
-    float t=1.-exp(-max(d-16.,0.)*(.000097+.000153*smoothstep(550.,3800.,d)));
-    vec3 air=mix(vec3(.235,.342,.491),vec3(.471,.57,.707),smoothstep(680.,4600.,d));
-    air+=vec3(.353,.194,.076)*glare+low*vec3(.175,.019,-.087);
+    const float top=900.;
+    float low=max(eye.y,0.)/top,rise=direction.y*d/top;
+    float column=abs(rise)<.001?exp(-low):exp(-low)*(1.-exp(-clamp(rise,-9.,9.)))/rise;
+    float reach=max(d-16.,0.)*(.000155+.00033*smoothstep(550.,3800.,d))*column;
+    vec3 t=1.-exp(-reach*vec3(.79,1.,1.34));
+    vec3 level=normalize(vec3(direction.x,max(direction.y,.035),direction.z));
+    vec3 air=reflection(level,.62);
+    // Haze scatters forwards: it glows around the sun.
+    float c=dot(direction,toSun),g=.72;
+    float haze=.0796*(1.-g*g)/pow(1.+g*g-2.*g*c,1.5);
+    air+=mix(vec3(1.,.81,.56),vec3(1.,.47,.16),1.-smoothstep(.09,.57,toSun.y))*min(haze,1.4)*.34;
     return mix(radiance,air,t);
 }
 float lotNoise(vec2 p){
@@ -247,6 +255,10 @@ vec3 coastline(vec3 n,vec3 v){
         float ridge=field2(point.xz*.0037);
         pigment*=.285+.734*pine+.25*ridge;
         pigment*=.635+.432*smoothstep(18.,340.,point.y);
+        // Pine wood broken by dry grass, bare rock and scattered crowns.
+        float wood=smoothstep(.3,.62,.6*field2(point.xz*.012)+.45*pine);
+        float crowns=mix(1.,.55+.75*field2(point.xz*.17),1.-smoothstep(1500.,4200.,d));
+        pigment=mix(vec3(.205,.176,.108)*(.8+.5*ridge),vec3(.045,.066,.036)*crowns*1.25,wood);
         N=normalize(n+.28*vec3(pine-.627,0.,ridge-.49));
         if(d<250.){
             float grain=field2(point.xz*12.1)+.41*field2(point.xz*43.8);
@@ -312,7 +324,7 @@ vec3 coastline(vec3 n,vec3 v){
             pigment*=.67+wear+.24*lotNoise(floor(slab))-.41*joint*(1.-smoothstep(.045,.35,length(fwidth(slab))));
         }
     }
-    vec3 sky=mix(vec3(.215,.18,.159),vec3(.439,.565,.773),N.y*.5+.5)*(1.-late*.37);
+    vec3 sky=skyDiffuse(N);
     float shelter=openSky(n);
     float shadow=districtSun(n);
     float light=max(dot(N,toSun),0.)*(localShadow?streetSun(shadow,n):shadow);

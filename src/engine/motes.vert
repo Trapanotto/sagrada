@@ -1,5 +1,5 @@
 uniform mat4 vp;
-uniform float scale;
+uniform float scale,clock;
 out vec3 glow;
 vec3 hash(uint n){
     uvec3 h=uvec3(n,n+52393u,n+99673u);
@@ -13,6 +13,8 @@ vec3 hash(uint n){
 void main(){
     vec3 seed=hash(uint(gl_VertexID));
     vec3 p=(seed-vec3(.5,0.,1.))*vec3(45.,24.,75.);
+    // Warm air carries the dust slowly around, never faster than a few centimetres a second.
+    p+=.31*sin(clock*vec3(.071,.053,.063)*(.6+seed.zxy)+seed.yzx*41.);
     vec3 stain=projection(p);
     vec3 q=(roomMatrix*vec4(p,1.)).xyz*.5+.5;
     float visible=texture(daylight,vec3(q.xy,q.z-.000026));

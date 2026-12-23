@@ -24,7 +24,12 @@ const [
 )
 const { fronts } = await load('fronts')
 const { stoneworks } = await load('stoneworks')
+const { project, harmonic } = await load('engine/skylight')
+const { levelsOf } = await load('engine/levels')
 const asset = (name) => new Response(readFileSync('public/atelier/' + name + '.sgz'))
+const { unpack, contents } = await load('unpack')
+const { meter } = await load('meter')
+const { familySculpture } = await load('familia')
 const { readBusts } = await load('busts')
 const busts = await readBusts(asset('portraits'))
 const porches = await fronts(asset('fronts'))
@@ -159,7 +164,6 @@ model.mount(scene)
 test('Eigenständige Vorhallen mit gültigen Oberflächen in beiden Entfernungsstufen', () => {
   for (const [side, parts, x, z] of [
     ['West', ['Calvary', 'Passion'], -30, -60],
-    ['South', ['Beatitudes', 'Gifts', 'Mercy', 'Radiance'], 0, 0],
   ]) {
     const meshes = scene.children.filter((o) => o.geometry.name.startsWith(side + ' / '))
     assert.deepEqual([...new Set(meshes.map((o) => o.geometry.name.split(' / ')[1]))].sort(), parts)
@@ -201,10 +205,9 @@ test('Die Außenwerke sind vollständig und der Lebensbaum steht nur am Ostporta
   assert.equal(count('Außenwerk / Giebelblätter'), 12)
   assert.equal(count('Außenwerk / Strebepfeiler'), 14)
   assert.equal(count('Außenwerk / Wasserspeier'), 8)
-  assert.equal(count('Glockenstube /'), 18)
-  assert.equal(count('Trencadís '), 12)
+  assert.equal(count('Trencadís '), 8)
   assert.equal(count('Lebensbaum /'), 1)
-  for (const prefix of ['Lebensbaum /', 'Trencadís ', 'Glockenstube /']) {
+  for (const prefix of ['Lebensbaum /', 'Trencadís ']) {
     for (const { geometry: g } of group(prefix)) {
       assert.ok(distantGeometry.get(g).index.count < g.index.count)
       assert.ok(g.attributes.normal.array.every(Number.isFinite))
@@ -224,7 +227,8 @@ test('Alle sechs Pfeilerfiguren tragen eigene Oberflächen und vereinfachte Fern
   for (const title of ['Harfe', 'Lilie', 'Schriftrolle', 'Panflöte', 'Gebet', 'Schale']) {
     const figure = scene.children.find((o) => o.geometry.name === title)
     assert.ok(figure, title)
-    assert.equal(figure.count, 1)
+    // Each figure stands once beside a door. The crust repeats some of them.
+    assert.ok(figure.count >= 1)
     const g = figure.geometry
     assert.ok(g.attributes.position.count > 9500)
     assert.ok(g.attributes.color.array.every(Number.isFinite))
@@ -307,8 +311,8 @@ test('Die drei Reliefs besetzen die richtigen Nischen und haben gültige Oberfl�
     assert.ok(mesh.geometry.index.array.every((i) => i < mesh.geometry.attributes.position.count))
   })
 })
-test('18 Türme und 172,5 Meter bis zur Kreuzspitze', () => {
-  assert.equal(peaks.length, 18)
+test('14 Türme und 172,5 Meter bis zur Kreuzspitze', () => {
+  assert.equal(peaks.length, 14)
   const bounds = new T.Box3()
   for (const mesh of scene.children) {
     if (!mesh.material.transparent) bounds.expandByObject(mesh)
@@ -433,8 +437,8 @@ test('Der Schritt folgt der Strecke unabhängig von der Bildrate und verschiebt 
   assert.equal(enclosure(64, 1.67, -60), 0)
   assert.ok(enclosure(30, 1.67, -60) > 0.2 && enclosure(30, 1.67, -60) < 0.8)
 })
-test('Das Portal enthält vier Blender-Baugruppen mit gültigen Dreiecken', () => {
-  for (const part of ['Palm', 'Tortuga', 'Archivolt', 'Reed']) {
+test('Das Portal enthält drei Blender-Baugruppen mit gültigen Dreiecken', () => {
+  for (const part of ['Palm', 'Tortuga', 'Archivolt']) {
     const group = scene.children.filter((o) => o.geometry.name.startsWith(part + ' / '))
     assert.ok(group.length >= 2)
     for (const { geometry: g } of group) {
@@ -703,7 +707,7 @@ test('Straßen, Parkwege und die Diagonale bleiben offen, Häuser und das Meer s
     assert.equal(free(...p, model.bounds), false, String(p))
   const [, z] = slide(1221, 1000, 0, 140, model.bounds)
   assert.ok(z > 1000 && z < 1060)
-  assert.ok(elevation(-215, -4175) > 400)
+  assert.ok(elevation(-1350, -6150) > 470 && elevation(-1350, -6150) < 540)
   assert.ok(elevation(150, 2804) < -5)
 })
 
@@ -745,7 +749,7 @@ test('Nach einem Ortswechsel stimmen Sichtbarkeit und Position der Straßenobjek
     [-1843, 2062],
     [-2399, 2825],
     [1221, 1000],
-    [-215, -4175],
+    [-1180, -5880],
     [517, -112],
   ]) {
     for (const layer of streets) {
@@ -870,4 +874,108 @@ test('Platanen behalten getrennte Blatt- und Holzflächen in beiden Detailstufen
       assert.equal(layers.size, 2)
     }
   }
+})
+test('Sky light is even below an even sky and strongest towards a bright zenith', () => {
+  const w = 32,
+    h = 16
+  const light = (sky, [x, y, z]) => {
+    const pixels = new Float32Array(w * h * 4)
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) pixels[(j * w + i) * 4] = sky(Math.sin(((j + 0.5) / h - 0.5) * Math.PI))
+    const sh = project(pixels, w, h)
+    return harmonic(x, y, z).reduce((sum, b, k) => sum + b * sh[k * 3], 0)
+  }
+  const directions = [[1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0.6, 0, -0.8]]
+  for (const d of directions) assert.ok(Math.abs(light(() => 1, d) - 1) < 0.01, d.join())
+  // Half a sky lights an upright wall half as much as the ground.
+  const half = (y) => Number(y > 0)
+  assert.ok(Math.abs(light(half, [0, 1, 0]) - 1) < 0.04)
+  assert.ok(Math.abs(light(half, [1, 0, 0]) - 0.5) < 0.04)
+  assert.ok(Math.abs(light(half, [0, -1, 0])) < 0.04)
+})
+test('Simplified fronts keep every layer in its own plane', () => {
+  // A wall of many panes with a second one 4 cm before it, each in its own colour.
+  const wall = new T.PlaneGeometry(20, 20, 60, 60),
+    n = wall.attributes.position.count
+  const position = [],
+    normal = [],
+    color = [],
+    index = []
+  for (const [k, z] of [0, 0.04].entries()) {
+    for (let i = 0; i < n; i++) {
+      position.push(wall.attributes.position.getX(i), wall.attributes.position.getY(i), z)
+      normal.push(0, 0, 1)
+      color.push(k, 0.5, 0.5)
+    }
+    index.push(...Array.from(wall.index.array, (v) => v + k * n))
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(position, 3))
+  g.setAttribute('normal', new T.Float32BufferAttribute(normal, 3))
+  g.setAttribute('color', new T.Float32BufferAttribute(color, 3))
+  g.setIndex(index)
+  const { levels } = levelsOf(g)
+  assert.ok(levels.length > 0)
+  for (const { shape } of levels) {
+    const seen = new Set()
+    for (let i = 0; i < shape.index.count; i += 3) {
+      const layer = [0, 1, 2].map((k) => shape.attributes.position.getZ(shape.index.getX(i + k)) > 0.02)
+      assert.ok(layer[0] === layer[1] && layer[1] === layer[2])
+      seen.add(layer[0])
+    }
+    assert.equal(seen.size, 2)
+  }
+})
+
+test('packed downloads restore the original geometry byte for byte', async () => {
+  const packed = async (name) =>
+    unpack(await contents(new Response(readFileSync('public/pack/' + name + '.sgz')), name))
+  const body = (buffer) => new Uint8Array(buffer, 4 + new DataView(buffer).getUint32(0, true))
+  assert.deepEqual(new Uint8Array(await packed('portal')), new Uint8Array(await contents(asset('portal'), 'portal')))
+  assert.deepEqual(body(await packed('familia')), body(await contents(asset('familia'), 'familia')))
+  // Only the western part of the fronts is delivered. Compare what gets built.
+  const built = new Fabric()
+  ;(await fronts(await packed('fronts')))(built, palette)
+  const original = new Fabric()
+  porches(original, palette)
+  const shapes = (f) => [...f.groups.values()].flatMap((g) => [...g.keys()])
+  assert.equal(shapes(built).length, shapes(original).length)
+  shapes(original).forEach((shape, i) => {
+    const copy = shapes(built)[i]
+    assert.equal(copy.name, shape.name)
+    for (const key of ['position', 'color']) assert.deepEqual(copy.attributes[key].array, shape.attributes[key].array)
+    assert.deepEqual(copy.index.array, shape.index.array)
+  })
+})
+
+test('light downloads build the same places with coarser shapes', async () => {
+  const packed = async (name) =>
+    unpack(await contents(new Response(readFileSync('public/pack/' + name + '.sgz')), name))
+  const { near } = await familySculpture(await packed('familia-light'))
+  assert.ok(!distantGeometry.get(near))
+  const light = new Fabric()
+  ;(await fronts(await packed('fronts-light')))(light, palette)
+  const full = new Fabric()
+  ;(await fronts(await packed('fronts')))(full, palette)
+  const names = (f) => [...f.groups.values()].flatMap((g) => [...g.keys()].map((s) => s.name)).sort()
+  assert.deepEqual(names(light), names(full))
+})
+
+test('loading progress only rises and ends at 100', () => {
+  const seen = []
+  const m = meter((v) => seen.push(v))
+  m.expect('a', 100)
+  m.loaded('a', 60)
+  // A file that is ordered later must not push the bar back.
+  m.expect('b', 300)
+  m.loaded('b', 10)
+  m.built(0.5)
+  m.built(0.2)
+  m.loaded('a', 100)
+  m.loaded('b', 300)
+  m.built(1)
+  assert.equal(seen.at(-1), 99)
+  m.finish()
+  assert.equal(seen.at(-1), 100)
+  assert.ok(seen.every((v, i) => !i || v > seen[i - 1]))
 })

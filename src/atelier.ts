@@ -2,6 +2,8 @@ import { sunDirection } from './daylight'
 import * as T from 'three'
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js'
 import { circle, seed } from './fabric'
+import type { Depot } from './depot'
+import { light } from './quality'
 
 function stainedGlass(east: boolean) {
   const c = document.createElement('canvas')
@@ -92,61 +94,65 @@ function stainedGlass(east: boolean) {
   tex.wrapS = tex.wrapT = T.MirroredRepeatWrapping
   return tex
 }
-export async function atelier(scene: T.Scene, progress: (p: number) => void) {
-  const base = import.meta.env.BASE_URL + 'materials/'
-  const manager = new T.LoadingManager()
-  manager.onProgress = (_, n, total) => progress(n / total)
-  const loader = new T.TextureLoader(manager)
-  async function scan(id: string) {
-    const [map, normalMap, roughnessMap] = await Promise.all(
-      ['Diffuse', 'nor_gl', 'Rough'].map((k) => loader.loadAsync(base + id + '-' + k + '.jpg')),
-    )
-    for (const t of [map, normalMap, roughnessMap]) {
-      t.wrapS = t.wrapT = T.RepeatWrapping
-      t.anisotropy = 8
-    }
+const maps = ['Diffuse', 'nor_gl', 'Rough']
+export type Refresh = (texture: T.Texture, image: ImageBitmap) => void
+
+/**
+ * All materials, ready to build with. Their pictures arrive while the building
+ * goes up: first at half size, and the full scans once the visit has begun.
+ */
+export function atelier(scene: T.Scene, files: Depot) {
+  const pictures: { path: string; texture: T.Texture }[] = []
+  function scan(id: string) {
+    const [map, normalMap, roughnessMap] = maps.map((k) => {
+      const texture = new T.Texture()
+      texture.wrapS = texture.wrapT = T.RepeatWrapping
+      texture.flipY = false
+      // The original in public/materials, for the reference pictures in Blender.
+      texture.name = id + '-' + k + '.jpg'
+      pictures.push({ path: id + '-' + k + '.webp', texture })
+      return texture
+    })
     map.colorSpace = T.SRGBColorSpace
     return { map, normalMap, roughnessMap }
   }
-  const [
-    stone,
-    marble,
-    ashlar,
-    oak,
-    lawn,
-    road,
-    panorama,
-    vein,
-    oxide,
-    platanus,
-    palm,
-    oldSand,
-    midSand,
-    largeBlocks,
-    tiles,
-    duff,
-    outcrop,
-  ] = await Promise.all([
-    scan('grey_plaster_03'),
-    scan('marble_01'),
-    scan('sandstone_blocks_08'),
-    scan('rosewood_veneer_02'),
-    scan('grass_path_2'),
-    scan('asphalt_01'),
-    new RGBELoader(manager).loadAsync(base + 'sky.hdr'),
-    scan('marble_rock_02'),
-    scan('rusty_metal_02'),
-    scan('bark_platanus'),
-    scan('palm_tree_bark'),
-    scan('old_sandstone_02'),
-    scan('sandstone_blocks_04'),
-    scan('large_sandstone_blocks'),
-    scan('granite_tile_04'),
-    scan('forest_leaves_04'),
-    scan('rock_face_03'),
+  const stone = scan('grey_plaster_03'),
+    marble = scan('marble_01'),
+    ashlar = scan('sandstone_blocks_08'),
+    oak = scan('rosewood_veneer_02'),
+    lawn = scan('grass_path_2'),
+    road = scan('asphalt_01'),
+    vein = scan('marble_rock_02'),
+    oxide = scan('rusty_metal_02'),
+    platanus = scan('bark_platanus'),
+    palm = scan('palm_tree_bark'),
+    oldSand = scan('old_sandstone_02'),
+    midSand = scan('sandstone_blocks_04'),
+    largeBlocks = scan('large_sandstone_blocks'),
+    tiles = scan('granite_tile_04'),
+    duff = scan('forest_leaves_04'),
+    outcrop = scan('rock_face_03')
+  const ready = Promise.all([
+    ...pictures.map(async ({ path, texture }) => {
+      texture.image = await files.image('coarse/' + path)
+    }),
+    files.file(light ? 'sky-light.sgz' : 'sky.sgz').then((data) => {
+      const { data: pixels, width, height } = new RGBELoader().parse(data)
+      const panorama = new T.DataTexture(pixels, width, height, T.RGBAFormat, T.HalfFloatType)
+      panorama.flipY = true
+      panorama.mapping = T.EquirectangularReflectionMapping
+      scene.environment = panorama
+    }),
   ])
-  panorama.mapping = T.EquirectangularReflectionMapping
-  scene.environment = panorama
+  /** Swap in the full scans one by one, so that no frame has to wait for them. */
+  async function refine(refresh: Refresh) {
+    if (light) return
+    for (const { path, texture } of pictures) {
+      const image = await files.image('fine/' + path, false)
+      await new Promise((next) => setTimeout(next, 60))
+      refresh(texture, image)
+    }
+  }
   const time = { value: 16.5 }
   const toSun = { value: sunDirection(time.value) }
 
@@ -208,11 +214,37 @@ export async function atelier(scene: T.Scene, progress: (p: number) => void) {
     vertexColors: true,
     side: T.DoubleSide,
   })
+  const plain = (color: T.ColorRepresentation, roughness: number, metalness = 0) =>
+    new T.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true, side: T.DoubleSide })
   const palette = {
+    // Procedural split sandstone, sawn granite and glazed tiles of the towers.
+    quarry: Object.assign(plain(new T.Color(1, 1, 1), 0.95), { userData: { scale: 0.36, wrap: true } }),
+    strata: Object.assign(plain(new T.Color(1.1, 1.06, 1), 0.95), { userData: { scale: 0.25, wrap: true } }),
+    granito: plain(new T.Color(0.235, 0.215, 0.205), 0.78),
+    enamel: plain(new T.Color(0.74, 0.735, 0.705), 0.3),
+    palestone: plain(new T.Color(0.545, 0.49, 0.405), 0.86),
+    concrete: plain(new T.Color(0.4, 0.385, 0.36), 0.92),
+    rebar: new T.MeshStandardMaterial({ color: 0x5b3524, roughness: 0.8, metalness: 0.3 }),
+    galvanised: new T.MeshStandardMaterial({ color: 0x8d9496, roughness: 0.46, metalness: 0.55 }),
+    craneOrange: plain(new T.Color(0.62, 0.2, 0.035), 0.55),
+    craneBlue: plain(new T.Color(0.035, 0.085, 0.17), 0.5),
+    enamelWhite: new T.MeshStandardMaterial({ color: 0xe9e4d8, roughness: 0.26 }),
+    shade: plain(new T.Color(0.022, 0.018, 0.015), 1),
+    pane: plain(new T.Color(0.05, 0.085, 0.13), 0.16, 0.35),
+    starlight: new T.MeshStandardMaterial({
+      color: new T.Color(0.5, 0.62, 0.7),
+      roughness: 0.14,
+      metalness: 0.2,
+      vertexColors: true,
+      side: T.DoubleSide,
+      emissive: new T.Color(0.42, 0.5, 0.56),
+    }),
     ceramic,
     copper,
     gilt,
     honeyStone: finish(oldSand, '#fffdf8', 3.654, 1.716, 0.976),
+    // The Passion front is cut from paler, cooler stone than the Nativity.
+    ashen: finish(midSand, '#f7f1e6', 3.654, 1.5, 0.976),
     chalkStone: finish(midSand, '#e3f1ff', 3.91, 1.043, 0.976),
     dressed: finish(largeBlocks, '#ffebd3', 6.1, 2.147, 0.981),
     pavers: finish(tiles, '#fff0dc', 3.386, 1.91, 0.922),
@@ -226,14 +258,21 @@ export async function atelier(scene: T.Scene, progress: (p: number) => void) {
     east: glass(east),
     carved,
     familia: carved.clone(),
+    crust: carved.clone(),
     ivory: finish(stone, '#fff1dc', 3.2, 2.35),
     bone: finish(stone, '#ffe5c9', 2.4, 2.25, 0.93, true),
     granite: finish(vein, '#ded3c7', 3.6, 1.62, 0.79, true),
-    porphyry: finish(vein, '#b86957', 3.1, 1.74, 0.8, true),
+    porphyry: finish(vein, '#96665a', 3.1, 1.74, 0.8, true),
+    // Honed cladding of the columns, one stone for each rank.
+    shaftPorphyry: finish(stone, '#b89a8b', 3, 1, 0.56),
+    shaftBasalt: finish(stone, '#716a63', 3, 1, 0.5),
+    shaftGranite: finish(stone, '#c6b8a6', 3, 1, 0.62),
+    shaftSandstone: finish(stone, '#d6bd98', 3, 1, 0.78),
+    vault: finish(stone, '#fff0dc', 2.4, 2.5, 0.9),
     blocks: finish(ashlar, '#fff2e6', 6, 1.46),
     spire: finish(ashlar, '#ffeac7', 7, 1.45, 1, true),
     paving: finish(marble, '#ded2bf', 4, 1.42, 0.43),
-    timber: finish(oak, '#ffdec7', 1.52, 1.22, 0.52),
+    timber: finish(oak, '#a3ab98', 1.52, 1.22, 0.52),
     grass: finish(lawn, '#b2c56e', 4.5, 0.85),
     bark,
     boulder: finish(stone, '#968472', 1.26, 1.35, 1, true),
@@ -248,9 +287,10 @@ export async function atelier(scene: T.Scene, progress: (p: number) => void) {
     }),
     iron: new T.MeshStandardMaterial({ color: 0x392e29, metalness: 0.58, roughness: 0.5 }),
   }
-  for (const material of [palette.chalkStone, palette.dressed, palette.honeyStone, copper, gilt])
+  for (const material of [palette.ashen, palette.chalkStone, palette.dressed, palette.honeyStone, copper, gilt])
     material.vertexColors = true
+  palette.crust.roughness = 0.97
   for (const [key, m] of Object.entries(palette)) if (m instanceof T.Material) m.name = key
-  return palette
+  return { palette, ready, refine }
 }
-export type Palette = Awaited<ReturnType<typeof atelier>>
+export type Palette = ReturnType<typeof atelier>['palette']

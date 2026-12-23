@@ -98,7 +98,7 @@ Unter **Orte → Bereich → Detailansichten** stehen 39 zusätzliche Kameraposi
 | Harfe und Lilie | `/#harfe` und `/#lilie` | [Harfe](docs/harfe.jpg) · [Lilie](docs/lilie.jpg) |
 | Palmsäule | `/#palme` | [Schuppen und Verwitterung](docs/palme.jpg) |
 | Passionsfassade | `/#passion` und `/#kreuzweg` | [Giebel am Abend](docs/passion.jpg) · [Kreuztragung](docs/kreuzweg.jpg) |
-| Glorienfassade | `/#gloria` und `/#vorhalle` | [Säulen](docs/gloria.jpg) · [Bronzetüren](docs/vorhalle.jpg) |
+| Glorienfassade | `/#gloria` und `/#vorhalle` | [Baustelle, Stand 2026](docs/gloria.jpg) · [Gerüst am Portal](docs/vorhalle.jpg) |
 | Außenwand der Apsis | `/#apsis` und `/#wasserspeier` | [Strebewerk](docs/apsis.jpg) · [Schnecken](docs/wasserspeier.jpg) |
 | Seitenschiff | `/#fruechte` | [Fruchtkörbe](docs/fruechte.jpg) |
 | Lebensbaum | `/#lebensbaum` | [Keramik und Tauben](docs/lebensbaum.jpg) |
@@ -109,14 +109,14 @@ Unter **Orte → Bereich → Detailansichten** stehen 39 zusätzliche Kameraposi
 | Am Teich | `/#garten` | [Palmen und Agaven](docs/garten.jpg) |
 | Straßenecke | `/#stadt` | [Häuserzeile](docs/stadt.jpg) |
 | Dachterrassen | `/#dach` | [Innenhöfe](docs/dach.jpg) · [Stadtansicht](docs/eixample.jpg) |
-| Engel der Glorie | `/#fluegel` | [Federlagen und Gesicht](docs/fluegel.jpg) |
+| Langhaus | `/#giebel` und `/#trommeln` | [Giebel und Früchte](docs/giebel.jpg) · [Säulentrommeln](docs/trommeln.jpg) |
 | Geburtsfassade | `/#musiker` | [Harfenist](docs/musiker.jpg) |
 | Am Teich | `/#dorn` | [Agave](docs/dorn.jpg) |
 | Fernblick | `/#costa` und `/#serra` | [Küste](docs/costa.jpg) · [Berge](docs/serra.jpg) |
 | Fernstadt | `/#glories` und `/#dachmeer` | [Torre Glòries](docs/glories.jpg) · [Dächer im Abendlicht](docs/dachmeer.jpg) |
 | Gewänder | `/#saum` und `/#mantel` | [Ärmel der Harfenfigur](docs/saum.jpg) · [Unter dem Kreuz](docs/mantel.jpg) |
 | Unter Platanen | `/#krone`, `/#blatt` und `/#aeste` | [Morgenlicht](docs/krone.jpg) · [Am Zweig](docs/blatt.jpg) · [Licht im Laub](docs/aeste.jpg) |
-| Gesichter | `/#augen`, `/#andacht` und `/#schmerz` | [Harfenist](docs/augen.jpg) · [Engel](docs/andacht.jpg) · [Kreuzträger](docs/schmerz.jpg) |
+| Gesichter | `/#augen` und `/#schmerz` | [Harfenist](docs/augen.jpg) · [Kreuzträger](docs/schmerz.jpg) |
 | Gegenlicht | `/#lichtblatt` | [Blattadern und Stiele](docs/lichtblatt.jpg) |
 | Teleansichten | `/#fenstermeer` und `/#patios` | [Fassaden im Morgenlicht](docs/fenstermeer.jpg) · [Torre Glòries](docs/patios.jpg) |
 
@@ -133,6 +133,12 @@ Ein Linksklick in die Szene fängt den Mauszeiger ein. Beweg die Maus zum Umsehe
 
 **F** schaltet den freien Flug ein. Halte die **Leertaste** zum Steigen oder **Strg (Ctrl)** zum Sinken. Alternativ funktionieren E und Q. **R** setzt die Ansicht zurück. **H** blendet die Bedienung aus. Der Zeitregler verändert das Licht. Die Sonne ist künstlerisch eingestellt.
 
+### Handy und Tablet
+
+Der Kreis unten links bewegt dich, ein zweiter Finger dreht den Blick. Mit zwei Fingern auf dem Bild zoomst du. Im Flug erscheinen rechts Tasten zum Steigen und Sinken.
+
+Touchgeräte und Rechner mit wenig Speicher starten in einer leichten Stufe mit weniger Bildpunkten, gröberen Formen und halb so großen Texturen. `?qualitaet=hoch` oder `?qualitaet=leicht` vor dem `#` der Adresse legt die Stufe selbst fest.
+
 ## Prüfen
 
 ```sh
@@ -148,6 +154,10 @@ npm run preview
 Der Browsertest benötigt Edge oder Chrome. Bei Bedarf BROWSER_PATH auf die ausführbare Datei setzen. HD=1 aktiviert Full HD und zusätzliche Aufnahmen ohne Bedienung. Die Bilder liegen danach als view*.jpg im Projektordner. WALKS=1 speichert zusätzlich alle Stationen mit ihren Hinweisen. COVERS=1 erneuert die drei Menüfotos direkt aus dem Browser in public/walks. Anschließend den Build wiederholen, damit die neuen Fotos in dist liegen. Für die Veröffentlichung den Inhalt von dist über HTTP ausliefern.
 
 Mit **npm run bench** nach dem Build lässt sich ein fester Kameraschwenk in neun Ansichten messen. Das Verfahren und die Ergebnisse sind im [Entwicklungskonzept](docs/KONZEPT.md) dokumentiert.
+
+## Ladedateien
+
+Der Browser lädt die verkleinerten Dateien aus `public/pack`. Nach einer Änderung an den Originalen in `public/atelier` erzeugt `npm run pack` sie neu. Bei neuen Materialien zusätzlich `npm run pack textures` verwenden, dafür wird Edge oder Chrome benötigt. Die Dateigrößen für den Ladebalken stehen danach in `src/sizes.json`.
 
 ## Blender und Licht
 

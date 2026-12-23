@@ -34,7 +34,19 @@ Drei Aufnahmen aus der gleichen Kamera am Standpunkt Säulenwald. Über die Uhr 
 | --- | --- | --- |
 | [![Morgenlicht von rechts](morgen.jpg)](morgen.jpg) | [![Streulicht um zwölf Uhr](mittag.jpg)](mittag.jpg) | [![Gegenlicht im Langhaus](langhaus.jpg)](langhaus.jpg) |
 
-Die direkte Farbprojektion berücksichtigt die beiden langen Fensterwände des Langhauses und die zwei äußeren Fenster des Querschiffs bei z = −75 m. Die weiteren Fenster verwenden stilisierte Beleuchtung. Der sichtbare Himmel folgt der Sonnenrichtung, die Umgebungsreflexionen basieren auf einem festen HDR-Panorama.
+Die direkte Farbprojektion berücksichtigt die beiden langen Fensterwände des Langhauses und die zwei äußeren Fenster des Querschiffs bei z = −75 m. Die weiteren Fenster verwenden stilisierte Beleuchtung. Der sichtbare Himmel folgt der Sonnenrichtung und enthält das HDR-Panorama. Für jede Uhrzeit wird er einmal als [Lichtkarte](../src/engine/skylight.ts) gemalt. Daraus stammen das Streulicht und die nach Rauheit gefilterten Spiegelungen aller Oberflächen.
+
+### Vom Licht zum Bild
+
+| Schritt | Umsetzung |
+| --- | --- |
+| [Material](../src/engine/stone.frag) | GGX mit Mehrfachstreuung bei rauem Metall. Relief unter Pixelgröße verbreitert den Glanz, statt zu flimmern. |
+| [Kleine Schatten](../src/engine/shade.frag) | Umgebungsverdeckung dämpft nur das Himmelslicht, der Kontaktschatten nur die direkte Sonne. |
+| [Luft](../src/engine/exterior.glsl) | Dunst nimmt mit der Höhe ab, streut Blau stärker als Rot und trägt die Himmelsfarbe der jeweiligen Richtung. |
+| Spiegelungen | Boden und Teich zeigen das gespiegelte Modell. Der Boden liest je nach Rauheit eine unschärfere Stufe. Andere Flächen spiegeln die Lichtkarte, innen das gespeicherte Raumlicht. |
+| [Kantenglättung](../src/engine/resolve.frag) | Zeitlich, mit eigener Bewegung von Laub und Aufzügen. |
+| [Entwicklung](../src/engine/develop.frag) | Überstrahlung in sechs Stufen ohne Schwellwert, AgX-Filmkurve, leichte Vignette. |
+| [Bewegungsunschärfe](../src/engine/smear.frag) | Belichtung von 1/120 s. Entfällt bei stehender Kamera und bei reduzierter Bewegung im System. |
 
 ## Abnahme am Desktop
 
@@ -71,7 +83,7 @@ Der [Modelltest](../tests/plan.test.mjs) prüft für 14 Fußziele 182 gerichtete
 
 Der [aktuelle Vergleich](vergleich/index.html?nah#profil) zeigt Gesichter, Fassaden und Blätter aus sieben Perspektiven. Die [vorhergehende Serie](vergleich/index.html?kunst#meer) dokumentiert die Veränderungen an Stadt, Gewändern und Baumkronen. Die [vorige Bildreihe](vergleich/index.html?studien#kreuz) dokumentiert die Überarbeitung der Figuren, Pflanzen und Straßen. Die früheren Bildvergleiche zeigen je fünf Ansichten zu [Figuren und Stadt](vergleich/index.html?details#geburt) und zu [Fassaden und Garten](vergleich/index.html?ausbau#west). Unter **Orte → Bereich → Detailansichten** stehen 39 zusätzliche Kamerapositionen im Modell zur Wahl.
 
-* Auf der [Westseite](passion.jpg) verläuft das Licht am späten Nachmittag quer über die eingeschnittenen Figuren. In der [südlichen Vorhalle](vorhalle.jpg) lassen sich die gewundenen Säulen und die Bronzeportale auf Augenhöhe erkunden. Die [Glorienfassade](gloria.jpg) ist eine freie Ausarbeitung des Entwurfs. Geometrie und Quellen beschreibt die [Bildkritik](BILDQUALITAET.md#der-weg-um-die-basilika).
+* Auf der [Westseite](passion.jpg) verläuft das Licht am späten Nachmittag quer über die eingeschnittenen Figuren. Die [Glorienfassade](gloria.jpg) zeigt den Bauzustand von 2026: rohe Wand mit [Gerüst](vorhalle.jpg), erste Säulentrommeln und zwei Turmdrehkrane. Ihre vier Glockentürme fehlen, weil sie noch nicht gebaut sind. Geometrie und Quellen beschreibt die [Bildkritik](BILDQUALITAET.md#der-weg-um-die-basilika).
 * In der Höhe führt der Weg zu den [Fruchtkörben](fruechte.jpg), den [Schnecken an der Apsis](wasserspeier.jpg) und zur [Zypresse](lebensbaum.jpg). Die Laibungen der Schallöffnungen folgen den Kanten des Turmschafts. An den zwölf [Turmspitzen](mosaik.jpg) sind Mitra, Bischofsstab, Ring und Kreuz zu erkennen.
 
 * An den beiden seitlichen Portalen nutzen die erwachsenen Figuren drei räumliche [Kopfstudien](../src/busts.ts) aus je 224 × 156 Radien. Das Kind hat ein eigenes [Gesichtsprofil](../src/portrait.ts). Die [Pfeilerfiguren](../src/attendants.ts) tragen Schriftrolle, Lilie, Harfe, Panflöte oder Schale. Eine Figur faltet die Hände. Die Figuren sind frei gestaltet.
@@ -113,6 +125,23 @@ Der zusätzliche Durchgang von **Hineingehen** bis zur Vierung misst den zeitlic
 An der Glorienfassade liegt der Median der beiden Schwenks bei 39,8 und 26,6 ms pro Bild. Die Bildzeit schwankt deutlich mit der Auslastung der Grafikkarte. Die Taktung von **requestAnimationFrame** im Testbrowser kann von den tatsächlich dargestellten Bildern abweichen. Die gemessenen Schwankungen lassen keine Zusage durchgängiger 60 Bilder pro Sekunde zu. Für die drei zusätzlichen Schwenks werden die Perspektiven und das Tageslicht der neuen Detailansichten verwendet.
 
 [Arbeitsablauf, Bildpaare und Grenzen des Verfahrens](BILDQUALITAET.md)
+
+Die Tabellen stammen aus einer früheren Fassung und sind für den heutigen Stand nicht neu gemessen.
+
+## Laden und Qualitätsstufen
+
+Bis zum ersten Bild lädt der Desktop rund 19 MB und das Handy rund 13 MB, vorher waren es 93 MB. Die Geometrie ist als Differenzen gespeichert und wird in einem eigenen Thread entpackt. Der Besuch beginnt mit halb so großen Texturen. Auf dem Desktop folgen die vollen Texturen mit weiteren 18 MB im Hintergrund. Die Skulpturen entstehen in bis zu sechs Threads gleichzeitig, die vereinfachten Fernformen erst nach dem Start.
+
+Der Ladebalken gewichtet die Downloads mit 55 und den Aufbau der Szene mit 45 Prozent. Er läuft nie zurück und erreicht 100 erst, wenn das Bild bereitsteht.
+
+| | Hoch | Leicht |
+| --- | --- | --- |
+| Bildpunkte höchstens | 8,3 Mio. | 1,5 Mio. |
+| Schattenkarte | 4096 | 2048 |
+| Bewegungsunschärfe | ja | nein |
+| Texturen | voll | halbe Kantenlänge |
+
+Beide Stufen verkleinern das Szenenbild, wenn die Bildzeit zu lang wird. Die leichte Stufe ist bisher nur im Browser mit nachgestelltem Handyformat geprüft, nicht auf einem echten Gerät.
 
 ## Weitere Ausbaustufen
 

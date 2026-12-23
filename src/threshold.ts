@@ -1,3 +1,4 @@
+import { piece } from './pieces'
 import * as T from 'three'
 import type { Palette } from './atelier'
 import { Carving } from './carving'
@@ -14,7 +15,7 @@ type Placement = (x: number, y: number, d: number) => XYZ
 
 // Ivy pressed into a bronze door. The local normal points into the opening.
 // Use independent moulds with a dark bed, rolled edges and burnished veins.
-function casting(side: number) {
+export function casting(side: number) {
   const c = new Carving(),
     rng = seed(7313 + side * 13)
   for (let i = -3; i <= 3; i++) {
@@ -120,7 +121,7 @@ function openDoors(f: Fabric, m: Palette) {
       f.solid(x, z, 0.386, 0.483)
     }
     f.box(recess, local(0, 3.16, 0), [3.103, 6.32, 0.173], a)
-    f.add(bronze, casting(side), local(0, 1.078, 0.082), [0.941, 1, 1], a)
+    f.add(bronze, piece('door/' + side, () => casting(side)), local(0, 1.078, 0.082), [0.941, 1, 1], a)
     for (const v of [-1, 1]) {
       for (const u of [-1.51, -1.415, 1.415, 1.51]) {
         f.box(m.brass, local(u, 3.16, 0.111 * v), [0.082, 6.32, 0.094], a)

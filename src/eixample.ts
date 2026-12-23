@@ -1,6 +1,7 @@
 import { carPaint, city } from './city'
 import * as T from 'three'
 import { type Fabric, type XYZ, seed, distantGeometry, circle } from './fabric'
+import { standingTree } from './streetTrees'
 import type { Palette } from './atelier'
 
 const { sin, cos, PI } = Math
@@ -478,7 +479,7 @@ const distant = palette.map((color) => new T.MeshStandardMaterial({ color, name:
 const roofs = [0x984c30, 0xac694c, 0xbf8b75, 0xdbbd9a, 0xa98e78, 0xb6aaaa].map(
   (color) => new T.MeshStandardMaterial({ color }),
 )
-export function eixample(f: Fabric, m: Palette, tuft: (p: XYZ, size: number, n: number) => void) {
+export function eixample(f: Fabric, m: Palette) {
   city(f, town)
   const rng = seed(441)
   for (let i = -1; i <= 1; i++)
@@ -499,8 +500,8 @@ export function eixample(f: Fabric, m: Palette, tuft: (p: XYZ, size: number, n: 
         ],
         { style: 0, height: 16.7 },
       )
-      f.box(m.blocks, [X, -0.148, Z], [113, 0.167, 113])
-      courtyard(f, m, X, Z, seed(i * 931 + j * 47), tuft)
+      f.box(m.pavers, [X, -0.148, Z], [113, 0.167, 113])
+      courtyard(f, m, X, Z, seed(i * 931 + j * 47))
       for (let k = 0; k < 4; k++) {
         const angle = (k * PI) / 2,
           s = sin(angle),
@@ -510,18 +511,7 @@ export function eixample(f: Fabric, m: Palette, tuft: (p: XYZ, size: number, n: 
         for (let t = -4; t <= 4; t++) {
           const h = 4 + rng() * 3,
             [x, , z] = at(t * 10, 0, 55)
-          f.line(m.bark, [x, -0.17, z], [x, h, z], 0.167)
-          for (let i = 0; i < 4; i++) {
-            const a = t * 1.47 + i * 2.4 + h
-            f.line(
-              m.bark,
-              [x, h * (0.49 + 0.069 * i), z],
-              [x + 1.05 * cos(a), h - 0.48, z + 1.05 * sin(a)],
-              0.076,
-            )
-          }
-
-          tuft([x, h, z], 5.3, 13)
+          standingTree(f, m, x, 0, z, Math.max(5, h + 0.6), Math.floor(h * 97) % 3)
           f.solid(x, z, 0.416, 0.416)
           f.box(m.granite, [x, -0.041, z], [1.34, 0.286, 1.34])
           f.box(m.litter, [x, 0.097, z], [1.113, 0.056, 1.113])
@@ -574,7 +564,7 @@ export function eixample(f: Fabric, m: Palette, tuft: (p: XYZ, size: number, n: 
         }
       }
     }
-  streets(f, m, tuft)
+  streets(f, m)
 }
 
 function courtyard(
@@ -583,7 +573,6 @@ function courtyard(
   X: number,
   Z: number,
   rng: () => number,
-  tuft: (p: XYZ, size: number, n: number) => void,
 ) {
   const offset = (rng() - 0.5) * 19
   const garden = 23.21
@@ -592,10 +581,8 @@ function courtyard(
     const x = X + offset + (rng() - 0.5) * garden * 1.536,
       z = Z + (rng() - 0.5) * garden * 1.877
     const h = 3.74 + rng() * 6.79
-    f.line(m.bark, [x, 0, z], [x, h, z], 0.191)
-
+    standingTree(f, m, x, 0, z, Math.max(4, h * 0.95), i % 3)
     f.solid(x, z, 0.34, 0.34)
-    tuft([x, h, z], h * 0.847, 12)
   }
   for (let k = 0; k < 4; k++) {
     const a = PI * k * 0.5,
@@ -876,7 +863,7 @@ export const fleet = { material: town, models: [...vehicles, cab] }
 
 // Align every parking strip with the curb of the walkable block. Leave
 // both transept crossings and the processional approach unobstructed.
-function streets(f: Fabric, m: Palette, tuft: (p: XYZ, size: number, n: number) => void) {
+function streets(f: Fabric, m: Palette) {
   const lines = new Lot(),
     rng = seed(142718)
   const faded = 0xdfdbca,
@@ -934,14 +921,7 @@ function streets(f: Fabric, m: Palette, tuft: (p: XYZ, size: number, n: number) 
     const h = 5.457 + rng() * 3.16
     f.box(m.granite, [x, -0.048, z], [1.947, 0.206, 1.983])
     f.box(m.litter, [x, 0.067, z], [1.568, 0.048, 1.581])
-    f.line(m.bark, [x, 0, z], [x, h, z], 0.214)
-    for (let j = 0; j < 4; j++) {
-      const a = 0.793 + 1.557 * j + rng() * 0.314
-      const r = h * (0.184 + rng() * 0.128)
-      const q: XYZ = [x + cos(a) * r, h * (0.86 + rng() * 0.211), z + sin(a) * r]
-      f.line(m.bark, [x, h * 0.502, z], q, 0.123)
-    }
-    tuft([x, h, z], 5.8 + rng() * 0.93, 13)
+    standingTree(f, m, x, 0.05, z, h, Math.floor(rng() * 3))
     f.solid(x, z, 0.516, 0.516)
   }
   function vehicle(x: number, z: number, turn: number, taxi: boolean) {

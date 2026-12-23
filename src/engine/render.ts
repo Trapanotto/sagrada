@@ -2,7 +2,7 @@ import { elevators } from '../cabin'
 import { lowerWorld } from '../underground'
 import crypt from './crypt.glsl?raw'
 import { distantGeometry } from '../fabric'
-import { behindPortal, throughDoor, insideWalls } from './visibility'
+import { behindPortal, throughDoor, insideWalls, fromOutside } from './visibility'
 import dustVert from './motes.vert?raw'
 import dustFrag from './motes.frag?raw'
 import { Box3 } from 'three'
@@ -10,8 +10,11 @@ import { uploadField, type Field } from './indirect'
 import {
   Frustum,
   Matrix4,
+  Quaternion,
   OrthographicCamera,
   Vector3,
+  Vector4,
+  DynamicDrawUsage,
   MeshBasicMaterial,
   type InstancedMesh,
   type MeshStandardMaterial,
@@ -20,7 +23,7 @@ import {
 } from 'three'
 import { sunDirection, windowGLSL } from '../daylight'
 import type { Palette } from '../atelier'
-import { program, framebuffer, geometryStore, textures } from './device'
+import { program, framebuffer, geometryStore, stride, textures, type Lens } from './device'
 import vertex from './architecture.vert?raw'
 import shadowCode from './shadow.frag?raw'
 import { horizon } from '../horizon'
@@ -40,8 +43,19 @@ import light from './light.glsl?raw'
 import finishes from './finishes.glsl?raw'
 import stone from './stone.frag?raw'
 import atmosphere from './air.frag?raw'
-import blurCode from './blur.frag?raw'
+import gatherCode from './gather.frag?raw'
+import scatterCode from './scatter.frag?raw'
+import shadeCode from './shade.frag?raw'
+import reachCode from './reach.frag?raw'
+import smearCode from './smear.frag?raw'
 import develop from './develop.frag?raw'
+import { skylight } from './skylight'
+import { quality } from '../quality'
+import prefilterCode from './prefilter.frag?raw'
+import { occlusion } from './occlusion'
+import resolve from './resolve.frag?raw'
+import present from './present.frag?raw'
+import depthCode from './depth.frag?raw'
 
 const screen = `
 out vec2 st;
@@ -82,18 +96,91 @@ const styles = {
   SHOPS: 30,
   STREETDETAIL: 31,
   SUBLEVEL: 32,
+  QUARRY: 33,
+  GRANITO: 34,
+  ENAMEL: 35,
+  SHAFT: 36,
+  VAULT: 37,
 }
 const types = Object.entries(styles)
   .map(([key, value]) => '#define ' + key + ' ' + value + '\n')
   .join('')
+const effort = Object.entries(quality.defines)
+  .map(([key, value]) => '#define ' + key + ' ' + value + '\n')
+  .join('')
+const styleOf = new WeakMap<object, number>()
 function finish(mat: MeshStandardMaterial) {
+  let id = styleOf.get(mat)
+  if (id === undefined) styleOf.set(mat, (id = classify(mat)))
+  return id
+}
+function classify(mat: MeshStandardMaterial): number {
   if (mat instanceof MeshBasicMaterial) return mat.map ? styles.GLASS : styles.LAMP
   if (mat.userData.mineral) return styles.MINERAL
   if (mat.name.startsWith('portal-') || mat.name === 'ivory') return styles.LIME
   if (mat.name === 'bone') return styles.LIME
+  if (mat.name.startsWith('shaft')) return styles.SHAFT
+  if (mat.name === 'ashen') return styles.CHALKSTONE
+  if (mat.name === 'strata') return styles.QUARRY
+  if (mat.name === 'crust') return styles.CARVED
+  if (mat.name === 'palestone' || mat.name === 'concrete') return styles.GRANITO
   if (mat.name === 'blocks' || mat.name === 'spire') return styles.ASHLAR
   if (mat.name === 'paving') return styles.FLOOR
   return styles[mat.name.toUpperCase() as keyof typeof styles] ?? 0
+}
+// One program for all materials takes most of the loading time to compile and
+// carries every branch through every pixel. Each family keeps only its own.
+const families = [
+  'CARVED FAMILIA HONEYSTONE CHALKSTONE DRESSED CRAG ASHLAR LIME PAVERS QUARRY GRANITO ENAMEL SHAFT VAULT',
+  'PLAZA MINERAL FLOOR LAKE VERDIGRIS COPPER GILT CERAMIC CABIN GLASS LAMP SUBLEVEL',
+  'BARK PALMBARK LEAF GRASS LITTER',
+  'STUCCO NEIGHBOURHOOD SKYLINE STREET SHOPS STREETDETAIL',
+].map((names) => new Set(names.split(' ')))
+const family = new Map(
+  Object.entries(styles).map(([name, id]) => [id, families.findIndex((f) => f.has(name))]),
+)
+// Untextured metals and paints use the plain branch next to the floors.
+family.set(0, 1)
+const source = (names: Set<string>, code: string) =>
+  code.replace(/finish==([A-Z]+)/g, (test, name) => (names.has(name) ? test : 'false'))
+/** Start compiling while the building is still being assembled. */
+export function preparePrograms(canvas: HTMLCanvasElement) {
+  const gl = canvas.getContext('webgl2', {
+    alpha: false,
+    antialias: false,
+    powerPreference: 'high-performance',
+  })
+  if (!gl) throw Error('WebGL 2 nicht verfügbar')
+  const body = stone.replace(
+    '#include finishes',
+    [finishes, exterior, foliage, shops, roadDetail, crypt].join('\n'),
+  )
+  const programs = {
+    surfaces: families.map((names) => program(gl, vertex, types + windowGLSL + light + source(names, body))),
+    particles: program(gl, windowGLSL + light + dustVert, dustFrag),
+    sky: program(gl, screen, skyCode),
+    prefilter: program(gl, screen, prefilterCode),
+    shadow: program(gl, vertex, shadowCode),
+    solid: program(gl, vertex, 'void main(){}'),
+    pierced: program(gl, vertex, depthCode),
+    air: program(gl, screen, effort + windowGLSL + light + atmosphere),
+    gather: program(gl, screen, gatherCode),
+    scatter: program(gl, screen, scatterCode),
+    shade: program(gl, screen, effort + shadeCode),
+    reach: program(gl, screen, reachCode),
+    smear: program(gl, screen, smearCode),
+    finishPass: program(gl, screen, develop),
+    temporal: program(gl, screen, resolve),
+    output: program(gl, screen, present),
+  }
+  return {
+    gl,
+    programs,
+    async ready() {
+      while (![...programs.surfaces, ...Object.values(programs).flat()].every((p) => p.ready()))
+        await new Promise((next) => setTimeout(next, 24))
+    },
+  }
 }
 type Cascade = 'skyline' | 'roof' | 'city' | 'basilica' | 'windows' | 'entrance' | 'sculpture' | 'street'
 const porches = [new Vector3(34, 9, -60), new Vector3(-34, 12, -60), new Vector3(0, 12, 5)]
@@ -157,39 +244,27 @@ export function engine(
   m: Palette,
   field: Field,
   ground?: Ground,
+  prepared = preparePrograms(canvas),
 ) {
-  const context = canvas.getContext('webgl2', {
-    alpha: false,
-    antialias: false,
-    powerPreference: 'high-performance',
-  })
-  if (!context) throw Error('WebGL 2 nicht verfügbar')
-  const gl = context
-  const hdr = !!gl.getExtension('EXT_color_buffer_float')
+  const { gl, programs } = prepared
+  // Many phones can draw into half floats only, which is all that is needed.
+  const hdr = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))
   const tex = textures(gl),
-    draw = geometryStore(gl)
-  const shader = program(
-    gl,
-    vertex,
-    types +
-      windowGLSL +
-      light +
-      stone.replace('#include finishes', [finishes, exterior, foliage, shops, roadDetail, crypt].join('\n')),
-  )
+    store = geometryStore(gl, () => changed())
+  let changed = () => {}
+  const { surfaces, particles, sky, prefilter, shadow, solid, pierced, air, gather, scatter, shade, reach, smear, finishPass, temporal, output } = programs
+  const heaven = skylight(gl, prefilter, hdr)
+  let shader = surfaces[0]
   uploadField(gl, field)
-  shader.use()
-  shader.int('probes', 9)
-  shader.v3('sizeField', ...field.size)
-  shader.v3('stepField', ...field.step)
-  shader.v3('originField', ...field.start)
-  shader.float('peakField', field.peak)
-  const particles = program(gl, windowGLSL + light + dustVert, dustFrag)
-  const sky = program(gl, screen, skyCode)
-  const shadow = program(gl, vertex, shadowCode)
-  const air = program(gl, screen, windowGLSL + light + atmosphere)
-  const blur = program(gl, screen, blurCode)
-  const finishPass = program(gl, screen, develop)
-  const resolution = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE))
+  for (shader of surfaces) {
+    shader.use()
+    shader.int('probes', 9)
+    shader.v3('sizeField', ...field.size)
+    shader.v3('stepField', ...field.step)
+    shader.v3('originField', ...field.start)
+    shader.float('peakField', field.peak)
+  }
+  const resolution = Math.min(quality.shadow, gl.getParameter(gl.MAX_TEXTURE_SIZE))
   const sun = framebuffer(gl, resolution, resolution, 'shadow'),
     room = framebuffer(gl, resolution, resolution, 'shadow')
   const district = framebuffer(gl, Math.min(3072, resolution), Math.min(3072, resolution), 'shadow')
@@ -227,6 +302,7 @@ export function engine(
   const sculpture = cells.find((mesh) => mesh.material === m.familia)!
   const sculpted = sculpture.geometry
   for (const mesh of cells) if (mesh.count && !mesh.boundingSphere) mesh.computeBoundingSphere()
+  const simplified = store.prepare(cells.filter((mesh) => mesh.count))
   // The inspection map can resolve either a portrait or the leaves of a
   // plane tree. Anchor it to the model so the shadows stay still in flight.
   const recesses = [...niches]
@@ -254,7 +330,9 @@ export function engine(
     districtMatrix: Matrix4,
     skylineMatrix: Matrix4,
     roofMatrix: Matrix4 | undefined,
-    needsSun = true
+    needsSun = true,
+    // The nearby shadow maps still show the previous hour.
+    relit = true
   let porch = 0,
     recess = 0
   let localShadow = false,
@@ -275,26 +353,34 @@ export function engine(
     gl.polygonOffset(1.18, 2)
     gl.clear(gl.DEPTH_BUFFER_BIT)
     frustum.setFromProjectionMatrix(vp)
-    let prior = -1
+    const e = vp.elements
+    const lens: Lens = {
+      eye: camera.position,
+      pixels: 0.5 * target.w * Math.hypot(e[0], e[4], e[8]),
+      parallel: true,
+    }
+    store.begin(frustum)
     for (let i = 0; i < (street ? cells.length : permanent); i++) {
       const mesh = cells[i]
       if (!mesh.count) continue
-      const mat = mesh.material as MeshStandardMaterial
+      const { name } = mesh.material as MeshStandardMaterial
       if (cascade === 'skyline' || cascade === 'roof') {
-        if (mat.name !== 'neighbourhood' && mat.name !== 'skyline') continue
-      } else if (!mesh.castShadow && !(street && (mat.name === 'skyline' || i >= permanent))) continue
-      if (!frustum.intersectsObject(mesh)) continue
+        if (name !== 'neighbourhood' && name !== 'skyline') continue
+      } else if (!mesh.castShadow && !(street && (name === 'skyline' || i >= permanent))) continue
+      if (!store.inside(mesh.boundingSphere!)) continue
+      const shape = mesh === sculpture && cascade === 'sculpture' ? sculpted : mesh.geometry
+      store.select(mesh, lens, shape, perforated(mesh))
+    }
+    const casters = store.upload()
+    let prior = -1
+    for (const caster of casters) {
+      const mat = caster.mesh.material as MeshStandardMaterial
       if (prior !== mat.id) {
         shadow.float('cut', mat.alphaTest)
         shadow.sampler('surface', 0, tex(mat.alphaTest ? mat.map : null))
         prior = mat.id
       }
-      if (mesh === sculpture && cascade === 'sculpture') {
-        const visible = mesh.geometry
-        mesh.geometry = sculpted
-        draw(mesh, frustum)
-        mesh.geometry = visible
-      } else draw(mesh, frustum)
+      store.draw(caster, shadow)
     }
     gl.disable(gl.POLYGON_OFFSET_FILL)
     return vp
@@ -325,6 +411,40 @@ export function engine(
     shader.sampler('relief', 1, tex(mat.normalMap))
     shader.sampler('roughnessMap', 2, tex(mat.roughnessMap))
   }
+  const walls = occlusion(gl)
+  const candidates: InstancedMesh[] = []
+  let lastEye = new Vector3()
+  type Bucket = ReturnType<typeof store.upload>[number]
+  const batches: Bucket[][] = surfaces.map(() => [])
+  const sways = (mat: MeshStandardMaterial) => Number(mat.name === 'leaf')
+  const pierce = new WeakMap<InstancedMesh, boolean>()
+  // Only surfaces near the stair openings, cut-outs and the coarse city need the
+  // slower test. Everything else can use early depth rejection.
+  function perforated(mesh: InstancedMesh) {
+    let known = pierce.get(mesh)
+    if (known === undefined) {
+      const mat = mesh.material as MeshStandardMaterial
+      const { center, radius } = mesh.boundingSphere!
+      known =
+        mat.alphaTest > 0 ||
+        mesh.instanceMatrix.usage === DynamicDrawUsage ||
+        family.get(finish(mat)) === 3 ||
+        center.y - radius < 0.25
+      pierce.set(mesh, known)
+    }
+    return known
+  }
+  const coefficients = Array.from({ length: 9 }, (_, i) => `sh[${i}]`)
+  function paintSky(inverse: Matrix4, eye: Vector3, chart: boolean) {
+    sky.use()
+    sky.int('chart', Number(chart))
+    sky.mat('invVP', inverse.elements)
+    sky.v3('eye', eye.x, eye.y, eye.z)
+    sky.float('clock', clock)
+    sky.v3('toSun', direction.x, direction.y, direction.z)
+    sky.sampler('atmosphere', 7, tex(scene.environment))
+    fullscreen()
+  }
   const plane = new Matrix4().makeScale(1, -1, 1)
   function fullscreen() {
     gl.disable(gl.DEPTH_TEST)
@@ -338,38 +458,15 @@ export function engine(
     reflected: boolean,
     mirror: WebGLTexture,
     clipWalls: boolean,
+    moving: boolean,
   ) {
     target.bind()
     gl.clear(gl.DEPTH_BUFFER_BIT)
     const inverse = vp.clone().invert()
-    sky.use()
-    sky.mat('invVP', inverse.elements)
-    sky.v3('eye', eye.x, eye.y, eye.z)
-    sky.v3('toSun', direction.x, direction.y, direction.z)
-    sky.sampler('atmosphere', 7, tex(scene.environment))
-    fullscreen()
-    shader.use()
-    lighting(shader, eye)
-    shader.mat('skylineVP', skylineMatrix.elements)
-    shader.mat('roofVP', roofMatrix!.elements)
-    shader.sampler('skylineDepth', 14, skyline.depth!)
-    shader.sampler('roofDepth', 15, roof.depth!)
-    shader.mat('districtVP', districtMatrix.elements)
-    shader.sampler('portraits', 12, tex(m.familia.userData.atlas))
-    shader.sampler('districtDepth', 11, district.depth!)
-    shader.mat('nicheVP', nicheMatrix.elements)
-    shader.int('localShadow', Number(localShadow))
-    shader.int('streetLevel', Number(streetLevel))
-    shader.sampler('nicheDepth', 13, niche.depth!)
-    shader.mat('entranceVP', detailMatrix.elements)
-    shader.sampler('entranceDepth', 10, contact.depth!)
-    shader.v2('viewport', target.w, target.h)
-    shader.mat('vp', vp.elements)
-    shader.int('reflected', Number(reflected))
-    shader.sampler('environment', 7, tex(scene.environment))
-    shader.sampler('mirror', 8, mirror)
+    paintSky(inverse, eye, false)
     gl.enable(gl.DEPTH_TEST)
     frustum.setFromProjectionMatrix(vp)
+    if (reflected) mirrored(vp)
     const lakeVisible = reflected && frustum.intersectsBox(floorBounds[2])
     const hidden = !clipWalls
       ? undefined
@@ -378,102 +475,298 @@ export function engine(
           ? undefined
           : (throughDoor(eye) ?? insideWalls(eye))
         : (behindPortal(eye) ?? insideWalls(eye))
-    let prior = -1
+    // This one allows for the steps between two choices, the others are exact.
+    const doors = hidden || !clipWalls || reflected ? undefined : fromOutside(eye, moving ? stride : 0)
+    const screen = hidden ?? doors
+    const lens: Lens = {
+      eye,
+      // Ripples and polish blur the mirror image, so it needs less detail.
+      pixels: ((reflected ? quality.mirrorDetail : 1) * quality.detail * target.h) / (2 * Math.tan((camera.fov * Math.PI) / 360)),
+      parallel: false,
+    }
+    for (const list of batches) list.length = 0
+    candidates.length = 0
+    const cull = moving && !reflected
+    if (cull) walls.begin()
+    const shape = (mesh: InstancedMesh) => (reflected && distantGeometry.get(mesh.geometry)) || mesh.geometry
+    store.begin(frustum, moving ? lens : undefined, moving ? (reflected ? 'mirror' : 'eye') : undefined, !!hidden)
+    const collect = (mesh: InstancedMesh, screened?: typeof hidden) =>
+      store.select(mesh, lens, shape(mesh), perforated(mesh), screened)
     const underground =
       !reflected && eye.y < -3.15 && eye.x > -66 && eye.x < 196 && eye.z > -125 && eye.z < -19
     for (let i = 0; !underground && i < (streetLevel ? cells.length : permanent); i++) {
       const mesh = cells[i]
       if (!mesh.count) continue
-      if (!frustum.intersectsObject(mesh) || hidden?.(mesh.boundingSphere!)) continue
-      const mat = mesh.material as MeshStandardMaterial
-      if (prior !== mat.id) {
-        material(mat)
-        prior = mat.id
+      if (!store.inside(mesh.boundingSphere!) || screen?.(mesh.boundingSphere!)) continue
+      if (cull && mesh.instanceMatrix.usage !== DynamicDrawUsage) {
+        candidates.push(mesh)
+        if (walls.hidden(mesh)) continue
       }
-      const low = reflected && distantGeometry.get(mesh.geometry)
-      if (low) {
-        const visible = mesh.geometry
-        mesh.geometry = low
-        draw(mesh, frustum, hidden)
-        mesh.geometry = visible
-      } else draw(mesh, frustum, hidden)
+      collect(mesh, screen)
     }
     if (!reflected && eye.x > -360 && eye.x < 500 && eye.z > -440 && eye.z < 300) {
       const nearStairs = Math.hypot(Math.abs(eye.x) - 21, eye.z + 81.8) < 12
-      for (const mesh of eye.y < 1 || nearStairs ? subterranean.parts : subterranean.entrances) {
-        if (!mesh.count || !frustum.intersectsObject(mesh)) continue
-        const mat = mesh.material as MeshStandardMaterial
+      for (const mesh of eye.y < 1 || nearStairs ? subterranean.parts : subterranean.entrances)
+        if (mesh.count && frustum.intersectsObject(mesh)) collect(mesh)
+    }
+    for (const bucket of store.upload())
+      batches[family.get(finish(bucket.mesh.material as MeshStandardMaterial))!].push(bucket)
+    // Lay down depth first. The material shader then runs once per visible pixel.
+    gl.colorMask(false, false, false, false)
+    // Compilers may round the two vertex programs differently. Leave a hair of
+    // room, and let the colour pass write the exact depth so ivy stays above its door.
+    gl.enable(gl.POLYGON_OFFSET_FILL)
+    gl.polygonOffset(0.4, 1.5)
+    for (const holes of reflected ? [] : [false, true]) {
+      const pass = holes ? pierced : solid
+      pass.use()
+      pass.mat('vp', vp.elements)
+      pass.float('clock', clock)
+      if (holes) {
+        pass.v3('eye', eye.x, eye.y, eye.z)
+        pass.int('streetLevel', Number(streetLevel))
+      }
+      for (const list of batches)
+        for (const bucket of list) {
+          const mat = bucket.mesh.material as MeshStandardMaterial
+          if (bucket.holes !== holes || finish(mat) === styles.SUBLEVEL) continue
+          pass.float('sway', sways(mat))
+          if (holes) {
+            pass.float('cut', mat.alphaTest)
+            pass.sampler('surface', 0, tex(mat.alphaTest ? mat.map : null))
+          }
+          store.draw(bucket, pass)
+        }
+    }
+    gl.disable(gl.POLYGON_OFFSET_FILL)
+    gl.colorMask(true, true, true, true)
+    for (const [k, list] of batches.entries()) {
+      if (!list.length) continue
+      shader = surfaces[k]
+      shader.use()
+      lighting(shader, eye)
+      shader.mat('skylineVP', skylineMatrix.elements)
+      shader.mat('roofVP', roofMatrix!.elements)
+      shader.sampler('skylineDepth', 14, skyline.depth!)
+      shader.sampler('roofDepth', 15, roof.depth!)
+      shader.mat('districtVP', districtMatrix.elements)
+      shader.sampler('portraits', 12, tex(m.familia.userData.atlas))
+      shader.sampler('districtDepth', 11, district.depth!)
+      shader.mat('nicheVP', nicheMatrix.elements)
+      shader.int('localShadow', Number(localShadow))
+      shader.int('streetLevel', Number(streetLevel))
+      shader.sampler('nicheDepth', 13, niche.depth!)
+      shader.mat('entranceVP', detailMatrix.elements)
+      shader.sampler('entranceDepth', 10, contact.depth!)
+      shader.v2('viewport', target.w, target.h)
+      shader.mat('vp', vp.elements)
+      shader.int('reflected', Number(reflected))
+      shader.mat('priorVP', priorView.elements)
+      shader.float('elapsed', reflected || stale ? 0 : elapsed)
+      shader.sampler('environment', 7, heaven.map)
+      for (let i = 0; i < 9; i++)
+        shader.v3(coefficients[i], heaven.harmonics[i * 3], heaven.harmonics[i * 3 + 1], heaven.harmonics[i * 3 + 2])
+      shader.sampler('mirror', 8, mirror)
+      shader.float('clock', clock)
+      let prior = -1
+      for (const bucket of list) {
+        const mat = bucket.mesh.material as MeshStandardMaterial
         if (prior !== mat.id) {
           material(mat)
+          shader.float('sway', sways(mat))
           prior = mat.id
         }
-        draw(mesh, frustum)
+        const single = reflected || finish(mat) === styles.SUBLEVEL
+        gl.depthFunc(single ? gl.LESS : gl.LEQUAL)
+        store.draw(bucket, shader)
       }
+    }
+    gl.depthFunc(gl.LESS)
+    if (cull) {
+      const step = eye.distanceTo(lastEye)
+      walls.test(candidates, vp, eye, 0.35 + 8 * Math.min(step, 3))
+      lastEye.copy(eye)
     }
     return inverse
   }
-  function filter(
-    input: WebGLTexture,
-    target: ReturnType<typeof framebuffer>,
-    x: number,
-    y: number,
-    threshold: number,
-  ) {
-    target.bind()
-    blur.use()
-    blur.sampler('frame', 0, input)
-    blur.float('threshold', threshold)
-    blur.v2('axis', x / target.w, y / target.h)
-    fullscreen()
+  /** Light scattered in the lens: halve the picture step by step, then add the steps up again. */
+  function bloom() {
+    gather.use()
+    let source: Target = world
+    for (const [i, target] of glow.entries()) {
+      target.bind()
+      gather.sampler('frame', 0, source.color!)
+      gather.v2('pixel', 1 / source.w, 1 / source.h)
+      gather.int('first', Number(!i))
+      fullscreen()
+      source = target
+    }
+    scatter.use()
+    gl.enable(gl.BLEND)
+    // Each step weighs a little less than the finer one before.
+    gl.blendColor(0.62, 0.62, 0.62, 1)
+    gl.blendFunc(gl.CONSTANT_COLOR, gl.ONE_MINUS_CONSTANT_COLOR)
+    for (let i = glow.length - 1; i > 0; i--) {
+      glow[i - 1].bind()
+      scatter.sampler('frame', 0, glow[i].color!)
+      scatter.v2('pixel', 1 / glow[i].w, 1 / glow[i].h)
+      fullscreen()
+    }
+    gl.disable(gl.BLEND)
   }
   type Target = ReturnType<typeof framebuffer>
-  let native: Target | undefined
-  let accumulation: Target, fine: Target, mirror: Target, mist: Target, first: Target, second: Target
+  let world: Target, developed: Target, mirror: Target, mist: Target, shades: Target, tiles: Target, moved: Target
+  let glow: Target[] = []
+  let past: Target, latest: Target
+  // Share of the display resolution used for the scene. Lowered only when the
+  // graphics card cannot keep up, the temporal filter rebuilds the full size.
+  let share = 1
+  let stale = true
   function resize(width = innerWidth, height = innerHeight) {
-    const ratio = Math.min(devicePixelRatio, Math.sqrt(8300000 / (width * height)))
+    const ratio = Math.min(devicePixelRatio, Math.sqrt(quality.pixels / (width * height)))
     canvas.width = Math.max(1, Math.round(width * ratio))
     canvas.height = Math.max(1, Math.round(height * ratio))
     camera.aspect = canvas.width / canvas.height
     camera.updateProjectionMatrix()
-    for (const t of [native, fine, mirror, mist, first, second, accumulation]) t?.free()
-    const aa = Math.min(1.48, Math.max(1, Math.sqrt(3686400 / (canvas.width * canvas.height))))
-    const target = (factor: number, mode: 'scene' | 'blur') =>
-      framebuffer(gl, Math.ceil(canvas.width * factor), Math.ceil(canvas.height * factor), mode, hdr)
-    fine = target(aa, 'scene')
-    native = aa > 1.08 ? target(1, 'scene') : undefined
-    accumulation = framebuffer(gl, canvas.width, canvas.height, 'blur', false)
-    mirror = target(0.54, 'scene')
-    mist = target(0.5, 'blur')
-    first = target(0.25, 'blur')
-    second = target(0.25, 'blur')
+    for (const t of [world, developed, mirror, mist, shades, tiles, moved, past, latest, ...glow]) t?.free()
+    const target = (factor: number, mode: 'scene' | 'blur', levels = 1, moves = false) =>
+      framebuffer(gl, Math.ceil(canvas.width * factor), Math.ceil(canvas.height * factor), mode, hdr, levels, moves)
+    world = target(share, 'scene', 1, true)
+    shades = target(share, 'blur')
+    moved = target(1, 'blur')
+    // As wide as the longest blur, 1/54 of the height.
+    tiles = framebuffer(gl, Math.ceil(canvas.width / (canvas.height / 54)), 54, 'blur', hdr)
+    glow = [1, 2, 3, 4, 5, 6].map((i) => target(0.5 ** i, 'blur'))
+    developed = target(share, 'blur')
+    past = target(1, 'blur')
+    latest = target(1, 'blur')
+    mirror = target(quality.mirror * share, 'scene', 6)
+    mist = target(0.5 * share, 'blur')
+    stale = true
   }
-  // The first sample is unshifted for immediate interaction. Stationary views
-  // converge using six subpixel offsets. Never reuse pixels after a camera move.
-  const offsets = [
-    [0, 0],
-    [0.335, 0.172],
-    [-0.335, -0.172],
-    [-0.12, 0.355],
-    [0.12, -0.355],
-    [-0.317, 0.285],
-    [0.317, -0.285],
-  ]
+  const { shares } = quality
+  let calm = 0,
+    ceiling = 0
+  /**
+   * Average frame time in milliseconds. Below 60 pictures a second the scene
+   * gets fewer pixels, with clear room to spare it gets them back. A size that
+   * failed soon after such a return is not tried again.
+   */
+  function adapt(time: number) {
+    const now = shares.indexOf(share)
+    let next = now
+    if (time > quality.slow) {
+      // Far too slow: do not lose several more seconds step by step.
+      next = Math.min(now + (time > 2 * quality.slow ? 2 : 1), shares.length - 1)
+      if (calm < 0 && next > now) ceiling = next
+      calm = 0
+    } else if (now > ceiling && time * (shares[now - 1] / share) ** 2 < quality.roomy) {
+      if (++calm > 5) {
+        next = now - 1
+        // Watch the first seconds after a return.
+        calm = -8
+      }
+    } else calm = Math.min(0, calm + 1)
+    if (next === now) return false
+    share = shares[next]
+    resize()
+    return true
+  }
+  const halton = (i: number, base: number) => {
+    let f = 1,
+      r = 0
+    for (; i; i = Math.floor(i / base)) r += (f /= base) * (i % base)
+    return r
+  }
+  // The first sample is unshifted, the others spread evenly over the pixel.
+  const offsets = Array.from({ length: 16 }, (_, i) => (i ? [halton(i, 2) - 0.5, halton(i, 3) - 0.5] : [0, 0]))
+  let clock = 0,
+    tick = 0
+  let priorView = new Matrix4()
+  const priorEye = new Vector3(),
+    priorTurn = new Quaternion()
+  // Seconds since the last frame, 0 while the picture stands still.
+  let elapsed = 0,
+    riding = false
+  store.ride([...lifts.parts, ...subterranean.parts.filter((p) => p.instanceMatrix.usage === DynamicDrawUsage)])
   const floorBounds = [
     new Box3(new Vector3(-22.52, -0.16, -90), new Vector3(22.52, 0.025, 0)),
     new Box3(new Vector3(-30, -0.16, -75), new Vector3(30, 0.025, -45)),
     new Box3(new Vector3(69.95, -0.03, -78.1), new Vector3(94.05, 0.03, -41.9)),
   ]
+  const corner = new Vector4()
+  // Objects outside the outline of the water or the floor cannot appear in it.
+  function mirrored(vp: Matrix4) {
+    let [left, right, bottom, top] = [1, -1, 1, -1]
+    for (const { min, max } of floorBounds) {
+      if (!frustum.intersectsBox(new Box3(min, max))) continue
+      for (let i = 0; i < 8; i++) {
+        corner.set(i & 1 ? min.x : max.x, 0, i & 2 ? min.z : max.z, 1).applyMatrix4(vp)
+        if (corner.w < 0.1) return
+        left = Math.min(left, corner.x / corner.w)
+        right = Math.max(right, corner.x / corner.w)
+        bottom = Math.min(bottom, corner.y / corner.w)
+        top = Math.max(top, corner.y / corner.w)
+      }
+    }
+    if (left >= right) return
+    // Waves bend the picture sideways by a few hundredths.
+    const x0 = Math.max(-1, left - 0.04),
+      x1 = Math.min(1, right + 0.04),
+      y0 = Math.max(-1, bottom - 0.04),
+      y1 = Math.min(1, top + 0.04)
+    if (x0 >= x1 || y0 >= y1) return
+    const crop = new Matrix4().makeScale(2 / (x1 - x0), 2 / (y1 - y0), 1)
+    crop.setPosition(-(x1 + x0) / (x1 - x0), -(y1 + y0) / (y1 - y0), 0)
+    frustum.setFromProjectionMatrix(crop.multiply(vp))
+  }
   const doorBounds = new Box3(new Vector3(29.92, -0.15, -63.55), new Vector3(30.08, 8.53, -56.45))
-  function render(sample = 0, clipWalls = true) {
+  function recentred() {
+    const { x, z } = camera.position
+    if (Math.hypot(x - cityCenter.x, z - cityCenter.z) <= 1060) return false
+    if (Math.hypot(x, z + 45) < 900) cityCenter.set(0, 30, -45)
+    else cityCenter.set(x, elevation(x, z) + 30, z)
+    return true
+  }
+  /** Light for a new hour. In portions, so that the loading bar can move in between. */
+  function* relight() {
+    if (!needsSun) return
+    // The sky comes first: reading it back would otherwise wait for all the shadows.
+    heaven.bake(() => paintSky(new Matrix4(), camera.position, true), fullscreen)
+    yield
+    const elsewhere = recentred()
+    skylineMatrix = shadowMap('skyline')
+    yield
+    if (!roofMatrix || elsewhere) roofMatrix = shadowMap('roof')
+    districtMatrix = shadowMap('city')
+    yield
+    sunMatrix = shadowMap('basilica')
+    yield
+    roomMatrix = shadowMap('windows')
+    needsSun = false
+    relit = true
+    yield
+  }
+  /** A single still sample. Repeated calls with a rising index refine the same view. */
+  const render = (sample = 0, clipWalls = true) => compose(sample, clipWalls, false)
+  /** The next frame of a moving picture. Time is in seconds. */
+  function live(time: number) {
+    elapsed = Math.min(0.1, Math.max(0, time - clock))
+    clock = time
+    riding = store.advance()
+    compose((++tick % 8) + 1, true, true)
+  }
+  function compose(sample: number, clipWalls: boolean, moving: boolean) {
+    for (const _ of relight());
     const { x, z } = camera.position
     const altitude = camera.position.y - elevation(x, z)
     streetLevel = !!ground && altitude < 115
-    if (streetLevel && !sample) for (const layer of layers) layer.update(x, z)
+    if (streetLevel && (moving || !sample)) for (const layer of layers) layer.update(x, z)
     const priorStreet = localShadow
     localShadow = streetLevel && Math.max(Math.abs(x), Math.abs(z + 45)) > 88
     if (
       localShadow &&
-      (needsSun || !priorStreet || Math.hypot(x - streetCenter.x, z - streetCenter.z) > 20)
+      (relit || !priorStreet || Math.hypot(x - streetCenter.x, z - streetCenter.z) > 20)
     ) {
       streetCenter.set(x, elevation(x, z) + 11, z)
       nicheMatrix = shadowMap('street')
@@ -484,7 +777,7 @@ export function engine(
     for (let i = 0; i < porches.length; i++) {
       if (camera.position.distanceTo(porches[i]) + 2 < camera.position.distanceTo(porches[porch])) porch = i
     }
-    if (previous !== porch || needsSun) detailMatrix = shadowMap('entrance')
+    if (previous !== porch || relit) detailMatrix = shadowMap('entrance')
     // The small depth texture resolves millimetre-scale folds and edges.
     // Move it only when close to a different group, not at every camera step.
     const oldRecess = recess
@@ -492,22 +785,12 @@ export function engine(
       const gap = camera.position.distanceTo(p)
       if (gap < 13 && gap + 0.407 < camera.position.distanceTo(recesses[recess])) recess = i
     }
-    if (!localShadow && (oldRecess !== recess || needsSun || priorStreet))
+    if (!localShadow && (oldRecess !== recess || relit || priorStreet))
       nicheMatrix = shadowMap('sculpture')
-    const recenter = Math.hypot(x - cityCenter.x, z - cityCenter.z) > 1060
-    if (recenter) {
-      if (Math.hypot(x, z + 45) < 900) cityCenter.set(0, 30, -45)
-      else cityCenter.set(x, elevation(x, z) + 30, z)
-    }
-    if (needsSun || recenter) {
+    relit = false
+    if (recentred()) {
       skylineMatrix = shadowMap('skyline')
-      if (!roofMatrix || recenter) roofMatrix = shadowMap('roof')
-    }
-    if (needsSun) {
-      districtMatrix = shadowMap('city')
-      sunMatrix = shadowMap('basilica')
-      roomMatrix = shadowMap('windows')
-      needsSun = false
+      roofMatrix = shadowMap('roof')
     }
     // Conserve depth precision at altitude. At 250 m a 9 cm near plane
     // gives only a few depth values between the paving and the road.
@@ -525,9 +808,10 @@ export function engine(
       camera.updateProjectionMatrix()
     }
     camera.updateMatrixWorld()
+    const steady = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     const projection = camera.projectionMatrix.clone()
-    projection.elements[8] += (2 * offsets[sample][0]) / canvas.width
-    projection.elements[9] += (2 * offsets[sample][1]) / canvas.height
+    projection.elements[8] += (2 * offsets[sample][0]) / world.w
+    projection.elements[9] += (2 * offsets[sample][1]) / world.h
     const vp = new Matrix4().multiplyMatrices(projection, camera.matrixWorldInverse)
     const eye = camera.position
     const floorInView = camera.rotation.x < (camera.fov * Math.PI) / 360 + 0.02
@@ -546,23 +830,25 @@ export function engine(
         true,
         tex(),
         clipWalls,
+        moving,
       )
-    // Render every moving frame at full display resolution. Spend the extra
-    // supersampling budget on the six refinements once the camera settles.
-    const world = sample === 0 && native ? native : fine
-    const inverse = view(world, vp, eye, false, mirror.color!, clipWalls)
+    if (reflect) mirror.soften()
+    const inverse = view(world, vp, eye, false, mirror.color!, clipWalls, moving)
     const beams = Math.abs(eye.x) < 36 && eye.y > 0 && eye.y < 42 && eye.z < 2 && eye.z > -92
     if (beams) {
       particles.use()
       lighting(particles, eye)
       particles.mat('vp', vp.elements)
       particles.float('scale', world.h)
+      particles.float('clock', clock)
       gl.bindVertexArray(null)
       gl.depthMask(false)
       gl.enable(gl.BLEND)
-      gl.blendFunc(gl.ONE, gl.ONE)
-      gl.drawArrays(gl.POINTS, 0, 57000)
+      gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE)
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE])
+      gl.drawArrays(gl.POINTS, 0, quality.dust)
       gl.disable(gl.BLEND)
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1])
       gl.depthMask(true)
       mist.bind()
       air.use()
@@ -572,51 +858,106 @@ export function engine(
       air.sampler('depth', 0, world.depth!)
       fullscreen()
     }
-    filter(world.color!, first, 1, 0, 0.79)
-    filter(first.color!, second, 0, 1, 0)
-    filter(second.color!, first, 2, 0, 0)
-    filter(first.color!, second, 0, 2, 0)
-    accumulation.bind()
+    bloom()
+    shades.bind()
+    shade.use()
+    const y = Math.tan((camera.fov * Math.PI) / 360)
+    const toLight = direction.clone().transformDirection(camera.matrixWorldInverse)
+    shade.sampler('frame', 0, world.color!)
+    shade.sampler('depth', 1, world.depth!)
+    shade.v2('pixel', 1 / world.w, 1 / world.h)
+    shade.v2('extent', y * camera.aspect, y)
+    shade.v3('sunView', toLight.x, toLight.y, -toLight.z)
+    shade.float('nearClip', camera.near)
+    shade.float('farClip', camera.far)
+    shade.float('turn', moving ? tick % 64 : sample)
+    fullscreen()
+    developed.bind()
     finishPass.use()
-    if (sample) {
-      gl.enable(gl.BLEND)
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
-    }
     finishPass.float('nearClip', camera.near)
     finishPass.float('farClip', camera.far)
-    finishPass.float('weight', 1 / (sample + 1))
     finishPass.sampler('frame', 0, world.color!)
     finishPass.sampler('depth', 1, world.depth!)
     finishPass.sampler('air', 2, mist.color!)
-    finishPass.sampler('glow', 3, second.color!)
+    finishPass.sampler('glow', 3, glow[0].color!)
+    finishPass.sampler('shade', 4, shades.color!)
     finishPass.int('shafts', Number(beams))
     finishPass.v2('pixel', 1 / world.w, 1 / world.h)
-    const y = Math.tan((camera.fov * Math.PI) / 360)
-    finishPass.v2('extent', y * camera.aspect, y)
     const k = Math.max(
       0,
       Math.min(1, (35 - Math.abs(eye.x)) / 10, (eye.z + 94) / 6, (4 - eye.z) / 6, (47 - eye.y) / 10),
     )
-    finishPass.float('exposure', 0.724 + 0.714 * k * k * (3 - 2 * k))
+    finishPass.float('exposure', 1.5 + 1.2 * k * k * (3 - 2 * k))
     fullscreen()
-    gl.disable(gl.BLEND)
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
-    gl.blitFramebuffer(
-      0,
-      0,
-      canvas.width,
-      canvas.height,
-      0,
-      0,
-      canvas.width,
-      canvas.height,
-      gl.COLOR_BUFFER_BIT,
-      gl.NEAREST,
-    )
+    // Resolve in display space, where a single bright leaf cannot dominate.
+    ;[past, latest] = [latest, past]
+    latest.bind()
+    temporal.use()
+    temporal.sampler('frame', 0, developed.color!)
+    temporal.sampler('depth', 1, world.depth!)
+    temporal.sampler('history', 2, past.color!)
+    temporal.sampler('drift', 3, world.motion!)
+    const reproject = priorView.clone().multiply(steady.clone().invert())
+    temporal.mat('reproject', reproject.elements)
+    temporal.v2('pixel', 1 / world.w, 1 / world.h)
+    temporal.v2('offset', offsets[sample][0], offsets[sample][1])
+    temporal.v2('screenSize', canvas.width, canvas.height)
+    temporal.int('fresh', Number(stale || (!moving && !sample)))
+    temporal.int('still', Number(!moving))
+    temporal.float('weight', moving ? 0.1 : 1 / (sample + 1))
+    fullscreen()
+    let picture = latest
+    // Only a moving camera or lift leaves visible trails.
+    const travelled = eye.distanceTo(priorEye) + 2 * camera.quaternion.angleTo(priorTurn)
+    if (quality.motionBlur && elapsed > 0 && !stale && (travelled > 0.0008 || riding)) {
+      const shutter = Math.min(1.3, 1 / 120 / elapsed)
+      for (const pass of [reach, smear]) {
+        const target = pass === reach ? tiles : moved
+        target.bind()
+        pass.use()
+        pass.sampler('depth', 1, world.depth!)
+        pass.sampler('drift', 3, world.motion!)
+        pass.mat('reproject', reproject.elements)
+        pass.float('shutter', shutter)
+        pass.float('aspect', camera.aspect)
+        pass.float('limit', 1 / 54)
+        if (pass === smear) {
+          pass.sampler('frame', 0, latest.color!)
+          pass.sampler('tiles', 2, tiles.color!)
+          pass.v2('screenSize', canvas.width, canvas.height)
+          pass.float('nearClip', camera.near)
+          pass.float('farClip', camera.far)
+          pass.float('turn', tick % 64)
+        }
+        fullscreen()
+      }
+      picture = moved
+    }
+    priorView = steady
+    priorEye.copy(eye)
+    priorTurn.copy(camera.quaternion)
+    stale = false
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.viewport(0, 0, canvas.width, canvas.height)
+    output.use()
+    output.sampler('frame', 0, picture.color!)
+    fullscreen()
   }
   return {
     render,
+    live,
+    relight,
+    refresh: tex.refresh,
+    /** Resolves once distant objects have their coarser shapes. */
+    simplified,
+    /** Called when better shapes arrive, for a picture that stands still. */
+    onChange: (call: () => void) => (changed = call),
+    adapt,
+    /** Forget the previous picture after a jump to another place. */
+    cut() {
+      stale = true
+      walls.forget()
+    },
     setLift: lifts.set,
     setLowerLift: subterranean.setLowerLift,
     resize,

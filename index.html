@@ -2,7 +2,7 @@
 <html lang="de">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>Sagrada Família · Barcelona</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./src/gallery.css" />
@@ -95,7 +95,7 @@
           </button>
         </div>
       </footer>
-      <div id="tip">Ins Bild klicken zum Umsehen &nbsp; · &nbsp; WASD zum Gehen</div>
+      <div id="tip"><span class="for-mouse">Ins Bild klicken zum Umsehen &nbsp; · &nbsp; WASD zum Gehen</span><span class="for-touch">Ziehen zum Umsehen &nbsp; · &nbsp; Kreis zum Gehen</span></div>
       <div id="look-tip">WASD bewegen &nbsp; · &nbsp; C Stadtkarte &nbsp; · &nbsp; Esc Maus freigeben</div>
     </main>
     <div id="landing-hint" role="status" hidden></div>
@@ -213,7 +213,21 @@
           Eine künstlerische Interpretation der vollendeten Basilika. Die Lichtstimmungen, Skulpturen und
           Straßenzüge sind frei gestaltet.
         </p>
-        <dl>
+        <dl class="for-touch">
+          <dt>Umsehen</dt>
+          <dd>Mit einem Finger ziehen</dd>
+          <dt>Details vergrößern</dt>
+          <dd>Zwei Finger spreizen</dd>
+          <dt>Gehen</dt>
+          <dd>Kreis unten links schieben</dd>
+          <dt>Schneller</dt>
+          <dd>Kreis bis zum Rand schieben</dd>
+          <dt>Steigen und sinken</dt>
+          <dd>Im Flug mit den Pfeilen rechts</dd>
+          <dt>Aufzug und Treppe</dt>
+          <dd>Oben auf den Hinweis tippen</dd>
+        </dl>
+        <dl class="for-mouse">
           <dt>Details vergrößern</dt>
           <dd>Mausrad</dd>
           <dt>Frei umsehen</dt>
@@ -256,11 +270,12 @@
         <p>Mit C öffnest du die Karte. Wähle oben die Oberfläche, die Krypta oder die Metro und klicke auf dein Ziel. B führt dich zu Fuß dorthin. An der Apsis führen zwei Wendeltreppen nach unten. Die Aufzüge bedienst du mit E.</p>
       </section>
     </dialog>
-    <aside role="status">
+    <aside>
       <small>Barcelona</small>
       <h2>Sagrada Família</h2>
-      <progress max="100"></progress>
-      <p>Materialien werden geladen</p>
+      <div id="progress" role="progressbar" aria-label="Ladefortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+      <strong id="percent" aria-hidden="true">0 %</strong>
+      <p role="status">Die Basilika wird aufgebaut</p>
     </aside>
     <script type="module" src="./src/entry.ts"></script>
   </body>

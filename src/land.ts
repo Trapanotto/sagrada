@@ -1,21 +1,32 @@
 // The nave points inland. Distances here are in metres, in the same
 // coordinate system as the street mesh. The coastline is freely composed.
-const { sin, cos, exp, abs, max } = Math
+const { sin, cos, exp, abs, max, min } = Math
 const sq = (x: number) => x * x
 const hill = (x: number, z: number) => exp(-sq(x) - sq(z))
+// Collserola closes the city inland as one long, soft ridge. It is about 300 to
+// 400 m high and reaches 512 m on Tibidabo. Carmel and Rovira stand before it.
+export const tibidabo = { x: -1350, z: -6150 },
+  antenna = { x: -2980, z: -6020 }
 export function terrain(x: number, z: number) {
-  const spine = -4120 + 291 * sin(0.0011 * x) + 142 * sin(0.0047 * x)
-  const undulation =
-    sin(0.0081 * x + 0.0053 * z) +
-    0.573 * sin(0.0173 * x - 0.0192 * z) +
-    0.317 * cos(0.038 * x + 0.031 * z) +
-    0.119 * sin(0.071 * x - 0.061 * z)
-  const ridge = (265 + 44 * undulation + 109 * cos(0.0018 * x)) * exp(-sq((z - spine) / 1253))
-  const summit = 178 * hill((x + 3481) / 774, (z + 4096) / 911)
+  const folds =
+    sin(0.0044 * x + 1.2 * sin(0.0011 * z)) +
+    0.52 * sin(0.0093 * x - 0.0021 * z + 1.7) +
+    0.24 * sin(0.0171 * x + 0.0052 * z)
+  const spine = -6150 + 210 * sin(0.00071 * x + 0.4)
+  const across = (z - spine) / (z > spine ? 1420 : 1100)
+  const flank = exp(-sq(across))
+  // Spurs and ravines run down the slope and fade out along the crest.
+  const ridge = (322 + 37 * cos(0.00087 * x + 0.5) + folds * (9 + 26 * min(1, abs(across)))) * flank
+  const summit = 178 * hill((x - tibidabo.x) / 1050, (z - tibidabo.z) / 820)
+  const antennaHill = 92 * hill((x - antenna.x) / 900, (z - antenna.z) / 760)
+  const balcony = 142 * hill((x + 215) / 620, (z + 4240) / 520)
+  const carmel =
+    196 * hill((x + 520) / 560, (z + 2920) / 430) +
+    178 * hill((x - 640) / 520, (z + 2760) / 400) +
+    96 * hill((x - 1690) / 640, (z + 3020) / 430)
   const coast =
     216 * hill((x + 4637) / 1057, (z - 2210) / 740) + 121 * hill((x - 4921) / 997, (z + 1229) / 876)
-  const distant = (282 + 82 * cos(x * 0.003) + 55 * undulation) * exp(-sq((z + 7138) / 884))
-  return max(-6, ridge + summit + distant + coast + 7.41 * undulation - 28)
+  return max(-6, ridge + summit + antennaHill + balcony + carmel + coast + 2.6 * folds - 28)
 }
 export const beach = (x: number) =>
   2701 + 0.129 * x + 174 * sin(0.0021 * x) + 63 * cos(0.0053 * x) + 318 * exp(-sq((x + 650) / 360))

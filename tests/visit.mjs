@@ -3,15 +3,13 @@ import { watchCamera, checkFlight } from './flight.mjs'
 import { checkMouseLook } from './look.mjs'
 import { checkCity } from './city.mjs'
 import { preview } from 'vite'
-import { mkdirSync, existsSync, readdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import assert from 'node:assert/strict'
-assert.deepEqual(readdirSync('dist/atelier').sort(), [
-  'familia.sgz',
-  'fronts.sgz',
-  'indirect.sgz',
-  'portal.sgz',
-  'portraits.sgz',
-])
+// The build ships the packed files only, not the originals they were made from.
+assert.deepEqual(readdirSync('dist/atelier').sort(), ['indirect.sgz', 'portraits.sgz'])
+assert.ok(!existsSync('dist/materials'))
+for (const [path, size] of Object.entries(JSON.parse(readFileSync('src/sizes.json', 'utf8'))))
+  assert.equal(statSync('dist/pack/' + path).size, size, 'Run node scripts/pack.mjs: ' + path)
 for (const file of readdirSync('dist/assets').filter((name) => name.endsWith('.js'))) {
   assert.doesNotMatch(readFileSync('dist/assets/' + file, 'utf8'), /WebGLRenderer|EffectComposer|N8AOPass/)
 }
@@ -82,17 +80,31 @@ try {
       }
     }
   })
+  await page.evaluateOnNewDocument(() => {
+    window.percents = []
+    addEventListener('DOMContentLoaded', () => {
+      const bar = document.querySelector('#progress')
+      new MutationObserver(() => percents.push(Number(bar.getAttribute('aria-valuenow')))).observe(bar, {
+        attributeFilter: ['aria-valuenow'],
+      })
+    })
+  })
   await page.goto(server.resolvedUrls.local[0])
   await page.waitForSelector('aside[hidden],aside button', { timeout: 60000 })
   assert.equal(await page.$eval('aside', (el) => el.hidden), true, issues.join('\n'))
+  const counts = await page.evaluate(() => window.percents)
+  assert.ok(counts.length > 25, 'The loading bar should move often: ' + counts)
+  assert.ok(counts.every((v, i) => !i || v > counts[i - 1]) && counts.at(-1) === 100, 'Loading ran backwards: ' + counts)
+  // The full scans and the simplified shapes arrive while the visit already runs.
+  await page.waitForSelector('html[data-complete]', { timeout: 60000 })
   const capture = async (n) => {
     await page.evaluate(
       () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
     )
-    // Allow all seven subpixel samples to settle at stationary viewpoints.
+    // Allow all sixteen subpixel samples to settle at stationary viewpoints.
     if (!['-approach', '-doors'].includes(n))
       await page.evaluate(async () => {
-        for (let i = 0; i < 8; i++) await new Promise(requestAnimationFrame)
+        for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame)
       })
     const jpg = await page.screenshot({ path: 'view' + n + '.jpg', quality: 97 })
     console.log(n, await page.$eval('h1', (h) => h.innerText))
@@ -387,11 +399,11 @@ try {
       ['madonna', 'Maria mit Kind'],
       ['kind', 'Das schlafende Kind'],
       ['josef', 'Josef mit Lilienstab'],
-      ['fluegel', 'Engel der Glorie'],
+      ['giebel', 'Giebel des Langhauses'],
       ['passion', 'Passionsportal'],
       ['kreuzweg', 'Kreuztragung'],
-      ['gloria', 'Säulen der Glorie'],
-      ['vorhalle', 'Unter der Vorhalle'],
+      ['gloria', 'Baustelle der Glorie'],
+      ['vorhalle', 'Gerüst am Südportal'],
       ['apsis', 'Chorumgang'],
       ['wasserspeier', 'Schnecke der Apsis'],
       ['fruechte', 'Früchte des Langhauses'],
@@ -418,7 +430,7 @@ try {
       ['glories', 'Stadt am Meer'],
       ['dachmeer', 'Dächer im Abendlicht'],
       ['augen', 'Blick des Harfenisten'],
-      ['andacht', 'Gebet des Engels'],
+      ['trommeln', 'Säulentrommeln'],
       ['schmerz', 'Der Kreuzträger'],
       ['lichtblatt', 'Blätter im Gegenlicht'],
       ['fenstermeer', 'Stadt im Morgenlicht'],

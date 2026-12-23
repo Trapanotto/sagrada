@@ -35,6 +35,7 @@ try {
   const base = server.resolvedUrls.local[0]
   await page.goto(base + '#turm', { timeout: 90000 })
   await page.waitForSelector('aside[hidden]', { timeout: 120000 })
+  await page.waitForSelector('html[data-complete]', { timeout: 120000 })
   await wait('Aufzug')
   await new Promise((r) => setTimeout(r, 700))
   await screenshot('lift')

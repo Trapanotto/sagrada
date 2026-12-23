@@ -37,6 +37,7 @@ try {
     })
     await page.goto(server.resolvedUrls.local[0])
     await page.waitForSelector('aside[hidden]', { timeout: 60000 })
+    await page.waitForSelector('html[data-complete]', { timeout: 60000 })
     const adapter = await page.evaluate(() => {
       const gl = document.querySelector('canvas').getContext('webgl2')
       const ext = gl.getExtension('WEBGL_debug_renderer_info')
@@ -47,14 +48,14 @@ try {
     })
     console.log(adapter)
     for (const [title, button, study] of [
-      ['Langhaus', '#links button:first-child'],
+      ['Langhaus', '#links button[data-index="0"]'],
       ['Portal', '#street'],
       ['Geburtsgruppe', '#group'],
       ['Gesichter', '#closeup'],
       ['Flucht', '#hope'],
       ['Begegnung', '#faith'],
       ['Passionsportal', '#passion', 'Passionsportal'],
-      ['Glorienfassade', '#gloria', 'Säulen der Glorie'],
+      ['Glorienfassade', '#gloria', 'Baustelle der Glorie'],
       ['Garten', '#garten', 'Am Teich'],
     ]) {
       if (title === 'Langhaus') {
@@ -62,10 +63,12 @@ try {
         await page.click('#sun button[data-hour="16.5"]')
         await page.keyboard.press('Escape')
         await page.click('#menu')
+        await page.click('#areas button:nth-child(1)')
       }
       if (button === '#street') {
         await page.click('#menu')
-        await page.click('#links button:nth-child(8)')
+        await page.click('#areas button:nth-child(2)')
+        await page.click('#links button[data-index="7"]')
       }
       if (button === '#group') await page.click('#reliefs')
       if (study) {

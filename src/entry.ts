@@ -9,8 +9,11 @@ import { Gait } from './footfall'
 import { approach, firstLens, viewpoints } from './approach'
 import { walks, type Walk } from './walks'
 import * as T from 'three'
-import { site } from './site'
-import { engine } from './engine/render'
+import { site, breathe } from './site'
+import { meter } from './meter'
+import { light, quality, touch } from './quality'
+import { walkingPad } from './touch'
+import { engine, preparePrograms } from './engine/render'
 import { landing, upperStep } from './levels'
 import { elevation, onLand } from './land'
 import { cityMap } from './cityMap'
@@ -19,16 +22,27 @@ import { lowerGoals, sites, lowerLanding, belowName, shafts, portalZ } from './b
 import { landingPoint, streetHeading } from './teleport'
 import { route, free, slide, studies, cityStarts, minFov } from './route'
 const ui = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
-const progress = ui<HTMLProgressElement>('progress')
+const bar = ui('#progress')
 const status = ui('aside p')
+const loading = meter((percent) => {
+  bar.setAttribute('aria-valuenow', String(percent))
+  ui('#progress i').style.transform = `scaleX(${percent / 100})`
+  ui('#percent').textContent = percent + ' %'
+})
+document.documentElement.classList.toggle('touch', touch)
 const canvas = ui<HTMLCanvasElement>('canvas')
 async function open() {
   const camera = new T.PerspectiveCamera(72, 1, 0.09, 1100)
   camera.rotation.order = 'YXZ'
-  const { scene, palette, fabric, field } = await site((p) => (progress.value = p * 75))
-  status.textContent = 'Gewölbe und Licht werden aufgebaut'
-  progress.value = 84
-  const pipeline = engine(canvas, scene, camera, palette, field, fabric.bounds)
+  // The graphics driver compiles while the scans load and the building goes up.
+  const programs = preparePrograms(canvas)
+  const { scene, palette, fabric, field, refine, close } = await site(loading)
+  status.textContent = 'Licht und Schatten werden berechnet'
+  loading.built(0.7)
+  await breathe()
+  const pipeline = engine(canvas, scene, camera, palette, field, fabric.bounds, programs)
+  loading.built(0.78)
+  await breathe()
   let dirty = true,
     index = 0,
     fly = false
@@ -74,6 +88,8 @@ async function open() {
     if (document.pointerLockElement === canvas) return
     controls.classList.remove('quiet')
     clearTimeout(timeout)
+    // The countdown begins with the visit, not behind the loading screen.
+    if (!ui('aside').hidden) return
     timeout = window.setTimeout(() => controls.classList.add('quiet'), walk ? 12500 : 5200)
   }
   for (const event of ['pointermove', 'keydown', 'focusin', 'click']) addEventListener(event, wake)
@@ -135,6 +151,7 @@ async function open() {
     ui('#mode').title = fly ? 'Leertaste steigt · Strg sinkt · F zum Landen' : 'Fliegen (F)'
     ui('#mode').setAttribute('aria-label', 'Flugmodus')
     ui('#mode').setAttribute('aria-pressed', String(fly))
+    pad?.flying(fly)
     dirty = true
   }
   // The initial approach uses the same horizontal axis and collision solver as walking.
@@ -191,11 +208,13 @@ async function open() {
     if (Math.abs(p.x - 19) < 2.87 && Math.abs(p.z + 6.77) < 2.8)
       return destinations.find((d) => d.index === (level < 7 ? 12 : 14))
   }
+  // Fingers do not need the name of a key.
+  const hint = (text: string) => (touch ? text.replace(/\s*·\s*E$/, '') : text)
   function showPassage() {
     const lift = shaftHere()
     if (carriage || (!escort && !fly && lift >= 0)) {
       passage.hidden = false
-      passage.textContent = carriage
+      const text = carriage
         ? carriage.paused
           ? 'Weiterfahren · E'
           : 'Aufzug   ' + Math.round(level) + ' m   ·   Pause'
@@ -204,10 +223,11 @@ async function open() {
           : lift === 2
             ? 'Aufzug ↓ Metro · E'
             : 'Aufzug ↓ Krypta und Museum · E'
+      passage.textContent = hint(text)
       return
     }
     const offer = escort ? undefined : nearby()
-    const label = escort?.riding
+    const label = hint(escort?.riding
       ? escort.paused
         ? 'Weiterfahren · E'
         : 'Aufzug ↑  ' + Math.round(level) + ' m  ·  Pause'
@@ -219,7 +239,7 @@ async function open() {
               : offer.height === 65
                 ? 'Aufzug ↑ 65 m'
                 : offer.name) + '  ·  E'
-          : ''
+          : '')
     if (passage.hidden !== !label) passage.hidden = !label
     if (label && passage.textContent !== label) passage.textContent = label
   }
@@ -556,14 +576,17 @@ async function open() {
     camera.rotation.x = T.MathUtils.clamp(camera.rotation.x + pitch, -1.564, 1.564)
     dirty = true
   }
-  canvas.onwheel = (e) => {
-    e.preventDefault()
+  const zoom = (factor: number) => {
     if (guided) takeControl()
     frameApproach = false
-    camera.fov = T.MathUtils.clamp(camera.fov * Math.exp(0.001 * e.deltaY), minFov, 89)
+    camera.fov = T.MathUtils.clamp(camera.fov * factor, minFov, 89)
     camera.updateProjectionMatrix()
     tip.hidden = true
     dirty = true
+  }
+  canvas.onwheel = (e) => {
+    e.preventDefault()
+    zoom(Math.exp(0.001 * e.deltaY))
   }
   let tipTimer = 0
   const look = mouseLook(canvas, {
@@ -592,6 +615,7 @@ async function open() {
       const sensitivity = 0.0027 * Math.min(1, Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6))
       rotate(-dx * sensitivity, -dy * sensitivity)
     },
+    zoom: (factor) => zoom(1 / factor),
     fallback() {
       tip.textContent = 'Zum Umsehen mit gedrückter Maustaste ziehen'
       tip.hidden = false
@@ -602,6 +626,7 @@ async function open() {
   function loseFocus() {
     look.release()
     keys.clear()
+    pad?.release()
     if (guided) takeControl()
   }
   addEventListener('blur', loseFocus)
@@ -682,16 +707,28 @@ async function open() {
     }
   })
   addEventListener('keyup', (e) => keys.delete(e.code))
+  const pad = touch ? walkingPad(controls, engage) : undefined
+  pad?.flying(fly)
+  /** The thumb starts walking: same rules as for the arrow keys. */
+  function engage() {
+    if (escort?.riding || carriage) return
+    if (escort) halt()
+    takeControl()
+    showTime(false)
+    tip.hidden = true
+    wake()
+  }
   const pressed = (...list: string[]) => Number(list.some((code) => keys.has(code)))
   function move(dt: number) {
     rotate(dt * (pressed('KeyJ') - pressed('KeyL')), dt * (pressed('KeyI') - pressed('KeyK')))
     const yaw = camera.rotation.y
-    const side = pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft')
-    const fwd = guided ? 1 : pressed('KeyW', 'ArrowUp') - pressed('KeyS', 'ArrowDown')
-    const vertical = fly ? pressed('Space', 'KeyE') - pressed('ControlLeft', 'ControlRight', 'KeyQ') : 0
+    const { thumb } = pad ?? { thumb: { side: 0, forward: 0, climb: 0 } }
+    const side = pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft') + thumb.side
+    const fwd = guided ? 1 : pressed('KeyW', 'ArrowUp') - pressed('KeyS', 'ArrowDown') + thumb.forward
+    const vertical = fly ? pressed('Space', 'KeyE') - pressed('ControlLeft', 'ControlRight', 'KeyQ') + thumb.climb : 0
     const walkingSpeed = guided ? Math.min(2.32, 0.36 + elapsed * 2, Math.sqrt(4 * Math.max(0, p.x))) : 2.05
     const speed =
-      (dt * (fly ? 11 : walkingSpeed) * (pressed('ShiftLeft', 'ShiftRight') ? 3 : 1)) /
+      (dt * (fly ? 11 : walkingSpeed) * (pressed('ShiftLeft', 'ShiftRight') || Math.hypot(thumb.side, thumb.forward) > 0.98 ? 3 : 1)) /
       Math.max(1, Math.hypot(side, fwd, vertical))
     const dx = guided ? -Math.min(p.x, speed) : (side * Math.cos(yaw) - fwd * Math.sin(yaw)) * speed,
       dz = guided ? 0 : (-fwd * Math.cos(yaw) - side * Math.sin(yaw)) * speed
@@ -736,8 +773,25 @@ async function open() {
       if (frameApproach && x <= 0) frameApproach = false
     }
   }
-  let refinement = 0
+  // Frames left until a picture without wind and water has settled.
+  let settling = 0
+  const seen = { position: new T.Vector3(), time: 0, count: 0, pauses: 0 }
   let last = performance.now()
+  // Judge the speed over a second of undisturbed frames.
+  function pace(dt: number) {
+    if (dt > 0.069) {
+      // A single pause means a hidden tab or a jump. Several in a row mean
+      // that the picture is far too large for this device.
+      if (++seen.pauses < 5) return
+      if (pipeline.adapt(100)) dirty = true
+      seen.time = seen.count = seen.pauses = 0
+      return
+    }
+    seen.time += dt
+    if (++seen.count < 60) return
+    if (pipeline.adapt((1000 * seen.time) / seen.count)) dirty = true
+    seen.time = seen.count = seen.pauses = 0
+  }
   function frame(now: number) {
     const dt = Math.min((now - last) / 1000, 0.07)
     const x = p.x,
@@ -767,19 +821,28 @@ async function open() {
           wake()
         }
       }
-    } else if (keys.size || guided) move(dt)
+    } else if (keys.size || guided || pad?.active) move(dt)
     if (dirty || escort) showPassage()
     if (!fly && gait.advance(Math.hypot(p.x - x, p.z - z), dt, audio.step) && !reducedMotion.matches)
       dirty = true
     last = now
-    if (dirty) {
-      fabric.updateDetails(p, camera.fov, canvas.height)
-      audio.follow()
-      if (fly || reducedMotion.matches) pipeline.render()
-      else gait.draw(camera, pipeline.render)
+    const still = reducedMotion.matches
+    if (dirty) settling = 40
+    if (dirty || !still || settling > 0) {
+      if (dirty) {
+        fabric.updateDetails(p, camera.fov, canvas.height * quality.detail)
+        audio.follow()
+      }
+      // Do not blend two places after a jump on the map or in the menus.
+      if (seen.position.distanceTo(p) > 4) pipeline.cut()
+      seen.position.copy(p)
+      const draw = () => pipeline.live(still ? 0 : now / 1000)
+      if (fly || still) draw()
+      else gait.draw(camera, draw)
       dirty = false
-      refinement = 1
-    } else if (refinement > 0 && refinement < pipeline.samples) pipeline.render(refinement++)
+      settling--
+      pace(dt)
+    }
     requestAnimationFrame(frame)
   }
   const resize = () => {
@@ -917,11 +980,35 @@ async function open() {
   )
   addEventListener('hashchange', openLink)
   openLink()
-  progress.value = 98
-  await new Promise(requestAnimationFrame)
+  pipeline.onChange(() => (dirty = true))
+  await programs.ready()
+  loading.built(0.85)
+  await breathe()
+  let lit = 0
+  for (const _ of pipeline.relight()) {
+    loading.built(0.85 + 0.03 * ++lit)
+    await breathe()
+  }
+  // A phone should not have to draw every distant ornament in full, even for a moment.
+  if (light) await pipeline.simplified
   frame(performance.now())
+  loading.finish()
   ui('aside').hidden = true
   wake()
+  const { dataset } = document.documentElement
+  pipeline.simplified
+    .then(() =>
+      refine((texture, image) => {
+        pipeline.refresh(texture, image)
+        dirty = true
+      }),
+    )
+    // Without the full scans the visit goes on with the smaller ones.
+    .catch(console.warn)
+    .finally(() => {
+      close()
+      dataset.complete = ''
+    })
   tipTimer = window.setTimeout(() => (tip.hidden = true), 7300)
 }
 canvas.addEventListener('webglcontextlost', (e) => {

@@ -1,5 +1,7 @@
+import { contents, type Source } from './unpack'
 import { familySculpture } from './familia'
 import * as T from 'three'
+import { smooth } from './normals'
 import type { Palette } from './atelier'
 import { type Fabric, type XYZ } from './fabric'
 
@@ -10,10 +12,9 @@ interface Piece {
   count: number
   indices: number
 }
-export async function stoneworks(response: Response, familyResponse: Response) {
-  const family = await familySculpture(familyResponse)
-  if (!response.ok || !response.body) throw Error('Portal fehlt')
-  const data = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+export async function stoneworks(source: Source, familySource: Source) {
+  const family = await familySculpture(familySource)
+  const data = await contents(source, 'Portal fehlt')
   const end = new DataView(data).getUint32(0, true) + 4
   const manifest = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, end - 4)))
   if (manifest.version !== 2) throw Error('Unbekannte Portalversion')
@@ -31,7 +32,7 @@ export async function stoneworks(response: Response, familyResponse: Response) {
       for (let k = 0; k < 3; k++) color[3 * i + k] = packed[4 * i + k] / 204
     cursor += packed.byteLength
     shape.setAttribute('color', new T.BufferAttribute(color, 3))
-    shape.computeVertexNormals()
+    smooth(shape)
     return { part, shape }
   })
   if (cursor !== data.byteLength) throw Error('Beschädigtes Portal')
@@ -48,24 +49,9 @@ export async function stoneworks(response: Response, familyResponse: Response) {
       else
         for (const s of [-1, 1]) {
           if (part.group === 'Tortuga') f.add(mat, shape, point(3.8 * s, 0, 5), [1, 1, 1], yaw - 0.636 * s)
-          else if (part.group === 'Reed') {
-            for (let i = 1; i < 5; i++) {
-              const start = point(s * (3.8 + i * 2.84), 0, 5)
-              const dir = new T.Vector3(...point(s * (2.1 + i * 2.6), 15 - i * 0.68, 1.1)).sub(
-                new T.Vector3(...start),
-              )
-              const length = dir.length()
-              f.add(
-                mat,
-                shape,
-                start,
-                [1, length / 14.01, 1],
-                new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize()),
-              )
-            }
-          } else {
+          else if (part.group !== 'Reed') {
             const foot = point(3.8 * s, 1.18, 5)
-            const dir = new T.Vector3(...point(2.1 * s, 15, 1.1)).sub(new T.Vector3(...foot))
+            const dir = new T.Vector3(...point(3.8 * s, 15.4, 4.9)).sub(new T.Vector3(...foot))
             const length = dir.length()
             f.add(
               mat,

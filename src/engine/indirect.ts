@@ -1,4 +1,6 @@
+import { contents, type Source } from '../unpack'
 import type { XYZ } from '../fabric'
+import { unbound } from './device'
 
 // A linear texture containing the six hemispherical irradiances at every grid point.
 // The file stores sqrt irradiance to preserve the low end of the light in the nave.
@@ -9,9 +11,8 @@ export interface Field {
   pixels: Uint8Array
   peak: number
 }
-export async function readField(response: Response): Promise<Field> {
-  if (!response.ok || !response.body) throw Error('Lichtdaten fehlen')
-  const buffer = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+export async function readField(source: Source): Promise<Field> {
+  const buffer = await contents(source, 'Lichtdaten fehlen')
   const end = 4 + new DataView(buffer).getUint32(0, true)
   const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, end - 4)))
   const pixels = new Uint8Array(buffer, end)
@@ -25,6 +26,7 @@ export function uploadField(gl: WebGL2RenderingContext, field: Field) {
     t = gl.TEXTURE_3D
   gl.activeTexture(gl.TEXTURE0 + 9)
   gl.bindTexture(t, tex)
+  unbound()
   gl.texParameteri(t, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
   gl.texParameteri(t, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
   for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R])

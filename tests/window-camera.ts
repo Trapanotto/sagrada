@@ -2,16 +2,19 @@ import { approach } from '../src/approach'
 import { route, studies } from '../src/route'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { site } from '../src/site'
+import { meter } from '../src/meter'
 import { engine } from '../src/engine/render'
 
 // Follow points on the same panes as the eye moves. Do not sample the
 // 38 mm horizontal glazing bar itself, centred at 15 m.
 export async function sweepWindows() {
-  const { palette, scene, fabric, field } = await site(() => {})
+  const { palette, scene, fabric, field } = await site(meter(() => {}))
   const camera = new PerspectiveCamera(35, 16 / 9, 0.09, 1100)
   const canvas = document.createElement('canvas')
   const renderer = engine(canvas, scene, camera, palette, field)
   renderer.resize(1280, 720)
+  // Shapes that get simpler halfway would look like a flicker.
+  await renderer.simplified
   const gl = canvas.getContext('webgl2')!
   const pictures: Record<string, string> = {}
   const ranges: number[] = []

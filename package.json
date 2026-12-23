@@ -14,7 +14,8 @@
     "bench": "node tests/benchmark.mjs",
     "reference": "node blender/reference.mjs",
     "atelier": "node blender/reference.mjs --bake",
-    "comparison": "node tests/comparison.mjs"
+    "comparison": "node tests/comparison.mjs",
+    "pack": "node scripts/pack.mjs"
   },
   "dependencies": {
     "three": "0.175.0"

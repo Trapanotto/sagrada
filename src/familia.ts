@@ -1,4 +1,6 @@
+import { contents, type Source } from './unpack'
 import * as T from 'three'
+import { smooth } from './normals'
 import { distantGeometry } from './fabric'
 
 interface Level {
@@ -8,14 +10,13 @@ interface Level {
 
 // The two meshes have independent vertices. UV (0, 0) is reserved for
 // parts without a portrait chart, including the hands and all textiles.
-export async function familySculpture(response: Response) {
-  if (!response.ok || !response.body) throw Error('Geburtsrelief fehlt')
-  const data = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+export async function familySculpture(source: Source) {
+  const data = await contents(source, 'Geburtsrelief fehlt')
   let at = new DataView(data).getUint32(0, true) + 4
   const { version, levels, width, height } = JSON.parse(
     new TextDecoder().decode(new Uint8Array(data, 4, at - 4)),
   )
-  if (version !== 1 || levels.length !== 2 || height !== 3 * width) throw Error('Unbekanntes Geburtsrelief')
+  if (version !== 1 || !levels.length || height !== 3 * width) throw Error('Unbekanntes Geburtsrelief')
   const [near, far] = (levels as Level[]).map(({ count, indices }) => {
     const geometry = new T.BufferGeometry()
     geometry.name = 'Heilige Familie'
@@ -36,13 +37,13 @@ export async function familySculpture(response: Response) {
     }
     geometry.setAttribute('color', new T.BufferAttribute(color, 3))
     geometry.setAttribute('uv', new T.BufferAttribute(uv, 2))
-    geometry.computeVertexNormals()
+    smooth(geometry)
     return geometry
   })
   if (at + width * height * 4 !== data.byteLength) throw Error('Beschädigte Detailkarte')
   const atlas = new T.DataTexture(new Uint8Array(data, at), width, height)
   atlas.name = 'Familia • object normals, depth, cavity'
   near.userData.detail = 31
-  distantGeometry.set(near, far)
+  if (far) distantGeometry.set(near, far)
   return { near, atlas }
 }

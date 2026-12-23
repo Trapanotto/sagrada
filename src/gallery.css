@@ -479,10 +479,28 @@ aside h2 {
 aside p {
   font-size: 14px;
 }
-progress {
-  accent-color: var(--gold);
+#progress {
   height: 5px;
-  width: 260px;
+  width: min(300px, 72vw);
+  margin-top: 6px;
+  border-radius: 5px;
+  background: #ffedc526;
+  overflow: hidden;
+}
+#progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gold);
+  transform: scaleX(0);
+  transform-origin: left;
+  /* Runs on the compositor, so it stays smooth while the page is busy. */
+  transition: transform 0.35s ease-out;
+}
+#percent {
+  font: 600 22px/1.7 system-ui;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
 }
 #dots .current circle {
   fill: #c4974b;
@@ -1052,4 +1070,94 @@ dialog:has(#foot:not([hidden])) {
   #arrival button {
     padding: 0 11px;
   }
+}
+
+/* Fingers instead of a mouse */
+html:not(.touch) .for-touch,
+html.touch .for-mouse {
+  display: none;
+}
+button {
+  touch-action: manipulation;
+}
+#pad,
+#climb {
+  position: absolute;
+  bottom: calc(var(--space) + var(--foot) + env(safe-area-inset-bottom));
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#pad {
+  left: calc(var(--space) + env(safe-area-inset-left));
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  border: 1px solid #ffedc55c;
+  background: #1a130d52;
+  display: grid;
+  place-items: center;
+}
+#pad span {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #ffedc5a6;
+  box-shadow: 0 2px 12px #0007;
+}
+#climb {
+  right: calc(var(--space) + env(safe-area-inset-right));
+  display: grid;
+  gap: 10px;
+}
+#climb button {
+  width: 56px;
+  height: 56px;
+  font-size: 22px;
+  justify-content: center;
+  border: 1px solid #ffedc55c;
+  background: #1a130d7a;
+  touch-action: none;
+}
+html.touch footer {
+  bottom: calc(var(--space) + env(safe-area-inset-bottom));
+}
+html.touch #tip {
+  display: block;
+  bottom: calc(var(--space) + var(--foot) + 140px);
+}
+html.touch kbd {
+  display: none;
+}
+/* Height of the controls below the walking pad. */
+html.touch {
+  --foot: 158px;
+}
+@media (min-width: 821px) {
+  html.touch {
+    --foot: 48px;
+  }
+}
+@media (min-width: 551px) and (max-width: 820px) {
+  html.touch {
+    --foot: 104px;
+  }
+}
+#pad,
+#climb,
+html.touch main > * {
+  transition: opacity 0.5s;
+}
+/* The picture clears after a while, but the pad stays where the thumb expects it. */
+html.touch main.quiet:not(:focus-within, :has(#sun:not([hidden]))) {
+  opacity: 1;
+  background: none;
+}
+html.touch main.quiet:not(:has(#sun:not([hidden]))) > :not(#pad, #climb, #passage) {
+  opacity: 0;
+}
+html.touch main.quiet :is(#pad, #climb) {
+  opacity: 0.55;
 }

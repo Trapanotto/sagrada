@@ -23,6 +23,8 @@ void streetFinish(inout vec3 color,inout vec3 normal,inout float roughness){
         float wear=old+.19*subsoil;
         color*=mix(vec3(.69,.72,.77),vec3(1.38,1.32,1.19),smoothstep(.27,1.03,wear));
         color*=1.+close*(.47*(specks-.5)+.28*(subsoil-.5));
+        // Weathered bitumen is grey. The scan was taken on dusty ground.
+        color=mix(color,dot(color,vec3(.3,.56,.14))*vec3(.98,1.,1.035),.93)*.66;
         roughness=clamp(roughness+.22*(wear-.76),.36,.98);
         return;
     }

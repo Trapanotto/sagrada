@@ -1,8 +1,18 @@
 import { DynamicDrawUsage, DataTexture, Matrix4, Sphere, type Frustum } from 'three'
-import type { BufferAttribute, InstancedMesh, Texture } from 'three'
+import type { BufferAttribute, BufferGeometry, InstancedMesh, Texture, Vector3 } from 'three'
+import { helpers, levelsOf, type Level } from './levels'
+import { quality } from '../quality'
 import { SRGBColorSpace, MirroredRepeatWrapping, RepeatWrapping, HalfFloatType } from 'three'
 
 type GL = WebGL2RenderingContext
+
+// The texture on each unit. Whoever binds one directly must call unbound().
+const bound: (WebGLTexture | undefined)[] = []
+let active = -1
+export function unbound() {
+  bound.length = 0
+  active = -1
+}
 
 export function program(gl: GL, vertex: string, fragment: string) {
   const id = gl.createProgram()!
@@ -21,7 +31,12 @@ export function program(gl: GL, vertex: string, fragment: string) {
     gl.deleteShader(shader)
   }
   gl.linkProgram(id)
-  if (!gl.getProgramParameter(id, gl.LINK_STATUS)) {
+  // Asking for the status waits for the compiler. Leave that until the
+  // first use, so that all programs can be compiled side by side.
+  let checked = false
+  function check() {
+    checked = true
+    if (gl.getProgramParameter(id, gl.LINK_STATUS)) return
     const logs = gl
       .getAttachedShaders(id)
       ?.map((s) => gl.getShaderInfoLog(s))
@@ -33,26 +48,68 @@ export function program(gl: GL, vertex: string, fragment: string) {
     if (!locations.has(name)) locations.set(name, gl.getUniformLocation(id, name))
     return locations.get(name)!
   }
+  // Every call crosses into the browser's graphics process. A frame repeats
+  // most of its settings, so send only what differs from the last value.
+  const values = new Map<string, [number, number, number]>()
+  function changed(name: string, a: number, b = 0, c = 0) {
+    const old = values.get(name)
+    if (!old) values.set(name, [a, b, c])
+    else if (old[0] === a && old[1] === b && old[2] === c) return false
+    else {
+      old[0] = a
+      old[1] = b
+      old[2] = c
+    }
+    return true
+  }
+  const parallel = gl.getExtension('KHR_parallel_shader_compile')
   return {
-    use: () => gl.useProgram(id),
-    int: (k: string, v: number) => gl.uniform1i(uniform(k), v),
-    float: (k: string, v: number) => gl.uniform1f(uniform(k), v),
-    v2: (k: string, a: number, b: number) => gl.uniform2f(uniform(k), a, b),
-    v3: (k: string, a: number, b: number, c: number) => gl.uniform3f(uniform(k), a, b, c),
+    ready: () => !parallel || !!gl.getProgramParameter(id, parallel.COMPLETION_STATUS_KHR),
+    use: () => {
+      if (!checked) check()
+      gl.useProgram(id)
+    },
+    int: (k: string, v: number) => {
+      if (changed(k, v)) gl.uniform1i(uniform(k), v)
+    },
+    float: (k: string, v: number) => {
+      if (changed(k, v)) gl.uniform1f(uniform(k), v)
+    },
+    v2: (k: string, a: number, b: number) => {
+      if (changed(k, a, b)) gl.uniform2f(uniform(k), a, b)
+    },
+    v3: (k: string, a: number, b: number, c: number) => {
+      if (changed(k, a, b, c)) gl.uniform3f(uniform(k), a, b, c)
+    },
     mat: (k: string, v: Float32List) => gl.uniformMatrix4fv(uniform(k), false, v),
     sampler: (name: string, unit: number, t: WebGLTexture) => {
-      gl.activeTexture(gl.TEXTURE0 + unit)
-      gl.bindTexture(gl.TEXTURE_2D, t)
-      gl.uniform1i(uniform(name), unit)
+      if (bound[unit] !== t) {
+        if (active !== unit) gl.activeTexture(gl.TEXTURE0 + unit)
+        active = unit
+        gl.bindTexture(gl.TEXTURE_2D, t)
+        bound[unit] = t
+      }
+      if (changed(name, unit)) gl.uniform1i(uniform(name), unit)
     },
   }
 }
 
+/** How large one metre appears in a view. Shadow maps keep the same scale at every distance. */
+export type Lens = { eye: Vector3; pixels: number; parallel: boolean }
+
+/** How far the eye may move, in metres, before objects are chosen anew. */
+export const stride = 0.32
+type Slot = 'eye' | 'mirror' | 'shadow'
 // Share geometry and per-cell transform buffers between VAOs for the three LODs.
-export function geometryStore(gl: GL) {
+export function geometryStore(gl: GL, changed: () => void = () => {}) {
+  // Coarser versions arrive from other threads. Then every choice is renewed.
+  let edition = 0
+  const helper = helpers(() => {
+    edition++
+    changed()
+  })
   const buffers = new WeakMap<BufferAttribute, WebGLBuffer>()
   const versions = new WeakMap<BufferAttribute, number>()
-  const layout = new WeakMap<InstancedMesh, Map<number, WebGLVertexArrayObject>>()
   function bind(target: number, attr: BufferAttribute) {
     let buffer = buffers.get(attr)
     if (!buffer) {
@@ -63,70 +120,243 @@ export function geometryStore(gl: GL) {
     } else gl.bindBuffer(target, buffer)
   }
   gl.vertexAttrib3f(3, 1, 1, 1)
-  // A second, conservative cull inside large cells. Retain the matrices on the
-  // CPU so the camera, mirror and shadow views can compact independently.
-  const ranges = new WeakMap<InstancedMesh, { spheres: Sphere[]; packed: Float32Array }>()
-  function subset(mesh: InstancedMesh) {
-    let part = ranges.get(mesh)
-    if (!part) {
-      const g = mesh.geometry
-      if (!g.boundingSphere) g.computeBoundingSphere()
-      const matrix = new Matrix4()
-      const spheres = Array.from({ length: mesh.count }, (_, i) => {
-        mesh.getMatrixAt(i, matrix)
-        return g.boundingSphere!.clone().applyMatrix4(matrix)
-      })
-      part = { spheres, packed: new Float32Array(mesh.count * 16) }
-      ranges.set(mesh, part)
+  gl.vertexAttribI4ui(8, 0, 0, 0, 0)
+  // A second, conservative cull inside each cell. The copies of an object form a
+  // tree of neighbours. A branch outside the view is skipped at once, a distant
+  // one is accepted as one block, and only what is close is looked at in detail.
+  type Part = {
+    /** Place of the first matrix in the store. They follow in the order of the tree. */
+    base: number
+    bucket: Bucket
+    /** Centre, radius, largest radius of a single copy, typical reference size. */
+    bounds: Float32Array
+    /** First copy, end of the copies, next branch when this one is done, whether it may be taken whole. */
+    nodes: Uint32Array
+    levels: Level[]
+    /** What this pass draws, and what the eye and the mirror chose last. */
+    now: Choice
+    kept: Partial<Record<Slot, Choice>>
+    id: number
+  }
+  type Choice = {
+    /** Runs of visible copies as first, end and level of detail. */
+    picks: number[]
+    tally: number[]
+    view?: View
+  }
+  /** Everything that one draw call per level of detail can cover. */
+  type Bucket = {
+    mesh: InstancedMesh
+    shape: BufferGeometry
+    /** Written every frame by the scene itself. */
+    moving: boolean
+    holes: boolean
+    members: Part[]
+    frame: number
+    from: number[]
+    count: number[]
+  }
+  /** The camera a choice was made for. */
+  type View = { planes: Float32Array; x: number; y: number; z: number; pixels: number; strict: boolean; checked: number; state: number; edition: number }
+  const blank = (): Choice => ({ picks: [], tally: [0, 0, 0, 0, 0, 0, 0, 0] })
+  let serial = 0
+  const ranges = new WeakMap<InstancedMesh, Map<number, Part>>()
+  const matrix = new Matrix4()
+  const sphere = new Sphere()
+  // All matrices rest in one texture. A frame sends only the numbers of the
+  // visible copies, a sixteenth of the data.
+  const across = 512
+  let rows = 512,
+    used = 0,
+    dirty = Infinity
+  let matrices = new Float32Array(across * rows * 16)
+  let shelf: WebGLTexture | undefined
+  const shelfUnit = 16
+  function reserve(n: number) {
+    const base = used
+    used += n
+    if (used > across * rows) {
+      while (used > across * rows) rows *= 2
+      const larger = new Float32Array(across * rows * 16)
+      larger.set(matrices)
+      matrices = larger
+      gl.deleteTexture(shelf ?? null)
+      shelf = undefined
     }
+    dirty = Math.min(dirty, base)
+    return base
+  }
+  function shelve() {
+    gl.activeTexture(gl.TEXTURE0 + shelfUnit)
+    unbound()
+    if (!shelf) {
+      shelf = gl.createTexture()!
+      gl.bindTexture(gl.TEXTURE_2D, shelf)
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, across * 4, rows)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+      dirty = 0
+    } else gl.bindTexture(gl.TEXTURE_2D, shelf)
+    const first = Math.floor(dirty / across),
+      last = Math.ceil(used / across)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, first, across * 4, last - first, gl.RGBA, gl.FLOAT, matrices, first * across * 16)
+    dirty = Infinity
+  }
+  const buckets = new Map<string, Bucket>()
+  function bucketFor(mesh: InstancedMesh, g: BufferGeometry, holes: boolean, moving: boolean) {
+    const key = [g.id, (mesh.material as { id: number }).id, holes, moving && mesh.id].join()
+    let b = buckets.get(key)
+    if (!b) buckets.set(key, (b = { mesh, shape: g, moving, holes, members: [], frame: -1, from: [], count: [] }))
+    return b
+  }
+  const chosen: Bucket[] = []
+  function enlist(b: Bucket, part?: Part) {
+    if (b.frame !== frame) {
+      b.frame = frame
+      b.members.length = 0
+      chosen.push(b)
+    }
+    if (part) b.members.push(part)
+  }
+  // Parts of the lifts, with the matrices of the previous frame.
+  const rides = new Map<InstancedMesh, { buffer: WebGLBuffer; last: Float32Array; version: number; moved: boolean }>()
+  const movers = new WeakMap<InstancedMesh, Map<number, Bucket>>()
+  function subset(mesh: InstancedMesh, g: BufferGeometry, holes: boolean) {
+    let parts = ranges.get(mesh)
+    if (!parts) ranges.set(mesh, (parts = new Map()))
+    let part = parts.get(g.id)
+    if (!part) parts.set(g.id, (part = clusters(mesh, g, holes)))
     return part
   }
-  return (mesh: InstancedMesh, frustum: Frustum, hidden?: (bound: Sphere) => boolean) => {
-    const g = mesh.geometry
-    let count = mesh.count
-    const size = g.index?.count ?? g.attributes.position.count
-    const dynamic = mesh.instanceMatrix.usage === DynamicDrawUsage
-    if (dynamic && versions.get(mesh.instanceMatrix) !== mesh.instanceMatrix.version) {
-      bind(gl.ARRAY_BUFFER, mesh.instanceMatrix)
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, mesh.instanceMatrix.array as BufferSource)
-      versions.set(mesh.instanceMatrix, mesh.instanceMatrix.version)
+  function clusters(mesh: InstancedMesh, g: BufferGeometry, holes: boolean): Part {
+    if (!g.boundingSphere) g.computeBoundingSphere()
+    const { levels, rod } = levelsOf(g, helper)
+    const n = mesh.count
+    const each = new Float32Array(n * 5)
+    for (let i = 0; i < n; i++) {
+      mesh.getMatrixAt(i, matrix)
+      sphere.copy(g.boundingSphere!).applyMatrix4(matrix)
+      const e = matrix.elements
+      const size = rod ? Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[8], e[9], e[10])) : sphere.radius
+      each.set([sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius, size], i * 5)
     }
-    const compact = !dynamic && mesh.count > 3 && (size > 120 || (size > 36 && mesh.count > 300))
-    if (compact) {
-      const { spheres, packed } = subset(mesh)
-      const elements = mesh.instanceMatrix.array
-      count = 0
-      for (let i = 0; i < spheres.length; i++) {
-        if (!frustum.intersectsSphere(spheres[i]) || hidden?.(spheres[i])) continue
-        for (let k = 0; k < 16; k++) packed[count * 16 + k] = elements[i * 16 + k]
-        count++
+    const order: number[] = [],
+      nodes: number[] = [],
+      bounds: number[] = []
+    // Depth first, so every branch covers one unbroken run of copies.
+    const grow = (ids: number[]) => {
+      const low = [Infinity, Infinity, Infinity],
+        high = [-Infinity, -Infinity, -Infinity]
+      let widest = 0,
+        largest = 0,
+        smallest = Infinity
+      for (const i of ids) {
+        for (let k = 0; k < 3; k++) {
+          low[k] = Math.min(low[k], each[i * 5 + k])
+          high[k] = Math.max(high[k], each[i * 5 + k])
+        }
+        widest = Math.max(widest, each[i * 5 + 3])
+        largest = Math.max(largest, each[i * 5 + 4])
+        smallest = Math.min(smallest, each[i * 5 + 4])
       }
-      if (!count) return
-      bind(gl.ARRAY_BUFFER, mesh.instanceMatrix)
-      gl.bufferData(gl.ARRAY_BUFFER, packed, gl.STREAM_DRAW, 0, count * 16)
+      const center = low.map((v, k) => (v + high[k]) / 2)
+      let radius = 0
+      for (const i of ids)
+        radius = Math.max(
+          radius,
+          each[i * 5 + 3] +
+            Math.hypot(each[i * 5] - center[0], each[i * 5 + 1] - center[1], each[i * 5 + 2] - center[2]),
+        )
+      const compact = ids.length <= 64 && radius <= Math.max(1.2, 1.5 * widest)
+      const alike = largest <= 2 * Math.max(smallest, 0.0001)
+      const leaf = ids.length === 1 || (compact && alike)
+      const at = nodes.length
+      nodes.push(order.length, order.length + ids.length, 0, leaf ? 2 : alike ? 1 : 0)
+      bounds.push(...center, radius * 1.00001, widest, Math.sqrt(largest * smallest))
+      if (leaf) order.push(...ids)
+      else {
+        let key = 4
+        if (!compact) {
+          const spans = low.map((v, k) => high[k] - v)
+          key = spans.indexOf(Math.max(...spans))
+        }
+        ids.sort((a, b) => each[a * 5 + key] - each[b * 5 + key])
+        const half = ids.length >> 1
+        grow(ids.slice(0, half))
+        grow(ids.slice(half))
+      }
+      nodes[at + 2] = nodes.length / 4
     }
-    let variants = layout.get(mesh)
-    if (!variants) layout.set(mesh, (variants = new Map()))
-    let vao = variants.get(g.id)
-    if (!vao) {
-      vao = gl.createVertexArray()!
-      gl.bindVertexArray(vao)
-      variants.set(g.id, vao)
-      for (const [i, name] of ['position', 'normal', 'uv', 'color'].entries()) {
-        const attr = g.attributes[name] as BufferAttribute
-        if (!attr) continue
-        bind(gl.ARRAY_BUFFER, attr)
-        gl.enableVertexAttribArray(i)
-        gl.vertexAttribPointer(i, attr.itemSize, gl.FLOAT, false, 0, 0)
-      }
+    if (n) grow(Array.from({ length: n }, (_, i) => i))
+    const source = mesh.instanceMatrix.array
+    const base = reserve(n)
+    order.forEach((i, to) => {
+      for (let k = 0; k < 16; k++) matrices[(base + to) * 16 + k] = source[i * 16 + k]
+    })
+    return {
+      base,
+      bucket: bucketFor(mesh, g, holes, false),
+      bounds: new Float32Array(bounds),
+      nodes: new Uint32Array(nodes),
+      levels,
+      now: blank(),
+      kept: {},
+      id: serial++,
+    }
+  }
+  // The visible copies of all objects in a pass go to the card in one upload.
+  // Separate buffers would cost the driver more time than drawing them.
+  let arena = new Uint32Array(131072)
+  let filled = 0
+  const shared = gl.createBuffer()!
+  type Layout = { vao: WebGLVertexArrayObject; from: number }
+  const own = new WeakMap<InstancedMesh, Map<number, Layout>>()
+  const pooled = new Map<number, Layout>()
+  function vertexArray(mesh: InstancedMesh, g: BufferGeometry, pool: boolean) {
+    let variants = pool ? pooled : own.get(mesh)
+    if (!variants) own.set(mesh, (variants = new Map()))
+    const known = variants.get(g.id)
+    if (known) {
+      gl.bindVertexArray(known.vao)
+      return known
+    }
+    const layout: Layout = { vao: gl.createVertexArray()!, from: 0 }
+    gl.bindVertexArray(layout.vao)
+    variants.set(g.id, layout)
+    for (const [i, name] of ['position', 'normal', 'uv', 'color'].entries()) {
+      const attr = g.attributes[name] as BufferAttribute
+      if (!attr) continue
+      bind(gl.ARRAY_BUFFER, attr)
+      gl.enableVertexAttribArray(i)
+      gl.vertexAttribPointer(i, attr.itemSize, gl.FLOAT, false, 0, 0)
+    }
+    if (pool) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, shared)
+      gl.enableVertexAttribArray(8)
+      gl.vertexAttribIPointer(8, 1, gl.UNSIGNED_INT, 0, 0)
+      gl.vertexAttribDivisor(8, 1)
+    } else {
       bind(gl.ARRAY_BUFFER, mesh.instanceMatrix)
       for (let i = 0; i < 4; i++) {
         gl.enableVertexAttribArray(4 + i)
         gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, 64, i * 16)
         gl.vertexAttribDivisor(4 + i, 1)
       }
-      if (g.index) bind(gl.ELEMENT_ARRAY_BUFFER, g.index)
-    } else gl.bindVertexArray(vao)
+      const ride = rides.get(mesh)
+      if (ride) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, ride.buffer)
+        for (let i = 0; i < 4; i++) {
+          gl.enableVertexAttribArray(9 + i)
+          gl.vertexAttribPointer(9 + i, 4, gl.FLOAT, false, 64, i * 16)
+          gl.vertexAttribDivisor(9 + i, 1)
+        }
+      }
+    }
+    if (g.index) bind(gl.ELEMENT_ARRAY_BUFFER, g.index)
+    return layout
+  }
+  function emit(g: BufferGeometry, count: number) {
     if (g.index)
       gl.drawElementsInstanced(
         gl.TRIANGLES,
@@ -137,12 +367,253 @@ export function geometryStore(gl: GL) {
       )
     else gl.drawArraysInstanced(gl.TRIANGLES, 0, g.attributes.position.count, count)
   }
+  const planes = new Float32Array(24)
+  /** Line up the chosen copies, all of one shape and level next to each other. */
+  function arrange() {
+    for (const b of chosen) {
+      if (b.moving) continue
+      cursor.fill(0)
+      let total = 0
+      for (const { now } of b.members)
+        for (let i = 0; i < 8; i++) {
+          cursor[i] += now.tally[i]
+          total += now.tally[i]
+        }
+      if (filled + total > arena.length) {
+        const larger = new Uint32Array(Math.max(arena.length * 2, filled + total))
+        larger.set(arena)
+        arena = larger
+      }
+      for (let i = 0; i < 8; i++) {
+        b.from[i] = filled
+        b.count[i] = cursor[i]
+        filled += cursor[i]
+        cursor[i] = b.from[i]
+      }
+      for (const { now, base } of b.members)
+        for (let i = 0, { picks } = now; i < picks.length; i += 3) {
+          let to = cursor[picks[i + 2]]
+          for (let k = picks[i]; k < picks[i + 1]; k++) arena[to++] = base + k
+          cursor[picks[i + 2]] = to
+        }
+    }
+  }
+  const cursor = [0, 0, 0, 0, 0, 0, 0, 0]
+  // Between two frames hardly anything changes. A choice covers a little more
+  // than the view, up to this turn in radians and this step in metres, and
+  // serves until the camera leaves that margin. Past half of it the objects
+  // renew their choice in turn, so that the work never falls on one frame.
+  const turn = 0.05
+  let slot: Slot | undefined
+  let current: View | undefined
+  let frame = 0
+  /** 0 = good, 1 = due soon, 2 = outside its margin. */
+  function judge(v: View) {
+    if (v.checked === frame) return v.state
+    v.checked = frame
+    const c = current!
+    const step = Math.hypot(v.x - c.x, v.y - c.y, v.z - c.z)
+    let use = v.edition !== edition || v.pixels !== c.pixels || (v.strict && step > 0) ? 2 : step / stride
+    for (let k = 0; k < 24 && use < 1; k += 4) {
+      const a = v.planes,
+        b = c.planes
+      use = Math.max(use, Math.hypot(a[k] - b[k], a[k + 1] - b[k + 1], a[k + 2] - b[k + 2]) / turn)
+      // Cropped mirror images also shift their borders.
+      const shift = (q: Float32Array) => q[k] * c.x + q[k + 1] * c.y + q[k + 2] * c.z + q[k + 3]
+      use = Math.max(use, Math.abs(shift(a) - shift(b)) / stride)
+    }
+    return (v.state = use >= 1 ? 2 : use > 0.5 ? 1 : 0)
+  }
+  return {
+    /** With a slot, choices are kept from frame to frame. Strict ones hold for one position only. */
+    begin(frustum: Frustum, lens?: Lens, pass?: Slot, strict = false) {
+      filled = 0
+      chosen.length = 0
+      slot = pass
+      frustum.planes.forEach(({ normal: n, constant }, i) => planes.set([n.x, n.y, n.z, constant], i * 4))
+      frame++
+      current = lens &&
+        pass && {
+          planes: planes.slice(),
+          x: lens.eye.x,
+          y: lens.eye.y,
+          z: lens.eye.z,
+          pixels: lens.pixels,
+          strict,
+          checked: frame,
+          state: 0,
+          edition,
+        }
+    },
+    /** Choose the visible copies and their level of detail. */
+    select(
+      mesh: InstancedMesh,
+      lens: Lens,
+      g: BufferGeometry,
+      holes: boolean,
+      hidden?: (bound: Sphere) => boolean,
+    ) {
+      if (mesh.instanceMatrix.usage === DynamicDrawUsage) {
+        let own = movers.get(mesh)
+        if (!own) movers.set(mesh, (own = new Map()))
+        let b = own.get(g.id)
+        if (!b) own.set(g.id, (b = bucketFor(mesh, g, holes, true)))
+        enlist(b)
+        return
+      }
+      const part = subset(mesh, g, holes)
+      const { bounds, nodes, levels } = part
+      const choice = (part.kept[slot ?? 'shadow'] ??= blank())
+      part.now = choice
+      const { picks, tally } = choice
+      const state = current && choice.view ? judge(choice.view) : 2
+      if (current && (state === 0 || (state === 1 && (part.id + frame) % 5))) {
+        if (picks.length) enlist(part.bucket, part)
+        return
+      }
+      choice.view = current
+      picks.length = 0
+      const slack = current ? turn : 0,
+        room = current ? stride : 0
+      const { x: ex, y: ey, z: ez } = lens.eye
+      const n = bounds.length / 6
+      tally.fill(0)
+      walk: for (let i = 0; i < n; ) {
+        const o = i * 6,
+          q = i * 4
+        const x = bounds[o],
+          y = bounds[o + 1],
+          z = bounds[o + 2],
+          r = bounds[o + 3]
+        const kind = nodes[q + 3]
+        const next = nodes[q + 2]
+        let whole = true
+        const away = Math.sqrt((x - ex) ** 2 + (y - ey) ** 2 + (z - ez) ** 2)
+        const margin = slack * away + room
+        for (let k = 0; k < 24; k += 4) {
+          const side = planes[k] * x + planes[k + 1] * y + planes[k + 2] * z + planes[k + 3]
+          if (side < -r - margin) {
+            i = next
+            continue walk
+          }
+          if (side < r) whole = false
+        }
+        const gap = lens.parallel ? 1 : Math.max(0.05, away - r - room)
+        const scale = lens.pixels / gap
+        if (bounds[o + 4] * scale < 0.4) {
+          i = next
+          continue
+        }
+        if (hidden) {
+          sphere.center.set(x, y, z)
+          sphere.radius = r
+          if (hidden(sphere)) {
+            i = next
+            continue
+          }
+        }
+        // Across a distant branch the detail hardly varies.
+        if (kind !== 2 && !(kind === 1 && (lens.parallel ? whole : r < 0.12 * gap))) {
+          i++
+          continue
+        }
+        // Judge the detail by a typical copy in the middle of the branch.
+        const size = (bounds[o + 5] * lens.pixels) / (lens.parallel ? 1 : Math.max(0.05, away - bounds[o + 4]))
+        let level = 0
+        while (level < levels.length && size < levels[level].limit) level++
+        const a = nodes[q],
+          b = nodes[q + 1]
+        tally[level] += b - a
+        const last = picks.length - 1
+        if (last > 0 && picks[last] === level && picks[last - 1] === a) picks[last - 1] = b
+        else picks.push(a, b, level)
+        i = next
+      }
+      if (picks.length) enlist(part.bucket, part)
+    },
+    /** Whether any part of the object may lie inside the view given to begin(). */
+    inside({ center: c, radius: r }: Sphere) {
+      for (let k = 0; k < 24; k += 4)
+        if (planes[k] * c.x + planes[k + 1] * c.y + planes[k + 2] * c.z + planes[k + 3] < -r) return false
+      return true
+    },
+    ride(meshes: InstancedMesh[]) {
+      for (const mesh of meshes) {
+        const buffer = gl.createBuffer()!
+        const last = new Float32Array(mesh.instanceMatrix.array)
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+        gl.bufferData(gl.ARRAY_BUFFER, last, gl.DYNAMIC_DRAW)
+        rides.set(mesh, { buffer, last, version: mesh.instanceMatrix.version, moved: false })
+      }
+    },
+    /** Have the coarser versions made before the first view asks for them. */
+    prepare(meshes: InstancedMesh[]) {
+      for (const mesh of meshes) levelsOf(mesh.geometry, helper)
+      return helper?.idle() ?? Promise.resolve()
+    },
+    /** Once per frame: remember where the lifts were. Returns true while one is moving. */
+    advance() {
+      let any = false
+      for (const [mesh, r] of rides) {
+        const { version, array } = mesh.instanceMatrix
+        const moved = version !== r.version
+        if (moved || r.moved) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, r.buffer)
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, r.last)
+          r.last.set(array)
+          r.version = version
+        }
+        r.moved = moved
+        any ||= moved
+      }
+      return any
+    },
+    /** Everything chosen since begin(), ready to draw. */
+    upload(): readonly Bucket[] {
+      arrange()
+      if (dirty < Infinity) shelve()
+      if (filled) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, shared)
+        gl.bufferData(gl.ARRAY_BUFFER, arena, gl.STREAM_DRAW, 0, filled)
+      }
+      return chosen
+    },
+    draw({ mesh, shape: g, moving, from, count }: Bucket, pass: ReturnType<typeof program>) {
+      pass.int('shelf', shelfUnit)
+      pass.int('shelved', Number(!moving))
+      pass.int('rides', Number(moving && rides.has(mesh)))
+      if (moving) {
+        if (versions.get(mesh.instanceMatrix) !== mesh.instanceMatrix.version) {
+          bind(gl.ARRAY_BUFFER, mesh.instanceMatrix)
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, mesh.instanceMatrix.array as BufferSource)
+          versions.set(mesh.instanceMatrix, mesh.instanceMatrix.version)
+        }
+        vertexArray(mesh, g, false)
+        emit(g, mesh.count)
+        return
+      }
+      const { levels } = levelsOf(g, helper)
+      for (let level = 0; level <= levels.length; level++) {
+        if (!count[level]) continue
+        const shape = level ? levels[level - 1].shape : g
+        const layout = vertexArray(mesh, shape, true)
+        // The depth and colour passes draw from the same place.
+        if (layout.from !== from[level]) {
+          layout.from = from[level]
+          // WebGL 2 has no base instance. Point the attribute at this level.
+          gl.bindBuffer(gl.ARRAY_BUFFER, shared)
+          gl.vertexAttribIPointer(8, 1, gl.UNSIGNED_INT, 0, from[level] * 4)
+        }
+        emit(shape, count[level])
+      }
+    },
+  }
 }
 export function textures(gl: GL) {
   const cache = new WeakMap<Texture, WebGLTexture>()
   const target = gl.TEXTURE_2D,
     aniso = gl.getExtension('EXT_texture_filter_anisotropic')
-  const max = aniso ? Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 1
+  const max = aniso ? Math.min(quality.anisotropy, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 1
   // The scene fragment shader uses units 0–15, including the roof shadow on 15.
   // Texture uploads only need a binding, so use the last combined unit.
   const uploadUnit = gl.TEXTURE0 + gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) - 1
@@ -150,14 +621,12 @@ export function textures(gl: GL) {
   gl.bindTexture(target, white)
   gl.texImage2D(target, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]))
   gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-  return (asset?: Texture | null) => {
-    if (!asset) return white
-    let tex = cache.get(asset)
-    if (tex) return tex
-    tex = gl.createTexture()!
+  function upload(asset: Texture) {
+    const tex = gl.createTexture()!
     // Upload on a reserved unit so loading one map can't overwrite the preceding sampler.
     gl.activeTexture(uploadUnit)
     gl.bindTexture(target, tex)
+    unbound()
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, asset.flipY)
     const img = asset.image
     if (asset.type === HalfFloatType)
@@ -180,21 +649,34 @@ export function textures(gl: GL) {
     gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
     gl.generateMipmap(target)
     if (aniso && asset.type !== HalfFloatType) gl.texParameterf(target, aniso.TEXTURE_MAX_ANISOTROPY_EXT, max)
+    // The card has its own copy now.
+    if (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap) img.close()
     cache.set(asset, tex)
     return tex
   }
+  const texture = (asset?: Texture | null) => (asset ? (cache.get(asset) ?? upload(asset)) : white)
+  return Object.assign(texture, {
+    /** Replace the picture of a texture that may already be in use. */
+    refresh(asset: Texture, image: ImageBitmap) {
+      const old = cache.get(asset)
+      asset.image = image
+      upload(asset)
+      if (old) gl.deleteTexture(old)
+    },
+  })
 }
 
-export function framebuffer(gl: GL, w: number, h: number, mode: 'shadow' | 'scene' | 'blur', hdr = true) {
+export function framebuffer(gl: GL, w: number, h: number, mode: 'shadow' | 'scene' | 'blur', hdr = true, levels = 1, moves = false) {
   const fbo = gl.createFramebuffer()!
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
   function attach(depth: boolean) {
     const tex = gl.createTexture()!,
       t = gl.TEXTURE_2D
     gl.bindTexture(t, tex)
-    gl.texStorage2D(t, 1, depth ? gl.DEPTH_COMPONENT24 : hdr ? gl.RGBA16F : gl.RGBA8, w, h)
+    unbound()
+    gl.texStorage2D(t, depth ? 1 : levels, depth ? gl.DEPTH_COMPONENT24 : hdr ? gl.RGBA16F : gl.RGBA8, w, h)
     const filter = depth && mode !== 'shadow' ? gl.NEAREST : gl.LINEAR
-    gl.texParameteri(t, gl.TEXTURE_MIN_FILTER, filter)
+    gl.texParameteri(t, gl.TEXTURE_MIN_FILTER, !depth && levels > 1 ? gl.LINEAR_MIPMAP_LINEAR : filter)
     gl.texParameteri(t, gl.TEXTURE_MAG_FILTER, filter)
     gl.texParameteri(t, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(t, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
@@ -203,6 +685,17 @@ export function framebuffer(gl: GL, w: number, h: number, mode: 'shadow' | 'scen
     return tex
   }
   const color = mode !== 'shadow' ? attach(false) : null
+  let motion: WebGLTexture | null = null
+  if (moves) {
+    motion = gl.createTexture()!
+    gl.bindTexture(gl.TEXTURE_2D, motion)
+    unbound()
+    gl.texStorage2D(gl.TEXTURE_2D, 1, hdr ? gl.RG16F : gl.RG8, w, h)
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST)
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, motion, 0)
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1])
+  }
   const depth = mode !== 'blur' ? attach(true) : null
   if (!color) {
     gl.drawBuffers([gl.NONE])
@@ -213,15 +706,23 @@ export function framebuffer(gl: GL, w: number, h: number, mode: 'shadow' | 'scen
   return {
     color,
     depth,
+    motion,
     w,
     h,
     bind: () => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
       gl.viewport(0, 0, w, h)
     },
+    /** Fill the coarser levels for blurred reflections. */
+    soften: () => {
+      unbound()
+      gl.bindTexture(gl.TEXTURE_2D, color)
+      gl.generateMipmap(gl.TEXTURE_2D)
+    },
     free: () => {
       gl.deleteTexture(color)
       gl.deleteTexture(depth)
+      gl.deleteTexture(motion)
       gl.deleteFramebuffer(fbo)
     },
   }

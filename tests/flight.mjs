@@ -4,15 +4,25 @@ import assert from 'node:assert/strict'
 export function watchCamera() {
   const prototype = WebGL2RenderingContext.prototype
   const original = prototype.getUniformLocation
+  const views = new Map()
+  let current
+  const use = prototype.useProgram
+  prototype.useProgram = function (program) {
+    if (views.has(program)) current = program
+    return use.call(this, program)
+  }
   prototype.getUniformLocation = function (program, name) {
     const loc = original.call(this, program, name)
-    // Sky, dust and fog also have an eye uniform. The last two passes are
+    // Sky, dust and fog also have an eye uniform, but no surface texture. They are
     // skipped high above the church, leaving their last indoor view cached.
-    if (loc && name === 'eye' && original.call(this, program, 'roofDepth')) {
-      window.readEye = () => Array.from(this.getUniform(program, loc))
+    // Surfaces are split over several programs. Read whichever drew last.
+    if (loc && name === 'eye' && original.call(this, program, 'vp') && original.call(this, program, 'surface')) {
       const vp = original.call(this, program, 'vp')
+      views.set(program, () => [Array.from(this.getUniform(program, loc)), this.getUniform(program, vp)])
+      current ??= program
+      window.readEye = () => views.get(current)()[0]
       window.readDirection = () => {
-        const matrix = this.getUniform(program, vp)
+        const matrix = views.get(current)()[1]
         return [matrix[3], matrix[7], matrix[11]]
       }
     }
@@ -28,9 +38,10 @@ export async function checkFlight(page) {
     })
   const move = async (key) => {
     await page.keyboard.down(key)
-    const point = await eye()
+    await eye()
     await page.keyboard.up(key)
-    return point[1]
+    // The camera moves on until the release arrives. Read where it stopped.
+    return (await eye())[1]
   }
   const [, ground] = await eye()
   const high = await move('Space')

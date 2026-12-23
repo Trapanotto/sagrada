@@ -4,7 +4,11 @@ uniform sampler2D warm,cold;
 uniform vec3 eye;
 float interior(vec3 p){
     float width=22.+7.8*smoothstep(43.,47.,-p.z)*(1.-smoothstep(73.,77.,-p.z));
-    return (1.-smoothstep(width-1.,width+1.5,abs(p.x)))*smoothstep(-91.,-89.,p.z)*(1.-smoothstep(-.5,.5,p.z))*(1.-smoothstep(43.,57.,p.y));
+    // Above the aisle vaults only the nave and the apse are still indoors.
+    width=mix(width,p.z<-73.?15.2:7.3,smoothstep(30.7,31.4,p.y));
+    return (1.-smoothstep(width-1.,width+1.5,abs(p.x)))*smoothstep(-91.,-89.,p.z)*(1.-smoothstep(-.5,.5,p.z))*(1.-smoothstep(43.,57.,p.y))
+      // The front of the Nativity transept and the shafts above it stand outside.
+      *(1.-smoothstep(30.2,30.5,p.x));
 }
 float visibility(highp sampler2DShadow map,mat4 view,vec3 p,float bias){
     vec3 q=(view*vec4(p,1.)).xyz*.5+.5;

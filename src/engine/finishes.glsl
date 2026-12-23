@@ -1,3 +1,127 @@
+float field2(vec2 p);
+// Hand-split sandstone in level courses. x: relief in metres, y: tone of the
+// block, z: second random value, w: mortar and shadow between the courses.
+vec4 courses(vec2 p,float h){
+    p.y+=.035*field2(vec2(p.x*.7,floor(p.y/h)*3.7));
+    float row=floor(p.y/h);
+    float r=fract(sin(row*12.9898)*43758.5453);
+    float w=h<.3?41.:h*(1.7+1.9*r);
+    float col=floor(p.x/w+r*7.3);
+    vec2 q=vec2(fract(p.x/w+r*7.3),fract(p.y/h));
+    vec2 id=fract(vec2(sin(col*127.1+row*311.7),sin(col*269.5+row*183.3))*43758.5453);
+    vec2 edge=min(q,1.-q)*vec2(w,h);
+    float joint=1.-smoothstep(.006,.045,min(edge.x*1.5,edge.y));
+    // Long slabs without upright joints: the bed itself opens and closes.
+    if(h<.3)joint*=.35+.65*smoothstep(.3,.7,field2(vec2(p.x*.8,row*3.1)));
+    // Split faces break in long horizontal scallops and belly out in the middle.
+    float split=field2(vec2(p.x*.93+row*5.,p.y*15.+4.*field2(p*vec2(.9,2.3))));
+    float chip=field2(vec2(p.x*3.7,p.y*31.)+id*9.)*.6+field2(p*vec2(23.,41.))*.4;
+    float belly=sin(3.14159*q.y);
+    float relief=.034*pow(belly,.25)+.074*split+.022*chip+(h<.3?.03:.042)*id.y;
+    return vec4(relief*(1.-joint),id,joint);
+}
+// The scans are far more orange than Montjuïc sandstone. Keep their grain and
+// bring the hue back to the beige, grey and rose of the real walls.
+vec3 montjuic(vec3 color,float amount){
+    float l=dot(color,vec3(.31,.55,.14));
+    float vary=field2(vec2(point.x+point.z*.83,point.y*1.7)*.37);
+    return mix(color,l*mix(vec3(1.27,.972,.665),vec3(1.16,.988,.79),vary),amount);
+}
+// Honed column cladding: mineral grain, drum joints, and for the sandstone
+// the drifting beds of the quarry. The base colour names the stone.
+vec3 honed(vec2 st){
+    float px=max(length(dFdx(st)),length(dFdy(st)));
+    float sand=smoothstep(.28,.5,1.-base.b/max(base.r,.001));
+    float drum=floor(st.y/1.17+.5);
+    float tone=fract(sin(dot(vec3(drum,pivot.xz),vec3(12.989,7.233,3.719)))*4375.85);
+    float cloud=field2(st*vec2(.9,.5)+tone*9.);
+    float beds=field2(vec2(st.x*.55+tone*17.,st.y*3.4+1.7*cloud+tone*5.));
+    vec2 q=mat2(.83,.56,-.56,.83)*st;
+    float grain=mix(field2(q*61.)*.6+field2(q*147.)*.4,.5,smoothstep(.003,.014,px));
+    vec3 c=base*(.93+.12*tone)*(.93+.14*cloud);
+    c*=mix(1.+.62*(grain-.5),1.+.18*(grain-.5),sand);
+    c*=mix(vec3(1.),mix(vec3(1.05,.93,.83),vec3(.97,1.02,1.03),beds),sand);
+    float seam=abs(fract(st.y/1.17)-.5);
+    seam=(.5-seam)*1.17;
+    return c*(1.-.42*(1.-smoothstep(.003,.0045+px,seam))*min(1.,.012/px));
+}
+// Broken gold and green glass set around each skylight, running down the
+// folds of the vault in rays. t is 0 at the rim and 1 at the opening.
+void goldenVault(float t,inout vec3 color,inout float r){
+    vec2 d=point.xz-pivot.xz;
+    float a=atan(d.y,d.x),reach=length(d);
+    float fold=.5-.5*cos(a*16.);
+    float ray=smoothstep(.0,.07,fold-1.08*(1.-smoothstep(.02,.66,t)));
+    if(ray<=0.)return;
+    vec2 q=vec2(a*reach,t*4.1)*8.;
+    q+=.33*vec2(field2(q*1.7),field2(q*1.7+9.));
+    q.x+=.5*mod(floor(q.y),2.);
+    vec2 cell=floor(q),e=.5-abs(fract(q)-.5);
+    float px=length(fwidth(q));
+    float id=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5);
+    float gap=(1.-smoothstep(.03,.07+px,min(e.x,e.y)))*min(1.,.4/max(px,.001));
+    vec3 gold=mix(vec3(.66,.4,.09),vec3(.82,.6,.2),id);
+    vec3 green=mix(vec3(.24,.33,.1),vec3(.55,.53,.17),id);
+    vec3 glass=mix(gold,green,step(.93-.27*(1.-smoothstep(.36,.62,t)),fract(id*7.3)));
+    glass=mix(glass,vec3(.68,.47,.13),smoothstep(.5,1.6,px));
+    color=mix(color,mix(glass,color*.6,gap*.7),ray);
+    r=mix(r,.3,ray*(1.-gap));
+}
+// Broken, dripping stone below the resolution of the modelled relief.
+float brokenStone(vec2 p){
+    vec2 q=p+vec2(.21*field2(p*vec2(1.7,.9)),0.);
+    float a=1.-abs(2.*field2(q*vec2(4.3,1.5))-1.);
+    // Turn every octave, or the noise lattice shows as a weave.
+    float b=1.-abs(2.*field2(mat2(.89,.31,-.45,.95)*q*vec2(10.7,5.3)+7.)-1.);
+    float c=field2(mat2(.79,.61,-.61,.79)*q*vec2(27.,19.));
+    float d=field2(mat2(.52,-.85,.85,.52)*q*63.);
+    return .05*a*a+.027*b*b+.013*c+.0045*d;
+}
+float brokenStone(vec3 p,float side){
+    float a=side<.99?brokenStone(p.zy):0.;
+    float b=side>.01?brokenStone(vec2(p.x+p.z*.27,p.y)):0.;
+    return mix(a,b,side);
+}
+void encrusted(vec2 st,vec3 n,float amount,inout vec3 color,inout vec3 N){
+    float px=max(length(dFdx(point)),length(dFdy(point)));
+    float near=amount*(1.-smoothstep(.02,.16,px));
+    if(near<.01)return;
+    float e=max(.006,px*.7);
+    vec3 up=normalize(vec3(0.,1.,0.)-n*n.y+vec3(1.e-4)),side=cross(up,n);
+    float turn=smoothstep(.55,.8,abs(n.z));
+    float h=brokenStone(point,turn);
+    vec2 g=vec2(brokenStone(point+side*e,turn),brokenStone(point+up*e,turn))-h;
+    vec2 s=clamp(g/e*1.15,-1.4,1.4)*near;
+    N=normalize(N-side*s.x-up*s.y);
+    color*=mix(1.,.56+smoothstep(.012,.075,h)*.68,near);
+}
+void quarried(vec2 st,vec3 n,float h,float depth,inout vec3 color,inout vec3 N){
+    float px=max(length(fwidth(st)),.0004);
+    float near=1.-smoothstep(.10,.62,px/h);
+    vec4 c=courses(st,h);
+    vec2 broad=st*vec2(.21,.33);
+    float cloud=field2(broad)*.6+field2(broad*3.1)*.4;
+    // Ochre, grey-brown, rose and a few almost black iron-bearing stones.
+    float t=mix(.5,c.y,near);
+    vec3 stone=mix(vec3(.365,.268,.186),vec3(.505,.398,.288),t);
+    stone=mix(stone,vec3(.43,.287,.213),near*smoothstep(.62,.9,c.z)*.75);
+    stone=mix(stone,vec3(.345,.304,.25),smoothstep(.45,.75,cloud)*.55);
+    stone*=1.-.42*near*smoothstep(.9,.96,c.y);
+    float cavity=mix(.62,smoothstep(-.01,.115,c.x),near);
+    stone*=.7+.38*cavity;
+    stone*=1.-.36*c.w*near;
+    // Rain leaves dark runs below the ledges.
+    float run=field2(vec2(st.x*2.3,st.y*.11))*.6+field2(vec2(st.x*6.1,st.y*.23))*.4;
+    stone*=1.-.3*smoothstep(.52,.8,run);
+    color*=stone;
+    if(near>.01){
+        float e=max(.011,px*.75);
+        float x=courses(st+vec2(e,0.),h).x-c.x,y=courses(st+vec2(0.,e),h).x-c.x;
+        vec3 up=normalize(vec3(0.,1.,0.)-n*n.y+vec3(1.e-4)),side=cross(up,n);
+        vec2 slope=clamp(vec2(x,y)/e*depth,-1.5,1.5)*near;
+        N=normalize(n-side*slope.x-up*slope.y);
+    }
+}
 vec3 plaza(vec2 plan){
     vec3 diffuseColor=vec3(1.);
     vec2 vMapUv=plan*.46;
@@ -128,7 +252,7 @@ void weather(vec3 n,float amount,inout vec3 color,inout vec3 N,inout float rough
     float rust=smoothstep(.579,.776,.52*warp+.28*cell+.2*run);
     float pore=1.-smoothstep(.149,.271,pits+.34*(cell-.5));
     vec3 wear=mix(vec3(.973,.949,.937),vec3(.49,.45,.434),trail*(.66+.5*recess));
-    wear*=mix(vec3(1.),vec3(.958,.737,.561),rust);
+    wear*=mix(vec3(1.),vec3(.93,.83,.735),rust);
     wear*=mix(vec3(1.),vec3(.412,.469,.329),clamp(damp*(1.37-fleck),0.,1.));
     wear*=1.01+.213*salt-.44*pore+.21*(vein-.5)+.162*(fleck-.5);
     color*=mix(vec3(1.),wear,amount);

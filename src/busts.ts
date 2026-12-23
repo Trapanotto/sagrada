@@ -1,3 +1,4 @@
+import { contents, type Source as File } from './unpack'
 import type { Carving, Frame } from './carving'
 import { circle } from './fabric'
 
@@ -10,9 +11,8 @@ const profiles: Record<Source, [number, number, number, number, number, number, 
   margaret: [2, -0.066, -0.114, 0.179, 0.31, -0.351, 0.024],
 }
 export type Busts = Awaited<ReturnType<typeof readBusts>>
-export async function readBusts(response: Response) {
-  if (!response.ok || !response.body) throw Error('Kopfstudien fehlen')
-  const data = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+export async function readBusts(source: File) {
+  const data = await contents(source, 'Kopfstudien fehlen')
   const samples = new Uint16Array(data)
   const [width, height] = samples
   const layer = width * (height + 1)

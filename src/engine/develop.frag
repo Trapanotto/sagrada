@@ -1,63 +1,59 @@
+// From light to picture: shadows of the small, haze in the beams, bloom,
+// exposure and the response of film.
 in vec2 st;
 out vec4 result;
-uniform sampler2D frame,depth,air,glow;
-uniform vec2 pixel,extent;
-uniform float exposure,weight,nearClip,farClip;
+uniform sampler2D frame,depth,air,glow,shade;
+uniform vec2 pixel;
+uniform float exposure,nearClip,farClip;
 uniform bool shafts;
-vec3 positionAt(vec2 uv){
-    float d=texture(depth,uv).r;
-    float z=nearClip/(1.-d*(1.-nearClip/farClip));
-    return vec3((uv*2.-1.)*extent,1.)*z;
+float metres(ivec2 p){
+    return nearClip/(1.-texelFetch(depth,p,0).r*(1.-nearClip/farClip));
 }
-float occlusion(){
-    // At a fractional render scale the output pixel may land exactly
-    // between two depth texels. Anchor all taps at one texel centre so
-    // opposite differences cannot sample the same depth or skip a row.
-    vec2 center=(floor(st/pixel)+.5)*pixel;
-    vec3 p=positionAt(center);
-    if(p.z>142.)return 1.;
-    vec3 a=positionAt(center+vec2(pixel.x,0.))-p,b=p-positionAt(center-vec2(pixel.x,0.));
-    vec3 c=positionAt(center+vec2(0.,pixel.y))-p,d=p-positionAt(center-vec2(0.,pixel.y));
-    vec3 normal=-normalize(cross(abs(a.z)<abs(b.z)?a:b,abs(c.z)<abs(d.z)?c:d));
-    float amount=0.;
-    vec2 spin=vec2(.87758,.47942);
-    float radius=clamp(p.z*.056,.17,1.24);
-    float stride=clamp(radius/(2.*extent.y*pixel.y*p.z),5.,96.);
-    for(int i=0;i<18;i++){
-        float f=(float(i)+1.)/18.;
-        vec2 q=center+pixel*round(spin*(1.3+stride*f*f));
-        vec3 delta=positionAt(q)-p;
-        float s=max(length(delta),.001);
-        amount+=max(dot(normal,delta)/s-.091,0.)*(1.-smoothstep(.12*radius,radius,s));
-        spin=mat2(-.737369,.67549,-.67549,-.737369)*spin;
+vec2 shadows(){
+    // Average the noise with neighbours on the same surface.
+    ivec2 p=ivec2(floor(st/pixel)),top=textureSize(shade,0)-1;
+    p=clamp(p,ivec2(0),top);
+    float z=metres(p),total=1.;
+    vec2 sum=texelFetch(shade,p,0).rg;
+    for(int i=0;i<8;i++){
+        ivec2 o=i<4?ivec2((i&1)*2-1,(i>>1)*2-1):(i<6?ivec2((i-4)*2-1,0):ivec2(0,(i-6)*2-1));
+        ivec2 q=clamp(p+o,ivec2(0),top);
+        float w=max(0.,1.-abs(metres(q)-z)/(.012*z+.004));
+        sum+=w*texelFetch(shade,q,0).rg;
+        total+=w;
     }
-    return max(.24,1.-amount*.158);
+    return sum/total;
 }
-vec3 smoothEdges(){
-    vec3 c=texture(frame,st).rgb;
-    vec2 x=vec2(pixel.x,0.),y=vec2(0.,pixel.y);
-    vec3 a=texture(frame,st-x).rgb,b=texture(frame,st+x).rgb;
-    vec3 d=texture(frame,st-y).rgb,e=texture(frame,st+y).rgb;
-    vec3 lin=vec3(.299,.587,.114);
-    vec2 edge=vec2(dot(a-b,lin),dot(d-e,lin));
-    float contrast=length(edge);
-    if(contrast<.013+.091*dot(c,lin))return c;
-    vec2 off=vec2(-edge.y,edge.x)/contrast*pixel;
-    vec3 along=.5*(texture(frame,st+off*.827).rgb+texture(frame,st-off*.827).rgb);
-    return mix(c,along,.48);
-}
-vec3 filmic(vec3 x){
-    // Fit a per-channel filmic curve into the display range.
-    vec3 roll=x*(2.51*x+.03)/(x*(2.43*x+.59)+.14);
-    return clamp(roll,0.,1.);
+// AgX by Troy Sobotka, polynomial fit by Benjamin Wrensch. Bright colours
+// turn paler as on film instead of tipping over into another hue.
+vec3 film(vec3 c){
+    c=mat3(.842479062,.0423282423,.0423756950,.0784335995,.878468636,.0784336000,.0792237451,.0791661275,.879142974)*c;
+    c=clamp((log2(max(c,vec3(1.e-10)))+12.47393)/16.5,0.,1.);
+    vec3 a=c*c,b=a*a;
+    c=15.5*b*a-40.14*b*c+31.96*b-6.868*a*c+.4298*a+.1191*c-.00232;
+    // The look: deeper shadows and fuller colour than the neutral curve.
+    c=pow(max(c,vec3(0.)),vec3(1.3));
+    float l=dot(c,vec3(.2126,.7152,.0722));
+    c=max(l+1.38*(c-l),vec3(0.));
+    c=mat3(1.19687901,-.0528968517,-.0529716355,-.0980208811,1.15190313,-.0980434501,-.0990297440,-.0989611768,1.15107367)*c;
+    // Already encoded for the display.
+    return clamp(c,0.,1.);
 }
 void main(){
-    vec3 c=smoothEdges()*occlusion();
+    vec4 lit=texture(frame,st);
+    // One undefined pixel would otherwise spread through glow and history.
+    vec3 c=min(max(lit.rgb,vec3(0.)),vec3(200.));
+    float share=clamp(lit.a,0.,1.);
+    if(lit.a>=0.){
+        vec2 s=shadows();
+        // Light that enters a crevice bounces and leaves it brighter than
+        // the open angle alone suggests (Jimenez), here for pale stone.
+        float a=s.r,bounced=max(a,((a*1.02-.79)*a+.77)*a);
+        c*=mix(mix(a,bounced,.6),s.g,share);
+    }
     if(shafts)c+=texture(air,st).rgb;
-    c+=texture(glow,st).rgb*.158;
+    c=mix(c,texture(glow,st).rgb,.038);
     vec2 lens=st*2.-1.;
-    float vignette=1.-.187*dot(lens,lens);
-    vec3 developed=filmic(max(c*exposure*vignette,vec3(0.)));
-    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
-    result=vec4(pow(developed,vec3(.45455))+grain*.009,weight);
+    float vignette=1.-.15*dot(lens,lens);
+    result=vec4(film(c*exposure*vignette),1.);
 }

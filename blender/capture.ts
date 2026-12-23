@@ -6,12 +6,13 @@ import {
   type Texture,
 } from 'three'
 import { site } from '../src/site'
+import { meter } from '../src/meter'
 import { engine } from '../src/engine/render'
 import { approach, viewpoints } from '../src/approach'
 
 declare function sendFile(id: string, b64: string): Promise<void>
 export async function capture(binary: boolean) {
-  const { palette, scene, fabric, field } = await site(() => {})
+  const { palette, scene, fabric, field } = await site(meter(() => {}))
   const camera = new PerspectiveCamera(72, 16 / 9, 0.09, 1100)
   const canvas = document.createElement('canvas')
   const pipeline = engine(canvas, scene, camera, palette, field)
@@ -31,7 +32,7 @@ export async function capture(binary: boolean) {
   }
   function texture(t: Texture | null) {
     if (!t) return null
-    if (t.image instanceof HTMLImageElement) return t.image.src.split('/').pop()
+    if (t.name.endsWith('.jpg')) return t.name
     if (!images[t.id]) images[t.id] = t.image.toDataURL().split(',')[1]
     return t.id + '.png'
   }

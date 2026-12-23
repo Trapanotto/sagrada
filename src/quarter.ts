@@ -15,7 +15,7 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
   const { tree: planeTree, tuft } = garden
   forecourt(f, m, garden)
   approaches(f, m)
-  f.box(m.blocks, [0, -0.15, -45], [88, 0.23, 128])
+  f.box(m.pavers, [0, -0.15, -45], [88, 0.23, 128])
   f.box(m.grass, [83, -0.12, -60], [54, 0.22, 92])
   f.box(m.grass, [-72, -0.12, -60], [40, 0.22, 72])
   const lakeX = 82,
@@ -80,7 +80,7 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
   }
   // Avenues, medians and aligned pavement on the two squares.
   for (const s of [-1, 1]) {
-    f.box(m.blocks, [s * 83, -0.134, -43], [56, 0.18, 116])
+    f.box(m.pavers, [s * 83, -0.134, -43], [56, 0.18, 116])
     for (let i = -10; i <= 10; i++) {
       const z = -45 + 6 * i
       if (Math.abs(z + 60) > 4.7) f.box(m.ivory, [s * 113, -0.122, z], [0.13, 0.018, 2.65])
@@ -126,5 +126,5 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
   ])
     planter(f, m, garden, x, z, h)
   planting(f, m)
-  eixample(f, m, tuft)
+  eixample(f, m)
 }

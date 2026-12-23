@@ -1,0 +1,74 @@
+import { BufferAttribute, BufferGeometry } from 'three'
+import { distantGeometry } from './fabric'
+import { deliver } from './pieces'
+import { lattices } from './towers'
+import type { Delivery, Parcel } from './workshop.worker'
+
+// The longest jobs come first, so that no thread is left alone with one at the end.
+const early = ['door/-1', 'door/1', 'being/Adler', 'being/Löwe', 'being/Stier', 'being/Mensch', 'crust/skin']
+  .concat(lattices.map((name) => 'lattice/' + name))
+  .concat('nativity', 'crust/windows', 'crust/ornament')
+const withFaces = ['flight', 'visitation', ...[0, 1, 2, 3, 4, 5].map((i) => 'attendant/' + i)]
+
+function unwrap({ name, attributes, index, far }: Parcel) {
+  const g = new BufferGeometry()
+  g.name = name
+  for (const [key, { array, size }] of Object.entries(attributes)) g.setAttribute(key, new BufferAttribute(array, size))
+  if (index) g.setIndex(new BufferAttribute(index, 1))
+  if (far) {
+    const coarse = new BufferGeometry()
+    coarse.name = name
+    for (const [key, a] of Object.entries(g.attributes)) coarse.setAttribute(key, a)
+    coarse.setIndex(new BufferAttribute(far, 1))
+    distantGeometry.set(g, coarse)
+  }
+  return g
+}
+
+/**
+ * Carve the sculptures in several threads while the other files arrive.
+ * Whatever a thread fails to deliver is carved by the building itself.
+ */
+export function workshop(portraits: Promise<ArrayBuffer>, progress: (fraction: number) => void) {
+  const cores = navigator.hardwareConcurrency || 4
+  const count = Math.max(1, Math.min(6, cores - 2))
+  const jobs = [...early]
+  let open = early.length + withFaces.length
+  const total = open
+  return new Promise<void>((finish) => {
+    const workers: Worker[] = []
+    const idle = new Set<Worker>()
+    const close = () => {
+      for (const w of workers) w.terminate()
+      finish()
+    }
+    const next = (w: Worker) => {
+      const name = jobs.shift()
+      if (name) w.postMessage({ name })
+      else idle.add(w)
+    }
+    for (let i = 0; i < count; i++) {
+      const w = new Worker(new URL('./workshop.worker.ts', import.meta.url), { type: 'module' })
+      workers.push(w)
+      w.onmessage = ({ data: { name, parcels } }: MessageEvent<Delivery>) => {
+        if (parcels) {
+          const made = Object.entries(parcels).map(([key, p]) => [key, unwrap(p)] as const)
+          deliver(name, made[0][0] ? Object.fromEntries(made) : made[0][1])
+        }
+        progress((total - --open) / total)
+        if (open) next(w)
+        else close()
+      }
+      w.onerror = close
+      next(w)
+    }
+    portraits.then((data) => {
+      for (const w of workers) w.postMessage({ portraits: data })
+      jobs.push(...withFaces)
+      for (const w of [...idle]) {
+        idle.delete(w)
+        next(w)
+      }
+    }, close)
+  })
+}

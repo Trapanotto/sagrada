@@ -132,7 +132,8 @@ export function sanctuary(f: Fabric, m: Palette) {
     }
   }
 }
-export function portal(f: Fabric, m: Palette, p: (x: number, y: number, z: number) => XYZ) {
+/** Coffered bronze doors of the two side porches. */
+export function gates(f: Fabric, m: Palette, p: (x: number, y: number, z: number) => XYZ) {
   const a = Math.PI / 2
   for (const u of [-9.5, 9.5]) {
     for (let j = 0; j < 11; j++) {
@@ -143,47 +144,6 @@ export function portal(f: Fabric, m: Palette, p: (x: number, y: number, z: numbe
         f.box(m.iron, p(x, y, 0.967), [0.5, 0.48, 0.045], a)
         f.add(m.gold, leaf, p(x, y - 0.19, 1.014), [0.73, 0.38, 0.71], a + (i % 2 ? 0 : Math.PI))
       }
-    }
-  }
-  for (const x of [-9.5, 0, 9.5]) {
-    for (const s of [-1, 1]) {
-      const u = x + 3.9 * s
-      for (const v of [-0.46, -0.24, 0, 0.24, 0.46])
-        f.line(m.ivory, p(u + v, 0.07, 4.22), p(u + v, 8.36, 4.22), 0.094)
-      for (const y of [0.31, 0.57, 7.8, 8.12, 8.37, 11.47])
-        f.box(m.ivory, p(u, y, 3.38), [1.63, 0.19, 2.01], a)
-      for (let k = 0; k < 7; k++) f.add(m.bone, leaf, p(u + (k - 3) * 0.188, 7.2, 4.3), [0.8, 0.7, 0.89], a)
-    }
-    for (let k = 0; k < 39; k++) {
-      const t = k / 38,
-        u = x + (2 * t - 1) * 4.56,
-        y = 51 * t * (1 - t)
-      f.add(m.ivory, bead, p(u, y, 2.48), [0.22, 0.28, 0.26], a)
-      f.add(m.gold, facet, p(u, y, 2.73), [0.091, 0.115, 0.088], a)
-    }
-  }
-}
-export function crown(f: Fabric, m: Palette, x: number, y: number, z: number, r: number, index: number) {
-  for (let i = 0; i < 48; i++) {
-    const a = (i * circle) / 48
-    const p = (radius: number, v: number): XYZ => [x + radius * Math.sin(a), y + v, z + radius * Math.cos(a)]
-    f.line(m.ivory, p(r * 0.95, 0), p(r + 1.01, 1.35), 0.103)
-    f.line(m.gold, p(r + 1.01, 1.35), p(r + 1.01, 2.63), 0.039)
-    f.add(m.gold, bead, p(r + 1.01, 2.63), [0.085, 0.1, 0.085])
-  }
-  for (const v of [1.3, 1.49, 2.62]) f.add(m.ivory, trim, [x, y + v, z], [r + 1.01, r + 1.01, 2.2], flat)
-  if (index === 0) return
-  for (let k = 0; k < 32; k++) {
-    const a = (k * circle) / 32
-    for (let i = 0; i < 8; i++) {
-      const rr = 1.645 + 0.18 * Math.cos(i * 0.59)
-      f.add(
-        ceramic[(i + Math.floor(k / 4)) % 5],
-        facet,
-        [x + Math.sin(a) * rr, y + 5 + i * 0.38, z + Math.cos(a) * rr],
-        [0.18, 0.36, 0.32],
-        a,
-      )
     }
   }
 }

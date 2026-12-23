@@ -60,7 +60,7 @@ export async function checkCity(page) {
   await enter('huegel')
   await page.waitForFunction(() => readEye()[1] > 400)
   const high = (await location())[1]
-  await forward(() => readEye()[2] > -4170)
+  await forward(() => readEye()[2] > -5875)
   assert.ok((await location())[1] < high)
   await enter('strand')
   await page.waitForFunction(() => readEye()[1] < 0)

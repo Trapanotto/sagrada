@@ -110,3 +110,46 @@ export function insideWalls(eye: Vector3) {
     return !east(x, z, y, r) && !west(-x, z, y, r) && !south(z, x, y, r)
   }
 }
+
+/**
+ * From outside, the furnishings of the church show only through its three open
+ * doors: walls and glazing are opaque to a viewer in daylight. The openings are
+ * widened by the distance the eye may move before the choice is renewed.
+ */
+export function fromOutside(eye: Vector3, stride: number) {
+  if (Math.abs(eye.x) < 31.5 && eye.z < 2.5 && eye.z > -93) return
+  if (eye.y > 58 || eye.y < 0) return
+  const door = (d: number, across: number) => {
+    // Seen edge-on or from behind, a door shows nothing.
+    if (d < 0.6) return () => false
+    const l = (-5 - across) / d,
+      r = (5 - across) / d,
+      top = (11 - eye.y) / d
+    const a = Math.hypot(1, l),
+      b = Math.hypot(1, r),
+      c = Math.hypot(1, top)
+    return (depth: number, width: number, height: number, radius: number) => {
+      const reach = radius + stride * (1 + Math.max(0, depth) / d)
+      return width >= depth * l - reach * a && width <= depth * r + reach * b && height <= depth * top + reach * c
+    }
+  }
+  const east = door(eye.x - 30, eye.z + 60),
+    west = door(-30 - eye.x, eye.z + 60),
+    south = door(eye.z, eye.x)
+  return ({ center: { x, y, z }, radius: r }: Sphere) => {
+    if (r > 14 || y < -0.5) return false
+    // Spheres overlap the walls more than the pieces they enclose.
+    const wide = Math.abs(x) + 0.72 * r,
+      tall = y + 0.72 * r,
+      along = Math.abs(z + 60) + 0.72 * r
+    const aisles = wide < 22.3 && tall < 30.6 && z + 0.72 * r < -0.6 && z - 0.72 * r > -75
+    const transept = wide < 29 && along < 14.6 && tall < 29.6
+    const nave = wide < 7.6 && tall < 45.2 && z + 0.72 * r < -1.5 && z - 0.72 * r > -75
+    const apse = z <= -70 && Math.hypot(x, z + 75) + 0.72 * r < 13.6 && tall < 45
+    if (!aisles && !transept && !nave && !apse) return false
+    const u = x - eye.x,
+      v = y - eye.y,
+      w = z - eye.z
+    return !east(-u, w, v, r) && !west(u, w, v, r) && !south(-w, u, v, r)
+  }
+}

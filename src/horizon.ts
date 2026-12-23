@@ -3,7 +3,7 @@ import { seed, circle, type XYZ } from './fabric'
 import { District, urbanHorizon } from './districts'
 import { landmarkBases } from './landmarks'
 
-import { beach, columns, rows, vertexHeight, quay, onQuay, north, regions, width } from './land'
+import { tibidabo, antenna, surface, beach, columns, rows, vertexHeight, quay, onQuay, north, regions, width } from './land'
 import type { Ground } from './ground'
 const { sin, cos, max, pow } = Math
 export function horizon(ground?: Ground, street?: T.Material) {
@@ -192,6 +192,7 @@ export function horizon(ground?: Ground, street?: T.Material) {
       deck(u - side * 0.55, t, 0.69, 0.19, 5.34, 5.51, steel)
     }
   }
+  heights(tower)
   if (ground) tower.footprints.place(ground)
   const shore = new District()
   for (let k = -61; k <= 61; k++) {
@@ -203,4 +204,34 @@ export function horizon(ground?: Ground, street?: T.Material) {
   if (ground) shore.footprints.place(ground)
   meshes.push(shore.batch('Litoral / Espigones'), tower.batch('Litoral / Torres'))
   return meshes
+}
+
+// Two silhouettes everyone in the city knows: the church on Tibidabo and the
+// slender communications tower next to it.
+function heights(d: District) {
+  const pale = new T.Color(0xc3b8a4),
+    brown = new T.Color(0x8d765d),
+    white = new T.Color(0xd4d6d5),
+    dark = new T.Color(0x59636a)
+  {
+    const { x, z } = tibidabo
+    const y = surface(x, z)
+    const block = (u: number, v: number, w: number, l: number, a: number, b: number, c: T.Color) =>
+      d.building(x + u, z + v, w, l, y + a, y + b, c, c, 0.2, 0, false)
+    block(0, 0, 34, 30, -14, 9, brown)
+    block(0, 0, 21, 19, 8, 27, pale)
+    for (const s of [-1, 1]) for (const t of [-1, 1]) block(s * 15, t * 14, 3.6, 3.6, 8, 36, pale)
+    block(0, 0, 9.5, 9.5, 26, 44, pale)
+    block(0, 0, 5.2, 5.2, 43, 55, pale)
+    block(0, 0, 1.6, 1.4, 54, 62, dark)
+  }
+  const { x, z } = antenna
+  const y = surface(x, z)
+  const shaft = (r: number, a: number, b: number, c: T.Color) =>
+    d.building(x, z, r, r, y + a, y + b, c, c, 0.5, 0, false)
+  shaft(2.3, -8, 205, white)
+  shaft(13.5, 84, 126, dark)
+  for (let k = 0; k < 7; k++) shaft(15.2, 84 + k * 6.6, 85.4 + k * 6.6, white)
+  shaft(1.3, 204, 262, white)
+  shaft(0.6, 261, 288, dark)
 }
