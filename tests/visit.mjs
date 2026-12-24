@@ -181,6 +181,48 @@ try {
     await page.click('#clock')
     await page.click('#sun button[data-hour="16.5"]')
     await page.keyboard.press('Escape')
+    await page.click('#clock')
+    for (const pressed of ['true', 'false']) {
+      await page.click('#rain')
+      assert.equal(await page.$eval('#rain', (b) => b.getAttribute('aria-pressed')), pressed)
+    }
+    // The time lapse moves the clock by itself. Choosing an hour ends it.
+    const hour = () => page.$eval('#sun input[type=range]', (range) => range.valueAsNumber)
+    const before = await hour()
+    await page.click('#lapse')
+    await page.waitForFunction(
+      (t) => document.querySelector('#sun input[type=range]').valueAsNumber !== t,
+      { timeout: 20_000 },
+      before,
+    )
+    assert.equal(await page.$eval('#lapse', (b) => b.getAttribute('aria-pressed')), 'true')
+    await page.click('#sun button[data-hour="16.5"]')
+    assert.equal(await page.$eval('#lapse', (b) => b.getAttribute('aria-pressed')), 'false')
+    const chosen = await hour()
+    await new Promise((done) => setTimeout(done, 1500))
+    assert.equal(await hour(), chosen)
+    await page.keyboard.press('Escape')
+    // A photograph is a real picture, finer than the screen, and the walk goes on afterwards.
+    const photo = await page.evaluate(async () => {
+      const canvas = document.querySelector('canvas'),
+        width = canvas.width
+      const click = HTMLAnchorElement.prototype.click
+      const file = new Promise((resolve) => {
+        HTMLAnchorElement.prototype.click = function () {
+          resolve({ name: this.download, url: this.href })
+        }
+      })
+      document.querySelector('#photo').click()
+      const { name, url } = await file
+      HTMLAnchorElement.prototype.click = click
+      const picture = await createImageBitmap(await (await fetch(url)).blob())
+      await new Promise((next) => setTimeout(next, 300))
+      return { name, wide: picture.width, high: picture.height, before: width, after: canvas.width }
+    })
+    assert.match(photo.name, /^sagrada-vierung-16-30\.jpg$/)
+    assert.ok(photo.wide >= 2 * photo.before && Math.abs(photo.wide / photo.high - 1.6) < 0.4, JSON.stringify(photo))
+    assert.equal(photo.after, photo.before)
+    console.log('Foto', photo.wide, 'x', photo.high)
   }
   if (process.env.COVERS) {
     mkdirSync('public/walks', { recursive: true })
@@ -401,7 +443,7 @@ try {
       ['josef', 'Josef mit Lilienstab'],
       ['giebel', 'Giebel des Langhauses'],
       ['passion', 'Passionsportal'],
-      ['kreuzweg', 'Kreuztragung'],
+      ['kreuzweg', 'Veronika mit dem Tuch'],
       ['gloria', 'Baustelle der Glorie'],
       ['vorhalle', 'Gerüst am Südportal'],
       ['apsis', 'Chorumgang'],
@@ -426,12 +468,12 @@ try {
       ['blatt', 'Am Zweig'],
       ['aeste', 'Licht im Laub'],
       ['saum', 'Faltenwurf der Harfe'],
-      ['mantel', 'Unter dem Kreuz'],
+      ['mantel', 'Verleugnung des Petrus'],
       ['glories', 'Stadt am Meer'],
       ['dachmeer', 'Dächer im Abendlicht'],
       ['augen', 'Blick des Harfenisten'],
       ['trommeln', 'Säulentrommeln'],
-      ['schmerz', 'Der Kreuzträger'],
+      ['schmerz', 'Christus an der Säule'],
       ['lichtblatt', 'Blätter im Gegenlicht'],
       ['fenstermeer', 'Stadt im Morgenlicht'],
       ['patios', 'Blick zur Torre Glòries'],

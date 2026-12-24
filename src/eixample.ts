@@ -1,6 +1,9 @@
 import { carPaint, city } from './city'
 import * as T from 'three'
-import { type Fabric, type XYZ, seed, distantGeometry, circle } from './fabric'
+import { car } from './car'
+import { Markings } from './markings'
+import { lawnAt } from './flora'
+import { type Fabric, type XYZ, seed, distantGeometry, circle, closedStone } from './fabric'
 import { standingTree } from './streetTrees'
 import type { Palette } from './atelier'
 
@@ -89,6 +92,16 @@ class Lot {
       this.quad([pt(i, 0), pt(i + 1, 0), pt(i + 1, 1), pt(i, 1)], col)
     }
   }
+  /** The distant shape without anything narrower than this, in metres. */
+  private broad(width: number) {
+    const { pos, far } = this
+    const edge = (a: number, b: number) =>
+      Math.hypot(pos[a * 3] - pos[b * 3], pos[a * 3 + 1] - pos[b * 3 + 1], pos[a * 3 + 2] - pos[b * 3 + 2])
+    const kept: number[] = []
+    for (let i = 0; i < far.length; i += 6)
+      if (Math.min(edge(far[i], far[i + 1]), edge(far[i + 1], far[i + 2])) > width) kept.push(...far.slice(i, i + 6))
+    return kept
+  }
   geometry(name: string) {
     const g = new T.BufferGeometry()
     for (const [key, data] of Object.entries({
@@ -105,8 +118,15 @@ class Lot {
     low.setIndex(this.far)
     low.name = name
     g.userData.detail = 14
-    if (name.startsWith('Eixample')) g.userData.cell = 228
+    if (name.startsWith('Eixample')) g.userData.cell = 60
     distantGeometry.set(g, low)
+    // From the far end of the street bars, sills and mouldings are thinner than a pixel.
+    const coarse = new T.BufferGeometry()
+    for (const [key, a] of Object.entries(g.attributes)) coarse.setAttribute(key, a)
+    coarse.setIndex(this.broad(0.17))
+    coarse.name = name
+    low.userData.detail = 3
+    distantGeometry.set(low, coarse)
     return g
   }
 }
@@ -476,9 +496,23 @@ function residence(id: number, corner = false) {
 const homes = palette.map((_, i) => residence(i))
 const chamfers = Array.from({ length: 6 }, (_, k) => residence(k * 2 + 1, true))
 const distant = palette.map((color) => new T.MeshStandardMaterial({ color, name: 'stucco' }))
-const roofs = [0x984c30, 0xac694c, 0xbf8b75, 0xdbbd9a, 0xa98e78, 0xb6aaaa].map(
-  (color) => new T.MeshStandardMaterial({ color }),
-)
+const roofs = [0x984c30, 0xac694c, 0xbf8b75, 0xb98d70, 0xa98e78, 0xa86a50]
+/** The pavement follows the cut corners of the block, edged with a granite kerb. */
+let slab: T.BufferGeometry
+function pavement(f: Fabric, m: Palette, X: number, Z: number) {
+  const half = 56.5,
+    cut = 42.9
+  const corners = [[cut, -half], [half, -cut], [half, cut], [cut, half], [-cut, half], [-half, cut], [-half, -cut], [-cut, -half]]
+  if (!slab!) {
+    slab = closedStone(new T.Shape(corners.map(([x, y]) => new T.Vector2(x, y))), 0.167).rotateX(-PI / 2)
+    slab.name = 'Eixample / Gehweg'
+  }
+  f.add(m.pavers, slab, [X, -0.2315, Z])
+  corners.forEach(([x, z], i) => {
+    const [u, v] = corners[(i + 1) % 8]
+    f.box(m.granite, [X + (x + u) / 2, -0.143, Z + (z + v) / 2], [Math.hypot(u - x, v - z) + 0.09, 0.17, 0.24], -Math.atan2(v - z, u - x))
+  })
+}
 export function eixample(f: Fabric, m: Palette) {
   city(f, town)
   const rng = seed(441)
@@ -500,7 +534,7 @@ export function eixample(f: Fabric, m: Palette) {
         ],
         { style: 0, height: 16.7 },
       )
-      f.box(m.pavers, [X, -0.148, Z], [113, 0.167, 113])
+      pavement(f, m, X, Z)
       courtyard(f, m, X, Z, seed(i * 931 + j * 47))
       for (let k = 0; k < 4; k++) {
         const angle = (k * PI) / 2,
@@ -576,6 +610,7 @@ function courtyard(
 ) {
   const offset = (rng() - 0.5) * 19
   const garden = 23.21
+  const tops = new Lot()
   f.box(m.grass, [X + offset, -0.047, Z], [garden * 1.73, 0.176, garden * 2.19])
   for (let i = 0; i < 23; i++) {
     const x = X + offset + (rng() - 0.5) * garden * 1.536,
@@ -602,269 +637,58 @@ function courtyard(
         d = 10.22 + 3.771 * rng()
       const wall = distant[Math.floor(12 * rng())]
       f.box(wall, at(0, h * 0.5, 0), [w, h, d], a, true)
-      f.box(roofs[Math.floor(rng() * 6)], at(0, h + 0.126, 0), [w + 0.19, 0.291, d + 0.227], a)
-
-      f.box(m.ivory, at(0, h + 0.497, -d / 2), [w, 0.581, 0.174], a)
+      const clayTone = roofs[Math.floor(rng() * 6)]
+      const pitched = n !== 1 && k % 2 === 1
+      if (pitched) {
+        // A low saddle roof of pantiles with overhanging eaves.
+        const e = w / 2 + 0.3,
+          g = d / 2 + 0.45,
+          top = h + 0.27 * d
+        for (const s of [-1, 1]) {
+          tops.quad([at(-e * s, h - 0.1, g * s), at(e * s, h - 0.1, g * s), at(e * s, top, 0), at(-e * s, top, 0)], clayTone, 3)
+          tops.quad([at(-e * s, h - 0.24, g * s), at(e * s, h - 0.24, g * s), at(e * s, h - 0.1, g * s), at(-e * s, h - 0.1, g * s)], cream)
+          tops.quad([at((w / 2) * s, h, (d / 2) * s), at((w / 2) * s, h, (-d / 2) * s), at((w / 2) * s, top - 0.12, 0), at((w / 2) * s, top - 0.12, 0)], 0xd3c5b6)
+        }
+      } else {
+        // Flat tiled terrace behind a plastered parapet.
+        const p = w / 2,
+          q = d / 2
+        tops.quad([at(-p, h + 0.04, q), at(p, h + 0.04, q), at(p, h + 0.04, -q), at(-p, h + 0.04, -q)], clayTone, 3)
+        for (const s of [-1, 1]) {
+          const [wide, deep] = k % 2 ? [0.2, w + 0.2] : [w + 0.2, 0.2]
+          const [x, , z] = at(0, 0, q * s)
+          tops.box(cream, x, h + 0.36, z, wide, 0.72, deep)
+          const [X1, , Z1] = at(p * s, 0, 0)
+          const [thin, long] = k % 2 ? [d + 0.2, 0.2] : [0.2, d + 0.2]
+          tops.box(cream, X1, h + 0.36, Z1, thin, 0.72, long)
+        }
+      }
       if (n === 1) {
         f.box(m.blocks, at(-2.633, h + 1.324, -0.328), [4.321, 2.592, 3.344], a)
         f.box(m.ivory, at(-2.633, h + 2.624, -0.328), [4.512, 0.151, 3.713], a)
       }
-      if (k % 2 === 0)
+      if (k % 2 === 0 && n !== 1)
         for (let j = -1; j <= 1; j++)
           f.box(m.granite, at(j * 3.422, h + 0.481, -0.66), [2.311, 0.671, 6.836], a)
     }
   }
+  f.add(town, tops.geometry('Innenhof / Dächer ' + X + ' ' + Z), [0, 0, 0])
 }
 // Some parking strips at the edge of the original blocks extend into
 // adjacent avenues. Test the bumper ends too before adding a second car.
 function parkingSpace(f: Fabric, x: number, z: number, turn: number) {
-  return [-1.35, 0, 1.35].every((u) => f.bounds.clear(x + u * cos(turn), z - u * sin(turn), 1.015))
+  return [-2.2, -1.35, 0, 1.35, 2.2].every((u) => !lawnAt(x + u * cos(turn), z - u * sin(turn), -1.2) && (Math.abs(u) > 2 || f.bounds.clear(x + u * cos(turn), z - u * sin(turn), 1.015)))
 }
 
-function coupe(col: number, id: number, taxi = false) {
-  const car = new Lot(),
-    box = car.box.bind(car)
-  const length = id % 2 ? 2.138 : 2.298
-  const row = (x: number, y: number, w: number): XYZ[] => [
-    [x, y, -w],
-    [x, y, w],
-  ]
-  const belt = [
-    row(-length, 0.321, 0.701),
-    row(-length - 0.013, 0.614, 0.777),
-    row(-length, 0.829, 0.768),
-    row(-length + 0.157, 0.978, 0.818),
-    row(-1.441, 1.037, 0.869),
-    row(-1.105, 1.421, 0.763),
-    row(-0.947, 1.48, 0.711),
-    row(-0.647, 1.501, 0.7),
-    row(0.381, 1.489, 0.703),
-    row(0.519, 1.449, 0.723),
-    row(1.249, 0.98, 0.847),
-    row(length - 0.113, 0.816, 0.824),
-    row(length, 0.672, 0.741),
-    row(length, 0.294, 0.757),
-  ]
-  for (let j = 1; j < belt.length; j++) {
-    const [l, r] = belt[j - 1],
-      [left, right] = belt[j],
-      pane = j === 5 || j === 10
-    // Crown the bonnet and roof, bowing the glazing towards the centre.
-    // Continuous edges between rows prevent daylight at the rubber seals.
-    const across = (p: XYZ, i: number, t: number): XYZ => {
-      const crown = 1 - t * t
-      const bow = i === 4 || i === 5 ? -0.079 : i === 9 || i === 10 ? 0.109 : 0
-      return [p[0] + bow * crown, p[1] + 0.047 * crown, p[2] * t]
-    }
-    for (let i = -4; i < 4; i++) {
-      const a = across(r, j - 1, i / 4),
-        b = across(r, j - 1, (i + 1) / 4)
-      const c = across(right, j, (i + 1) / 4),
-        d = across(right, j, i / 4)
-      car.quad([a, b, c, d], pane ? 0x25343e : col, pane ? 1 : 7)
-      if (j === 10 || j === 5) {
-        const inset = (p: XYZ, q: XYZ, k: number): XYZ => [
-          p[0] + k * (q[0] - p[0]) + (j === 10 ? 0.004 : -0.004),
-          p[1] + k * (q[1] - p[1]) + 0.003,
-          p[2] + k * (q[2] - p[2]),
-        ]
-        for (const [from, to] of [
-          [0, 0.064],
-          [0.918, 1],
-        ]) {
-          car.quad([inset(a, d, from), inset(b, c, from), inset(b, c, to), inset(a, d, to)], 0x14191c, 2)
-        }
-      }
-    }
-    for (const s of [-1, 1]) {
-      const a = s > 0 ? r : l,
-        b = s > 0 ? right : left
-      const edge = (p: XYZ): XYZ => [p[0], j >= 5 && j <= 10 ? 0.946 : 0.291, s * 0.842]
-      car.quad([a, b, edge(b), edge(a)], j >= 5 && j <= 10 ? glass : col, j >= 5 && j <= 10 ? 1 : 0)
-    }
-  }
-  // Swept shoulders and lower sills taper toward each bumper.
-  const sections = [
-    [-length, 0.703, 0.842],
-    [-length + 0.113, 0.809, 0.934],
-    [-1.68, 0.858, 0.966],
-    [-0.74, 0.877, 0.974],
-    [0.71, 0.876, 0.963],
-    [1.577, 0.853, 0.921],
-    [length - 0.091, 0.786, 0.792],
-    [length, 0.739, 0.689],
-  ]
-  for (const side of [-1, 1]) {
-    const section = ([x, w, h]: number[]): XYZ[] => [
-      [x, 0.282, 0.92 * w * side],
-      [x, 0.414, w * side],
-      [x, 0.723, (w + 0.021) * side],
-      [x, h, (w - 0.017) * side],
-      [x, h, 0.72 * w * side],
-    ]
-    for (let j = 1; j < sections.length; j++) {
-      const a = section(sections[j - 1]),
-        b = section(sections[j])
-      for (let k = 0; k < 4; k++)
-        car.quad([a[k], b[k], b[k + 1], a[k + 1]], taxi && j === 4 ? 0xe3a019 : col, 7)
-    }
-    for (const [x, tx] of [
-      [-1.451, -1.08],
-      [-0.263, -0.258],
-      [1.173, 0.502],
-    ]) {
-      car.quad(
-        [
-          [x - 0.06, 0.966, side * 0.872],
-          [x + 0.067, 0.966, side * 0.874],
-          [tx + 0.083, 1.469, side * 0.758],
-          [tx - 0.064, 1.469, side * 0.758],
-        ],
-        iron,
-        2,
-      )
-    }
-    car.fine = true
-    for (const x of [-0.983, 0.043]) {
-      box(iron, x, 0.837, side * 0.898, 0.181, 0.032, 0.02, 2)
-      box(0x969593, x + 0.003, 0.852, side * 0.91, 0.159, 0.021, 0.017, 2)
-    }
-    box(iron, 0.893, 1.025, side * 0.902, 0.115, 0.047, 0.139)
-    const mirror = (k: number, front: boolean): XYZ => {
-      const t = (k * circle) / 10
-      return [front ? 0.952 : 0.833, 1.073 + sin(t) * 0.076, side * (1.008 + cos(t) * 0.137)]
-    }
-    for (let k = 0; k < 10; k++) {
-      const a = mirror(k, false),
-        b = mirror(k + 1, false)
-      const c = mirror(k + 1, true),
-        d = mirror(k, true)
-      const tip: XYZ = [1.036, 1.073, side * 1.008]
-      const back: XYZ = [0.829, 1.073, side * 1.008]
-      car.quad([a, b, c, d], k < 5 ? col : iron, 7)
-      car.quad([c, d, tip, tip], col, 7)
-      car.quad([a, b, back, back], 0x8fa9b2, 1)
-    }
-    if (side === 1) {
-      const grille = (s: number, t: number, offset = 0): XYZ => [
-        length + 0.011 + offset,
-        0.333 + 0.268 * t,
-        s * (0.571 - t * 0.128),
-      ]
-      car.quad([grille(-1, 0), grille(1, 0), grille(1, 1), grille(-1, 1)], 0x0e1112, 2)
-      for (let i = 0; i < 6; i++) {
-        const v = i * 0.176 + 0.046
-        car.quad(
-          [
-            grille(-1, v, 0.006),
-            grille(1, v, 0.006),
-            grille(1, v + 0.037, 0.006),
-            grille(-1, v + 0.037, 0.006),
-          ],
-          i === 5 ? 0xb3c0c0 : 0x4b5054,
-          2,
-        )
-      }
-    }
-    car.fine = false
-  }
-  if (taxi) {
-    for (const side of [-1, 1]) {
-      for (const shift of [-0.546, 0.546]) {
-        box(0xdf9c16, shift - 0.056, 0.671, 0.876 * side, 1.064, 0.556, 0.038)
-        box(iron, shift - 0.398, 0.948, 0.891 * side, 0.181, 0.044, 0.027)
-      }
-      box(iron, -0.084, 1.218, side * 0.79, 0.052, 0.531, 0.092)
-    }
-    box(iron, -0.374, 1.517, 0, 0.411, 0.093, 0.651)
-    box(0xffce60, -0.374, 1.629, 0, 0.351, 0.172, 0.573)
-    box(0x5daa62, -0.374, 1.629, -0.274, 0.361, 0.167, 0.147)
-  }
-  box(iron, 0, 0.299, 0, 2 * length - 0.145, 0.106, 1.493)
-  for (const s of [-1, 1]) {
-    box(col, -0.333, 1.179, s * 0.804, 0.087, 0.538, 0.076)
-    box(iron, -0.12, 0.969, s * 0.863, 2.611, 0.058, 0.088)
-    // Swept headlight housings, segmented reflectors and a narrow light
-    // guide wrapping the fender. Rear lamps share the lens profile.
-    for (const end of [-1, 1]) {
-      const lens = (u: number, h: number, depth = 0): XYZ => [
-        end * (length + 0.027 - 0.177 * u ** 5 - 0.016 * h + depth),
-        (end > 0 ? 0.628 : 0.717) + 0.086 * u + 0.124 * h,
-        s * (0.362 + 0.494 * u - 0.051 * u ** 5),
-      ]
-      for (let i = 0; i < 6; i++) {
-        const a = i / 6,
-          b = (i + 1) / 6
-        const band = (from: number, to: number, colour: number, depth: number) =>
-          car.quad(
-            [lens(a, from, depth), lens(b, from, depth), lens(b, to, depth), lens(a, to, depth)],
-            colour,
-            7,
-          )
-        band(-0.09, 1.1, 0x15191d, 0)
-        band(0.08, 0.76, end > 0 ? (i % 2 ? 0x87969e : 0xcbd5d7) : 0x922322, 0.004)
-        band(0.79, 0.99, end > 0 ? 0xeef7ff : 0xee3931, 0.006)
-        if (i === 5) band(0.04, 0.71, 0xec9136, 0.009)
-      }
-    }
-    box(0xc6c2b5, s * (length + 0.042), 0.49, 0, 0.036, 0.123, 0.492)
-    for (const j of [-1, 1]) {
-      const x = j * (length - 0.774)
-      const arch = (k: number, r: number, depth: number): XYZ => {
-        const angle = (k / 14) * PI
-        return [x + r * cos(angle), 0.347 + r * sin(angle), s * depth]
-      }
-      for (let k = 0; k < 14; k++) {
-        const trim = (r: number, d: number, outer: number, edge: number, hue: number, kind: number) =>
-          car.quad(
-            [arch(k, r, d), arch(k + 1, r, d), arch(k + 1, outer, edge), arch(k, outer, edge)],
-            hue,
-            kind,
-          )
-        trim(0.325, 0.907, 0.368, 0.923, 0x17181a, 2)
-        trim(0.368, 0.923, 0.406, 0.892, col, 7)
-        trim(0.406, 0.892, 0.433, 0.848, col, 7)
-      }
-      car.fine = true
-      for (let k = 0; k < 7; k++) {
-        const spoke = (r: number, t: number): XYZ => [x + r * cos(t), 0.347 + r * sin(t), s * 0.926]
-        const a = (k * circle) / 7
-        car.quad(
-          [spoke(0.018, a - 0.68), spoke(0.188, a + 0.01), spoke(0.188, a + 0.228), spoke(0.018, a + 0.686)],
-          0x979994,
-          2,
-        )
-      }
-      car.fine = false
-      for (const rad of [0.334, 0.205, 0.128]) {
-        const z = s * (0.902 + (1 - rad) * 0.023)
-        const hub: XYZ = [x, 0.347, z]
-        for (let k = 0; k < 16; k++) {
-          const v = (n: number, d: number): XYZ => [
-            x + rad * cos((n * PI) / 8),
-            0.347 + rad * sin((n * PI) / 8),
-            d,
-          ]
-          car.quad(
-            [hub, v(k, z), v(k + 1, z), hub],
-            rad > 0.26 ? 0x18181a : rad > 0.16 ? 0x625e59 : 0x303034,
-            2,
-          )
-          if (rad > 0.26) car.quad([v(k, s * 0.647), v(k, z), v(k + 1, z), v(k + 1, s * 0.647)], 0x232022, 2)
-        }
-      }
-    }
-  }
-  return car.geometry('Straße / Wagen ' + id)
-}
-const vehicles = carPaint.slice(0, -1).map((colour, i) => coupe(colour, i))
-const cab = coupe(carPaint[vehicles.length], vehicles.length, true)
+const vehicles = carPaint.slice(0, -1).map((colour, i) => car(colour, i))
+const cab = car(carPaint[vehicles.length], vehicles.length, true)
 export const fleet = { material: town, models: [...vehicles, cab] }
 
 // Align every parking strip with the curb of the walkable block. Leave
 // both transept crossings and the processional approach unobstructed.
 function streets(f: Fabric, m: Palette) {
   const lines = new Lot(),
+    markings = new Markings(),
     rng = seed(142718)
   const faded = 0xdfdbca,
     ochre = 0xd9aa47,
@@ -872,9 +696,13 @@ function streets(f: Fabric, m: Palette) {
   function segment(x: number, z: number, span: number, turn: boolean, median: boolean, paint: number) {
     const orient = turn ? PI / 2 : 0
     const p = (u: number, v: number, y: number): XYZ => (turn ? [x + v, y, z - u] : [x + u, y, z + v])
-    function line(u: number, v: number, length: number, w: number, c = faded, y = -0.084) {
+    function line(u: number, v: number, length: number, w: number, c = faded, y?: number) {
       const l = length * 0.5,
         r = 0.5 * w
+      if (y === undefined) {
+        const [X, , Z] = p(u, v, 0)
+        return markings.stripe(X, Z, turn ? w : length, turn ? length : w, c === blue ? 'blue' : c === ochre ? 'yellow' : 'white')
+      }
       lines.quad([p(u - l, v + r, y), p(u + l, v + r, y), p(u + l, v - r, y), p(u - l, v - r, y)], c)
     }
     // A single line of T marks per parking lane. Gaps between strips
@@ -894,11 +722,11 @@ function streets(f: Fabric, m: Palette) {
           }
         }
       }
-      for (let j = -stop + 2; j < stop - 1; j += 6.128) {
+      for (let j = -stop + 3; j < stop - 2.4; j += 6.128) {
         if (median || s > 0) line(j, median ? 1.431 * s : 0, 2.826, 0.162)
       }
       if (!turn) {
-        for (let j = 0; j < 5; j++) line((stop + 1.71) * s, -2.861 + j * 1.403, 2.47, 0.627)
+        for (let j = -2; j < 7; j++) line((stop + 1.71) * s, -2.806 + j * 1.403, 2.47, 0.627)
         line((stop - 0.544) * s, -2.813 * s, 0.466, 2.483)
       }
     }
@@ -910,10 +738,12 @@ function streets(f: Fabric, m: Palette) {
         tree(X, Z)
       }
     }
-    for (let j = 3.229; j < span - 2; j += 9.68) {
-      if (rng() < 0.56) continue
+    // Everything is parked. Nobody drives here, so nothing stands in the lanes.
+    if (turn) return
+    for (let j = 3.229; j < span - 2; j += 6.154) {
+      if (rng() < 0.45) continue
       const s = rng() > 0.5 ? 1 : -1
-      const [X, , Z] = p(j - span / 2, s * (median ? 2.832 : turn ? 1.39 : 1.672), 0)
+      const [X, , Z] = p(j - span / 2, s * 5.266, 0)
       vehicle(X, Z, orient + (s > 0 ? PI : 0), rng() < 0.311)
     }
   }
@@ -966,5 +796,6 @@ function streets(f: Fabric, m: Palette) {
     }
   }
   for (const z of [-245.437, 155.782]) segment(0, z, 80.2, false, true, blue)
-  f.add(town, lines.geometry('Straße / Markierungen'), [0, 0, 0])
+  f.add(town, lines.geometry('Straße / Mittelstreifen'), [0, 0, 0])
+  markings.lay(f, m, 'Markierungen')
 }

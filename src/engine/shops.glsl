@@ -12,6 +12,7 @@ void shopSurface(inout vec3 color,inout vec3 n,vec3 view,inout float gloss){
     if(kind==5.){
         // Tile inset prevents unrelated lettering bleeding in through the mips.
         color=texture(surface,p).rgb*(1.09+.12*grit);
+        lampGlow+=color*vec3(.55,.46,.34)*hours.x;
         gloss=.53;
     }else if(kind==4.||kind>=8.){
         vec3 tangent=vec3(n.z,0.,-n.x);
@@ -44,6 +45,8 @@ void shopSurface(inout vec3 color,inout vec3 n,vec3 view,inout float gloss){
         vec3 reflected=mix(vec3(.27,.242,.211)*(1.-.814*opening),vec3(.49,.697,.923),sky);
         reflected*=smoothstep(-.57,-.023,elevation)*(.55+.6*age);
         float glare=.108+.54*pow(1.-angle,3.);
+        lampGlow+=inside*vec3(.95,.7,.44)*(1.-glare)*hours.x;
+        reflected*=1.-.9*hours.x;
         color=inside*(1.-glare)+reflected*glare+vec3(.014,.021,.026);
         color*=.895+.12*wear+.053*grit;
         gloss=.216+.091*wear;
@@ -59,6 +62,7 @@ void shopSurface(inout vec3 color,inout vec3 n,vec3 view,inout float gloss){
         color*=.82+.21*grit+.125*wear;
         gloss=kind==6.?.246:.403;
     }else if(kind==7.){
+        lampGlow+=color*vec3(3.4,2.1,1.)*hours.x;
         color*=3.6;
         gloss=.247;
     }else{

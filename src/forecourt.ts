@@ -33,7 +33,7 @@ function tileFinish(m: Palette) {
     map: m.paving.map,
     roughnessMap: m.paving.roughnessMap,
     normalMap: m.ivory.normalMap,
-    color: new T.Color(1.23, 1.124, 0.981),
+    color: new T.Color(0.9, 0.83, 0.735),
     normalScale: new T.Vector2(0.64, 0.64),
     roughness: 0.876,
   })

@@ -26,6 +26,26 @@ void streetFinish(inout vec3 color,inout vec3 normal,inout float roughness){
         // Weathered bitumen is grey. The scan was taken on dusty ground.
         color=mix(color,dot(color,vec3(.3,.56,.14))*vec3(.98,1.,1.035),.93)*.66;
         roughness=clamp(roughness+.22*(wear-.76),.36,.98);
+        // Trenches were cut for pipes and closed with newer, darker asphalt.
+        vec2 lot=vec2(st.x*.79+st.y*.61,st.y*.79-st.x*.61)/11.;
+        lot=mat2(.79,.61,-.61,.79)*lot;
+        vec2 field=floor(lot);
+        float chance=lotNoise(field+31.);
+        if(chance>.55){
+            vec2 size=vec2(.5+2.6*lotNoise(field+5.),.4+.9*lotNoise(field+17.));
+            if(chance>.78)size=size.yx;
+            vec2 off=(fract(lot)-.5-.4*(vec2(lotNoise(field+2.),lotNoise(field+3.))-.5))*11.;
+            float away=max(abs(off.x)-size.x,abs(off.y)-size.y)+.03*(field2(st*5.)-.5);
+            float patch_=1.-smoothstep(-footprint,footprint,away);
+            float rim=roadBand(away,.028,footprint);
+            color*=1.-patch_*(.2+.24*lotNoise(field+23.))-.34*rim*close;
+            roughness=mix(roughness,.8,patch_*.5);
+        }
+        // Cracks run along the lanes and have been sealed with bitumen.
+        vec2 run=st*.19+.13*vec2(field2(st*.8),field2(st*.8+7.))+.02*specks;
+        float crack=abs(field2(run)-.5)/.19;
+        float broken=smoothstep(.45,.6,field2(st*.33+3.));
+        color*=1.-.5*broken*close*roadBand(crack,.045,footprint*.8);
         return;
     }
     float tag=floor(uv.x*.5);
@@ -76,7 +96,7 @@ void streetFinish(inout vec3 color,inout vec3 normal,inout float roughness){
             if(!(stem||pointOfArrow)) discard;
         }
         vec3 paint=tag<2.5||tag>6.5?vec3(.753,.704,.581):
-                   tag<3.5?vec3(.874,.451,.057):vec3(.054,.286,.426);
+                   tag<3.5?vec3(.874,.451,.057):vec3(.05,.19,.4);
         float flakes=field2(st*8.317);
         float enamel=smoothstep(.18,.46,.52*grit+.26*flakes+.22*soil);
         color=paint*(.71+.28*soil+.14*(grit-.5))*mix(.16,1.,enamel);

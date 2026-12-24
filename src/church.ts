@@ -1,14 +1,19 @@
 import { collar, vaultDetail, sanctuary } from './ornament'
 import { offerings, pew } from './votive'
+import { sanctum } from './sanctum'
 import { levels, galleryCentre, galleryWidth } from './levels'
 import * as T from 'three'
 import { Fabric, vec, sweep, circle, closedStone, type XYZ } from './fabric'
 import type { Palette } from './atelier'
+import { corpus } from './corpus'
+import { piece } from './pieces'
+import { infill } from './infill'
 
 const ring = new T.TorusGeometry(1, 0.064, 8, 48)
 const plane = new T.PlaneGeometry()
 const moulding = new T.TorusGeometry(1, 0.021, 8, 64)
 const petal = new T.TorusGeometry(1, 0.044, 6, 36)
+const walls = new Map<string, T.BufferGeometry[]>()
 const horizontal = new T.Quaternion().setFromAxisAngle(vec(1, 0, 0), Math.PI / 2)
 export function lancet(
   f: Fabric,
@@ -26,8 +31,31 @@ export function lancet(
     z - s * Math.sin(a) + d * Math.cos(a),
   ]
   f.box(m.blocks, p(0, h * 0.063), [w, h * 0.126, 0.8], a, y === 0)
+  if (y === 0) {
+    // Plinth and moulded sill give the plain wall below the glass an end.
+    f.box(m.ivory, p(0, 0.17), [w, 0.34, 1.02], a)
+    f.box(m.ivory, p(0, 0.4), [w, 0.12, 0.92], a)
+    f.box(m.ivory, p(0, h * 0.126 - 0.05), [w, 0.16, 1.08], a)
+    f.box(m.ivory, p(0, h * 0.126 - 0.22), [w, 0.12, 0.94], a)
+    // A stone bench runs along the foot of the aisle walls.
+    if (Math.abs(x) > 20 && z > -46 && a) {
+      const inward = -Math.sign(p(0, 0, 1)[0] - x) * Math.sign(x)
+      f.box(m.ivory, p(0, 0.43, 0.68 * inward), [w, 0.09, 0.6], a)
+      f.box(m.blocks, p(0, 0.2, 0.62 * inward), [w, 0.4, 0.44], a, true)
+    }
+  }
   f.box(m.ivory, p(0, h * 0.955), [w, h * 0.09, 0.8], a)
   f.add(x > 0 ? m.east : m.west, plane, p(0, h * 0.522), [w, h * 0.8, 1], a)
+  if (w < 9) {
+    const key = w + '/' + h
+    const pair = walls.get(key) ?? infill(w, h)
+    walls.set(key, pair)
+    // Local depth runs outwards on the east side and inwards on the west.
+    const facing =
+      Math.sign(p(0, 0, 1)[0] - x) * Math.sign(x) || Math.sign(p(0, 0, 1)[2] - z) * (z > -60 ? 1 : -1)
+    f.add(m.dressed, pair[facing > 0 ? 0 : 1], [x, y, z], [1, 1, 1], a)
+    f.add(m.ivory, pair[facing > 0 ? 1 : 0], [x, y, z], [1, 1, 1], a)
+  }
   // The four transoms pass right through the opening. Only the glazing
   // bars and tracery have separate interior and exterior faces.
   for (const t of [0.12, 0.42, 0.68, 0.91]) f.box(m.ivory, p(0, h * t), [w, 0.18, 0.62], a)
@@ -109,13 +137,20 @@ export function church(f: Fabric, m: Palette) {
   // of edges and makes them shallower, until the shaft is almost round.
   const shaft = (points: number) => {
     const star = (a: number) => 0.95 + 0.105 * Math.cos(points * a)
-    return sweep(new T.LineCurve3(vec(0, 0, 0), vec(0, 19, 0)), 76, points * 16, (v, a) => {
-      const turn = (Math.PI / points) * v * 1.5
-      return (
-        (1.04 - 0.3 * v + 0.079 * Math.exp(-v * 60) + 0.21 * Math.pow(v, 14)) *
-        Math.min(star(a + turn), star(a - turn))
-      )
-    })
+    return sweep(
+      new T.LineCurve3(vec(0, 0, 0), vec(0, 19, 0)),
+      76,
+      points * 16,
+      (v, a) => {
+        const turn = (Math.PI / points) * v * 1.5
+        return (
+          (1.04 - 0.3 * v + 0.079 * Math.exp(-v * 60) + 0.21 * Math.pow(v, 14)) *
+          Math.min(star(a + turn), star(a - turn))
+        )
+      },
+      undefined,
+      8,
+    )
   }
   const shafts = { 6: shaft(6), 8: shaft(8), 10: shaft(10), 12: shaft(12) }
   const branch = (dx: number, dz: number, h: number) =>
@@ -221,6 +256,8 @@ export function church(f: Fabric, m: Palette) {
     f.box(m.ivory, [s * 7.5, 49, -60], [0.59, 16, 15])
     f.box(m.ivory, [0, 49, -60 + 7.5 * s], [15, 16, 0.59])
     f.box(m.ivory, [15 * s, 30.5, -37.5], [15, 0.83, 75])
+    // Stone flags cover the terraces, with a gutter along the clerestory.
+    f.box(m.pavers, [15.3 * s, 30.94, -37.5], [14.1, 0.06, 74.8])
     f.box(m.blocks, [18.75 * s, 13.5, -75], [7.5, 27, 1], 0, true)
     lancet(f, m, s * 18.75, 0, 0, 0, 7.5, 30)
     if (s < 0) f.box(m.ivory, [s * galleryCentre, 15, -22.5], [galleryWidth, 0.66, 45])
@@ -236,6 +273,12 @@ export function church(f: Fabric, m: Palette) {
       const z = -7.5 * i
       f.arch(m.ivory, [s * 15.44, 7, z], [s * 15.44, 7, z - 7.5], [s * 15.44, 22, z - 3.75], 0.28, 18)
     }
+  }
+  // A moulded beam closes the edge of the vault in front of the tower shafts.
+  for (const s of [-1, 1]) {
+    f.box(m.vault, [22.35 * s, 26.05, -60], [0.62, 0.72, 15])
+    f.box(m.bone, [22.35 * s, 25.62, -60], [0.86, 0.2, 15])
+    f.line(m.gold, [21.98 * s, 25.78, -52.5], [21.98 * s, 25.78, -67.5], 0.045)
   }
   // Diagonal squinches enclose the four tower feet at the transition to the upper vault.
   for (const sx of [-1, 1])
@@ -260,6 +303,7 @@ export function church(f: Fabric, m: Palette) {
     }
   f.box(m.ivory, [0, 45.5, -26.25], [15, 0.8, 52.5])
   f.box(m.ivory, [0, 45.5, -71.25], [15, 0.8, 7.5])
+  f.box(m.pavers, [0, 45.92, -26.25], [14.8, 0.05, 52.2])
   f.box(m.ivory, [0, 60.5, -60], [15, 0.8, 15])
   // Carry the organ loft past the bases of the Glory towers. Splay its
   // underside to keep the complete lower rose visible from the crossing.
@@ -285,8 +329,12 @@ export function church(f: Fabric, m: Palette) {
       x = 14.63 * Math.sin(a),
       z = -75 - 14.63 * Math.cos(a)
     for (const y of [0, 28]) lancet(f, m, x, y, z, -a, 6.74, 28)
-    const X = 11 * Math.sin(a),
-      Z = -75 - 11 * Math.cos(a)
+    // The columns of the choir stand between the bays and leave every window free.
+    if (k === 3) break
+    const between = a + Math.PI / 14,
+      out = Math.abs(k + 0.5) > 2 ? 12.7 : 11,
+      X = out * Math.sin(between),
+      Z = -75 - out * Math.cos(between)
     f.add(m.shaftGranite, shafts[8], [X, 0, Z], [0.54, 2.95, 0.54])
     f.solid(X, Z, 1.2, 1.2)
     f.line(m.ivory, [X, 54, Z], [0, 74, -77], 0.35)
@@ -317,52 +365,16 @@ export function church(f: Fabric, m: Palette) {
     for (const x of [5.1, 10.55])
       for (let row = 0; row < 22; row++) {
         const z = -8 - row * 1.6
-        if (!(s < 0 && x === 5.1 && row < 4)) pew(f, m, s * x, z)
+        pew(f, m, s * x, z)
       }
-    for (let i = 0; i < 45; i++) {
-      const x = (4.6 + 0.132 * i) * s,
-        h = 4 + 8 * Math.pow(Math.cos(i * 0.091), 2)
-      f.line(m.gold, [x, 0.6, -81], [x, h, -81], 0.061)
-      f.line(m.iron, [x, 1.77, -80.959], [x, 2, -80.959], 0.04)
-    }
-    f.box(m.timber, [s * 7.5, 0.49, -81], [6.15, 0.98, 0.64], 0, true)
   }
   altar(f, m)
   sanctuary(f, m)
 }
 const sphere = new T.SphereGeometry(1, 20, 12)
 function altar(f: Fabric, m: Palette) {
-  f.box(m.ivory, [0, 0.56, -72], [4.1, 1.12, 1.57], 0, true)
-  f.box(m.paving, [0, 1.19, -72], [4.5, 0.16, 1.85])
-  const canopy = sweep(
-    new T.LineCurve3(vec(0, 0, 0), vec(0, 1.73, 0)),
-    9,
-    112,
-    (v, a) => 0.61 + (1 - v) * 3.69 + 0.12 * Math.cos(7 * a),
-  )
-  const cloth = new T.MeshStandardMaterial({
-    color: 0xe7aa48,
-    emissive: 0x542603,
-    side: T.DoubleSide,
-    roughness: 0.54,
-  })
-  f.add(cloth, canopy, [0, 7.4, -72])
-  for (let i = 0; i < 70; i++) {
-    const a = (circle * i) / 70,
-      x = Math.cos(a),
-      z = Math.sin(a)
-    const y = 6.36 + 0.18 * Math.cos(7 * a)
-    f.line(m.gold, [4.27 * x, y, -72 + 4.27 * z], [4.27 * x, 7.53, -72 + 4.27 * z], 0.023)
-    f.jewel(m.pendant, [4.27 * x, y, -72 + 4.27 * z], [0.084, 0.142, 0.084])
-    for (const dy of [-0.133, 0.133])
-      f.jewel(m.gold, [4.27 * x, y + dy, -72 + 4.27 * z], [0.089, 0.053, 0.089])
-    if (i % 10 === 0) f.line(m.gold, [4.27 * x, 7.42, -72 + 4.27 * z], [6.1 * x, 43, -72 + 6.1 * z], 0.026)
-    f.line(m.gold, [0, 8.74, -72], [4.26 * x, 7.44, -72 + 4.26 * z], 0.039)
-  }
-  f.box(m.timber, [0, 5.3, -72], [0.18, 4.7, 0.18])
-  f.box(m.timber, [0, 6.22, -72], [2.85, 0.17, 0.19])
-  for (let j = -3; j <= 3; j++) {
-    f.line(m.gold, [j * 0.56, 1.3, -72.55], [j * 0.56, 1.81, -72.55], 0.057)
-    f.jewel(m.lamp, [j * 0.56, 1.88, -72.55], [0.029, 0.077, 0.029])
-  }
+  sanctum(f, m)
+  f.box(m.timber, [0, 4.95, -72], [0.15, 3.5, 0.12])
+  f.box(m.timber, [0, 6.02, -72], [2.5, 0.15, 0.12])
+  f.add(m.corpus, piece('corpus/', corpus), [0, 0, 0])
 }

@@ -58,6 +58,16 @@ Die Karte zeigt die frei gestaltete Stadt des Rundgangs. Die Straßen und Häuse
 
 Mit **N** geht es weiter, mit **P** zurück. Über die fünf Striche lässt sich eine Station direkt wählen. Jede Station setzt eine eigene Uhrzeit. Über die Uhr kannst du Morgen, Mittag und Abend vergleichen oder die Zeit in Viertelstunden einstellen. Das Kreuz neben „Rundgänge“ beendet die Führung an Ort und Stelle. Die Karte erreichst du über **M → Ortsplan**. Die Wahl eines Orts auf der Karte führt in die freie Erkundung.
 
+### Nacht, Regen und Zeitraffer
+
+![Der Platz bei Nacht](docs/nacht.jpg)
+
+Der Zeitregler reicht von 7 bis 23 Uhr. Nach Sonnenuntergang leuchten Laternen, Fassadenscheinwerfer, Schaufenster und einzelne Wohnungen, der Mond steht über den Dächern. **Zeitraffer** oder die Taste **Z** lässt den Tag in rund 90 Sekunden vorüberziehen. Ein erneuter Druck oder die Wahl einer Uhrzeit hält ihn an.
+
+**Nach dem Regen** legt Pfützen auf Platz und Straßen. Sie spiegeln Fassaden, Bäume und Lichter, auf nassem Stein klingen die Schritte anders. Unter den Vorhallen bleibt der Boden trocken. In der leichten Stufe zeigen die Pfützen nur ein vereinfachtes Spiegelbild von Himmel und Umgebung.
+
+[Kreuzung nach dem Regen](docs/regen.jpg)
+
 ## Zu Fuß durch die Basilika
 
 **Zu Fuß** oder **B** öffnet die [Wegwahl](docs/weg.jpg) mit 14 Zielen. Wähle einen Turm, den Chor, die Empore, einen Vorplatz oder eines der beiden Teichufer. Die Führung beginnt am aktuellen Standort. **Umschalt** beschleunigt sie. **Esc** oder eine Bewegungstaste gibt dir auf einem Fußweg die Kontrolle zurück. Im Flugmodus zuerst mit **F** auf einer freien Fläche landen. **Orte** und **Rundgänge** behalten den direkten Kamerasprung.
@@ -67,6 +77,19 @@ Mit **N** geht es weiter, mit **P** zurück. Über die fünf Striche lässt sich
 * Über den [östlichen](docs/steg.jpg) oder [westlichen Steg](docs/weststeg.jpg) zur [Treppe](docs/abstieg.jpg) gehen. **E** führt von der Brücke über 396 Stufen bis in die Kirche. Der kürzere Aufstieg auf die Chorempore verläuft über eine eigene Wendeltreppe.
 
 Die [Basilika beschreibt den Besuch der Türme](https://sagradafamilia.org/en/faqs) mit dem Aufzug nach oben und dem Abstieg zu Fuß. Besucher können zwischen [Geburts- und Passionsfassade](https://sagradafamilia.org/en/sagrada-familia-and-tower) wählen. Schachtpositionen, Höhen, Stufenzahl und Stege sind für dieses Modell entworfen. Die Turmspitzen und der zentrale Christusturm bleiben Außenansichten. Die Darstellung ist kein realer Orientierungsplan.
+
+## Die Orgel spielen
+
+![Spieltisch der Orgel](docs/orgel.jpg)
+
+Im Altarraum steht links vom Hochaltar der Spieltisch. Tritt heran und drücke **E**, oder starte direkt mit [`/#orgel`](https://trapanotto.github.io/sagrada/#orgel). Du sitzt dann vor zwei Manualen und Pedal mit 26 Registern und drei Koppeln.
+
+* **Tasten:** auf die Tasten am Spieltisch klicken und mit gedrückter Maus gleiten, die Tastenleiste am unteren Rand benutzen oder mit **A W S E D F T G Z H U J K O L** spielen. Die Pfeiltasten wechseln die Oktave, **1**, **2** und **3** wählen Hauptwerk, Schwellwerk und Pedal.
+* **Register:** die beschrifteten Züge am Spieltisch anklicken oder mit **R** die Registertafel öffnen. Dort liegen auch der Schweller, der Tremulant und vier eigene Speicherplätze. Sechs fertige Mischungen reichen von den Grundstimmen bis zum vollen Werk.
+* **Stücke:** **P** spielt Bachs Toccata und Fuge BWV 565, den ersten Satz aus Francks Prélude FWV 30 oder Buxtehudes Choralvorspiel. Abschnitt und Zeitleiste springen im Stück. Die Tasten und Registerzüge bewegen sich mit.
+* **Aufstehen:** **Esc**. Ein laufendes Stück spielt weiter. Beim Weggehen wird es leiser und dumpfer. **E** am Spieltisch bringt dich zurück.
+
+Klang und Partituren stammen aus dem Schwesterprojekt [grandorgan](https://github.com/Trapanotto/grandorgan). Die Pfeifen werden beim Spielen berechnet, es gibt keine Aufnahmen. Die Noten folgen den gemeinfreien Mutopia-Ausgaben von [BWV 565](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1780), [Franck](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=936) und [Buxtehude](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1745). Disposition und Spieltisch sind frei gestaltet und geben nicht die Orgel der Basilika wieder.
 
 ## Drei Motive der Geburtsfassade
 
@@ -97,7 +120,7 @@ Unter **Orte → Bereich → Detailansichten** stehen 39 zusätzliche Kameraposi
 | Josef | `/#josef` | [Lilienstab und Bart](docs/josef.jpg) |
 | Harfe und Lilie | `/#harfe` und `/#lilie` | [Harfe](docs/harfe.jpg) · [Lilie](docs/lilie.jpg) |
 | Palmsäule | `/#palme` | [Schuppen und Verwitterung](docs/palme.jpg) |
-| Passionsfassade | `/#passion` und `/#kreuzweg` | [Giebel am Abend](docs/passion.jpg) · [Kreuztragung](docs/kreuzweg.jpg) |
+| Passionsfassade | `/#passion` und `/#kreuzweg` | [Giebel am Abend](docs/passion.jpg) · [Veronika mit dem Tuch](docs/kreuzweg.jpg) |
 | Glorienfassade | `/#gloria` und `/#vorhalle` | [Baustelle, Stand 2026](docs/gloria.jpg) · [Gerüst am Portal](docs/vorhalle.jpg) |
 | Außenwand der Apsis | `/#apsis` und `/#wasserspeier` | [Strebewerk](docs/apsis.jpg) · [Schnecken](docs/wasserspeier.jpg) |
 | Seitenschiff | `/#fruechte` | [Fruchtkörbe](docs/fruechte.jpg) |
@@ -114,7 +137,7 @@ Unter **Orte → Bereich → Detailansichten** stehen 39 zusätzliche Kameraposi
 | Am Teich | `/#dorn` | [Agave](docs/dorn.jpg) |
 | Fernblick | `/#costa` und `/#serra` | [Küste](docs/costa.jpg) · [Berge](docs/serra.jpg) |
 | Fernstadt | `/#glories` und `/#dachmeer` | [Torre Glòries](docs/glories.jpg) · [Dächer im Abendlicht](docs/dachmeer.jpg) |
-| Gewänder | `/#saum` und `/#mantel` | [Ärmel der Harfenfigur](docs/saum.jpg) · [Unter dem Kreuz](docs/mantel.jpg) |
+| Gewänder | `/#saum` und `/#mantel` | [Ärmel der Harfenfigur](docs/saum.jpg) · [Mantel des Petrus](docs/mantel.jpg) |
 | Unter Platanen | `/#krone`, `/#blatt` und `/#aeste` | [Morgenlicht](docs/krone.jpg) · [Am Zweig](docs/blatt.jpg) · [Licht im Laub](docs/aeste.jpg) |
 | Gesichter | `/#augen` und `/#schmerz` | [Harfenist](docs/augen.jpg) · [Kreuzträger](docs/schmerz.jpg) |
 | Gegenlicht | `/#lichtblatt` | [Blattadern und Stiele](docs/lichtblatt.jpg) |
@@ -129,7 +152,9 @@ npm ci
 npm run dev
 ```
 
-Ein Linksklick in die Szene fängt den Mauszeiger ein. Beweg die Maus zum Umsehen und nutze das Rad zum Zoomen. **WASD** oder die Pfeiltasten bewegen dich relativ zur Blickrichtung. **Umschalt** beschleunigt. **Esc** gibt den Mauszeiger frei und zeigt die Bedienung. Auch die Menüs **C** (Stadtkarte), **M** (Orte), **G** (Rundgänge) und **B** (Fußwege) geben die Maus frei. Ein weiterer Klick ins Bild aktiviert die Ego-Ansicht erneut. Auf einem Touchscreen oder bei gesperrter Maussteuerung kannst du zum Umsehen ziehen. Mit der Tastatur geht es über **IJKL**.
+Ein Linksklick in die Szene fängt den Mauszeiger ein. Beweg die Maus zum Umsehen und nutze das Rad zum Zoomen. **WASD** oder die Pfeiltasten bewegen dich relativ zur Blickrichtung. **Umschalt** beschleunigt, die **Leertaste** lässt dich hüpfen. **Esc** gibt den Mauszeiger frei und zeigt die Bedienung. Auch die Menüs **C** (Stadtkarte), **M** (Orte), **G** (Rundgänge) und **B** (Fußwege) geben die Maus frei. Ein weiterer Klick ins Bild aktiviert die Ego-Ansicht erneut. Auf einem Touchscreen oder bei gesperrter Maussteuerung kannst du zum Umsehen ziehen. Mit der Tastatur geht es über **IJKL**.
+
+**O** speichert ein Foto in hoher Auflösung ohne Bedienung.
 
 **F** schaltet den freien Flug ein. Halte die **Leertaste** zum Steigen oder **Strg (Ctrl)** zum Sinken. Alternativ funktionieren E und Q. **R** setzt die Ansicht zurück. **H** blendet die Bedienung aus. Der Zeitregler verändert das Licht. Die Sonne ist künstlerisch eingestellt.
 
@@ -137,7 +162,7 @@ Ein Linksklick in die Szene fängt den Mauszeiger ein. Beweg die Maus zum Umsehe
 
 Der Kreis unten links bewegt dich, ein zweiter Finger dreht den Blick. Mit zwei Fingern auf dem Bild zoomst du. Im Flug erscheinen rechts Tasten zum Steigen und Sinken.
 
-Touchgeräte und Rechner mit wenig Speicher starten in einer leichten Stufe mit weniger Bildpunkten, gröberen Formen und halb so großen Texturen. `?qualitaet=hoch` oder `?qualitaet=leicht` vor dem `#` der Adresse legt die Stufe selbst fest.
+Touchgeräte, Rechner mit wenig Speicher und solche mit einer im Prozessor eingebauten Grafikeinheit starten in einer leichten Stufe mit weniger Bildpunkten, gröberen Formen und halb so großen Texturen. `?qualitaet=hoch` oder `?qualitaet=leicht` vor dem `#` der Adresse legt die Stufe selbst fest.
 
 ## Prüfen
 
@@ -148,10 +173,13 @@ npm run smoke
 npm run windows
 npm run towers
 npm run comparison
+npm run organ
 npm run preview
 ```
 
 Der Browsertest benötigt Edge oder Chrome. Bei Bedarf BROWSER_PATH auf die ausführbare Datei setzen. HD=1 aktiviert Full HD und zusätzliche Aufnahmen ohne Bedienung. Die Bilder liegen danach als view*.jpg im Projektordner. WALKS=1 speichert zusätzlich alle Stationen mit ihren Hinweisen. COVERS=1 erneuert die drei Menüfotos direkt aus dem Browser in public/walks. Anschließend den Build wiederholen, damit die neuen Fotos in dist liegen. Für die Veröffentlichung den Inhalt von dist über HTTP ausliefern.
+
+**npm run organ** setzt sich an die Orgel und prüft Tasten, Register, eigene Speicher, Wiedergabe und das Weitergehen bei laufendem Stück.
 
 Mit **npm run bench** nach dem Build lässt sich ein fester Kameraschwenk in neun Ansichten messen. Das Verfahren und die Ergebnisse sind im [Entwicklungskonzept](docs/KONZEPT.md) dokumentiert.
 

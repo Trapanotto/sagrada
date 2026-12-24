@@ -5,6 +5,7 @@ import { distantGeometry, seed, vec, circle, type Fabric } from './fabric'
 import type { Ground, Point } from './ground'
 import type { Palette } from './atelier'
 import { elevation, quay } from './land'
+import { light } from './quality'
 
 const { sin, cos, PI, min, max } = Math
 const up = vec(0, 1, 0)
@@ -117,6 +118,7 @@ function blade(
   shade: number,
   plane: boolean,
   simple = false,
+  lobed = false,
 ) {
   const edge = dir.clone().cross(up).normalize().applyAxisAngle(dir, twist)
   const n = edge.clone().cross(dir)
@@ -137,6 +139,15 @@ function blade(
   }
   const root = at(0, 0),
     tip = at(0, 1)
+  if (simple && lobed) {
+    // Three points are enough to keep a leaf from reading as a tile.
+    const outline = plane
+      ? [[0.5, 0.35], [0.2, 0.47], [0, 1], [-0.2, 0.5], [-0.5, 0.39]]
+      : [[0.3, 0.3], [0.27, 0.66], [0, 1], [-0.27, 0.62], [-0.3, 0.26]]
+    const rim = outline.map(([u, v]) => (v === 1 ? tip : at(u, v)))
+    for (let i = 1; i < rim.length; i++) g.idx.push(root, rim[i - 1], rim[i])
+    return
+  }
   if (simple) {
     const w = plane ? 0.496 : 0.368
     const a = at(-w, 0.413),
@@ -165,17 +176,27 @@ export function standingTree(f: Fabric, m: Palette, x: number, y: number, z: num
   if (!standing.has(id)) {
     standing.set(id, forms)
     for (const part of ['bark', 'crown'] as const) {
-      forms[1][part].userData.detail = 60
+      forms[0][part].userData.detail = 120
+      forms[0][part].userData.cell = 30
+      forms[1][part].userData.detail = 42
+      distantGeometry.set(forms[0][part], forms[1][part])
       distantGeometry.set(forms[1][part], forms[2][part])
     }
   }
   const k = h / 6.05,
     turn = 1.7 * x + 2.3 * z
-  f.add(m.bark, forms[1].bark, [x, y, z], [k, k, k], turn)
-  f.add(leafMaterial, forms[1].crown, [x, y, z], [k * 1.05, k, k * 1.05], turn)
+  f.add(m.bark, forms[0].bark, [x, y, z], [k, k, k], turn)
+  f.add(leafMaterial, forms[0].crown, [x, y, z], [k * 1.05, k, k * 1.05], turn)
 }
 
+const grown = new Map<number, ReturnType<typeof grow>>()
+/** Street and courtyard trees share the same four models. */
 function model(id: number) {
+  const known = grown.get(id) ?? grow(id)
+  grown.set(id, known)
+  return known
+}
+function grow(id: number) {
   const random = seed(28059 + id * 397)
   const plane = id % 3 !== 1
   const autumn = id === 3
@@ -183,8 +204,8 @@ function model(id: number) {
     autumn
       ? [0x819147, 0x919a46, 0xc0a755, 0xd49a48, 0xb57d38]
       : plane
-        ? [0x426635, 0x709236, 0x5d7e38, 0x91a444, 0x8a9a40]
-        : [0x305c38, 0x49763d, 0x5f8232, 0x7e9946, 0x648349]
+        ? [0x49632f, 0x748a35, 0x637a35, 0x8f9a42, 0x8a933f]
+        : [0x3b5a34, 0x526f39, 0x667d33, 0x7f9143, 0x687d43]
   ).map((c) => new T.Color(c))
   const wood = Array.from({ length: 4 }, () => new Surface())
   const leaves = Array.from({ length: 4 }, () => new Surface())
@@ -274,10 +295,12 @@ function model(id: number) {
         // At street-block distance group a whole spray into a folded pair.
         // Preserve the position of each shoot, including gaps in the crown.
         const distant = leaves[3]
+        // A dark core, with small sprays around it that break up the outline.
+        const core = light ? 1 : 0.56
         const start = distant.point(collar.clone().add(polar(axis + PI, 0.19, -0.26)), hue, shade * 0.61)
-        distant.point(shoot.clone().add(polar(axis - 1.73, 0.58, -0.1)), hue, shade * 0.78)
-        distant.point(shoot.clone().add(polar(axis + 1.31, 0.57, 0.17)), hue, shade * 0.96)
-        distant.point(shoot.clone().add(polar(axis, 0.38, 0.53)), hue, shade * 1.24)
+        distant.point(shoot.clone().add(polar(axis - 1.73, 0.58 * core, -0.1)), hue, shade * 0.78)
+        distant.point(shoot.clone().add(polar(axis + 1.31, 0.57 * core, 0.17 * core)), hue, shade * 0.96)
+        distant.point(shoot.clone().add(polar(axis, 0.38 * core, 0.53 * core)), hue, shade * 1.24)
         distant.idx.push(start, start + 1, start + 2, start + 2, start + 1, start + 3)
         for (let s = 0; s < 3; s++) {
           const base = s === 2 ? crook : shoot
@@ -285,12 +308,25 @@ function model(id: number) {
           const down = shoot.y < 4.22 ? 0.265 : -0.453
           const bud = base.clone().add(polar(heading, 0.27 + 0.41 * random(), down + 0.661 * random()))
           stem(leaves[0], base, bud, 0.008)
+          if (!light)
+            for (let t = 0; t < 2; t++) {
+              const turn = heading + 2.1 * t + 1.7 * s + 5 * bud.y
+              const heart = t ? base.clone().lerp(bud, 0.4) : bud
+              const size = 0.25 + 0.05 * sin(9 * bud.x + 4 * t)
+              const tilt = 0.16 * sin(7 * bud.z + 3 * t)
+              const tone = shade * (0.86 + 0.16 * t + 0.13 * sin(11 * bud.y + t))
+              const v = distant.point(heart.clone().add(polar(turn + PI, size, -0.08)), hue, tone * 0.78)
+              distant.point(heart.clone().add(polar(turn - 1.6, size * 0.75, tilt)), hue, tone * 0.92)
+              distant.point(heart.clone().add(polar(turn + 1.5, size * 0.75, 0.1 - tilt)), hue, tone)
+              distant.point(heart.clone().add(polar(turn, size, 0.17)), hue, tone * 1.2)
+              distant.idx.push(v, v + 1, v + 2, v + 2, v + 1, v + 3)
+            }
           const flush = hue.clone().lerp(swatches[Math.floor(random() * swatches.length)], random() * 0.576)
-          for (let t = 0; t < 9; t++) {
-            const q = (t + 0.187 + random() * 0.41) / 9
+          for (let t = 0; t < 12; t++) {
+            const q = (t + 0.187 + random() * 0.41) / 12
             const p = base.clone().lerp(bud, q)
             const orientation = heading + 2.4 * t + 0.5 * random()
-            const length = (plane ? 0.153 : 0.142) + random() * 0.142
+            const length = (plane ? 0.121 : 0.114) + random() * 0.112
             const aim = polar(orientation, 1, random() * 1.75 - 0.758).normalize()
             const petiole = p.clone().addScaledVector(aim, 0.027 + 0.029 * random())
             stem(leaves[0], p, petiole, 0.0034)
@@ -300,9 +336,9 @@ function model(id: number) {
             blade(leaves[0], petiole, aim, length, roll, droop, flush, tone, plane)
             // Keep the same branch silhouette and light gradient, replacing
             // small groups by folded pairs only once the ribs are subpixel.
-            if (t % 2 === 0) blade(leaves[1], p, aim, length * 1.37, roll, droop, flush, tone, plane, true)
-            if (t === 0 || t === 5)
-              blade(leaves[2], p, aim, length * 2.12, roll, droop, flush, tone, plane, true)
+            if (t % 2 === 0) blade(leaves[1], p, aim, length * 1.5, roll, droop, flush, tone, plane, true, !light)
+            if (light ? t === 0 || t === 5 : t % 3 === 1)
+              blade(leaves[2], p, aim, length * (light ? 2.6 : 1.95), roll, droop, flush, tone, plane, true, !light)
           }
         }
       }

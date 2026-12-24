@@ -24,6 +24,11 @@ void main(){
     float noise=fract(52.982919*fract(dot(gl_FragCoord.xy+5.588238*mod(turn,64.),vec2(.06711056,.00583715))));
     vec3 a=positionAt(min(at+ivec2(1,0),top))-p,b=p-positionAt(max(at-ivec2(1,0),ivec2(0)));
     vec3 c=positionAt(min(at+ivec2(0,1),top))-p,d=p-positionAt(max(at-ivec2(0,1),ivec2(0)));
+    // The outermost pixels have a neighbour on one side only.
+    if(at.x==top.x)a=b;
+    if(at.x==0)b=a;
+    if(at.y==top.y)c=d;
+    if(at.y==0)d=c;
     vec3 n=-normalize(cross(abs(a.z)<abs(b.z)?a:b,abs(c.z)<abs(d.z)?c:d));
     vec3 v=-normalize(p);
     float share=texelFetch(frame,at,0).a;

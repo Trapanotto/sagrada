@@ -13,7 +13,7 @@ vec3 aerial(vec3 radiance,vec3 direction,float d){
     // Haze scatters forwards: it glows around the sun.
     float c=dot(direction,toSun),g=.72;
     float haze=.0796*(1.-g*g)/pow(1.+g*g-2.*g*c,1.5);
-    air+=mix(vec3(1.,.81,.56),vec3(1.,.47,.16),1.-smoothstep(.09,.57,toSun.y))*min(haze,1.4)*.34;
+    air+=mix(vec3(1.,.81,.56),vec3(1.,.47,.16),1.-smoothstep(.09,.57,toSun.y))*min(haze,1.4)*.34*hours.y;
     return mix(radiance,air,t);
 }
 float lotNoise(vec2 p){
@@ -26,6 +26,10 @@ float stripe(float center,float x,float w,float aa){
 }
 // One continuous chart per street front. The edge filter tracks both axes
 // separately so oblique windows lose their vertical bars before the floor bands.
+// Lamps behind the windows towards evening. They shine on their own, so they
+// stay out of the pigment and are added to the finished light.
+vec3 lampGlow=vec3(0.);
+float duskNow(){return max(1.-smoothstep(.09,.2,toSun.y),smoothstep(0.,.25,hours.x));}
 vec3 tenement(vec3 paint,vec3 n,vec3 v,vec2 plan,float lot,float style,bool ground,inout float roughness){
     vec2 cell=floor(plan),p=fract(plan);
     vec2 aa=clamp(.51*fwidth(plan),vec2(.001),vec2(.497));
@@ -86,6 +90,7 @@ vec3 tenement(vec3 paint,vec3 n,vec3 v,vec2 plan,float lot,float style,bool grou
     vec3 room=mix(pane,stone*.315,1.-reveal);
     room*=.59+.41*lit;
     paint=mix(paint,room,opening);
+    lampGlow+=mix(vec3(.62,.36,.15),vec3(.5,.44,.36),step(.72,fract(day*9.7)))*(.25+.75*day*day)*step(.8,lotNoise(cell.yx*1.3+building+3.1))*opening*reveal*(1.-.75*lowered)*(1.-.7*sash*detail)*duskNow();
     roughness=mix(.91,.32,opening*reveal*(1.-lowered));
 
     if(!shop){
@@ -243,8 +248,6 @@ vec3 coastline(vec3 n,vec3 v){
     vec3 pigment=albedo;
     vec3 N=n;
     float spec=0.;
-    float late=1.-smoothstep(.09,.57,toSun.y);
-    vec3 sun=mix(vec3(1.,.869,.672),vec3(1.,.514,.19),late);
     if(uv.x<-.5){
         pigment=lobbyGlass(pigment,n,v);
         spec=.085*pow(1.-clamp(dot(n,v),0.,1.),3.);
@@ -261,14 +264,24 @@ vec3 coastline(vec3 n,vec3 v){
         pigment=mix(vec3(.205,.176,.108)*(.8+.5*ridge),vec3(.045,.066,.036)*crowns*1.25,wood);
         N=normalize(n+.28*vec3(pine-.627,0.,ridge-.49));
         if(d<250.){
-            float grain=field2(point.xz*12.1)+.41*field2(point.xz*43.8);
+            // Turned axes, so the lattice of the noise never shows in the sand.
+            vec2 g=mat2(.8,.6,-.6,.8)*point.xz;
+            float fine=1.-smoothstep(4.,22.,d);
+            float grain=.32+.3*field2(g*3.1)+.3*field2(point.zx*7.7+3.)+.55*fine*field2(g*41.)*field2(point.xz*67.)*2.;
             float dunes=field2(point.xz*.61+ridge);
             float sand=1.-smoothstep(-2.,-.14,point.y);
-            float wet=1.-smoothstep(-11.93,-11.3,point.y+.22*dunes);
-            vec3 beach=vec3(.54,.392,.233)*(.68+.24*grain+.22*dunes)*(1.-.55*wet);
+            // Footprints and wind have dimpled the dry sand.
+            float dimple=field2(point.xz*2.3)*field2(g*3.7+9.);
+            float wash=.16*sin(dot(point.xz,vec2(.21,.07))+2.*dunes)+.1*sin(clock*.55+dunes*4.);
+            float shore=point.y+12.;
+            float wet=1.-smoothstep(.25,.95,shore+.22*dunes+wash);
+            float foam=(1.-smoothstep(.03,.16,abs(shore-.24-wash)))*smoothstep(.3,.62,field2(point.xz*3.1+clock*.12)+.3*field2(g*11.));
+            vec3 beach=vec3(.54,.392,.233)*(.72+.3*grain+.2*dunes-.34*dimple)*(1.-.58*wet);
+            beach=mix(beach,vec3(.72,.74,.73),foam*.85);
+            spec+=sand*wet*(1.-foam)*(.02+.4*pow(1.-clamp(dot(n,v),0.,1.),4.));
             vec3 hillside=pigment*(.44+.53*grain+.38*dunes);
             pigment=mix(pigment,mix(hillside,beach,sand),1.-smoothstep(94.,250.,d));
-            N=normalize(N+.13*vec3(grain-.7,0.,dunes-.5));
+            N=normalize(N+mix(.13,.42,sand*(1.-wet)*fine)*vec3(grain-.6+dimple-.25,0.,dunes-.5+field2(g*2.9)-.5));
         }
     }else if(uv.x>4.5||(uv.x>.5&&uv.x<1.5)){
         // Heights count down from each actual parapet. Ratios between the
@@ -308,6 +321,11 @@ vec3 coastline(vec3 n,vec3 v){
             pigment*=mix(vec3(.438,.488,.523),vec3(.841,.937,1.),smoothstep(-.05,.16,R.y));
             pigment+=vec3(.13,.102,.057)*step(.85,pane)*board;
         }
+        // Offices that are still at work, and cleaners.
+        // Whole floors stay lit together, single rooms burn beside them.
+        float busy=lotNoise(vec2(floor(row)*1.7,pivot.x*.31+floor(arc*.125)));
+        float awake=max(step(.88,fract(pane*7.3)),step(.8,busy)*step(.25,pane));
+        lampGlow+=vec3(.4,.29,.165)*(.55+.45*pane)*mix(.26,awake,board)*(1.-.8*mask)*hours.x;
         pigment*=change*(.86+.063*sin(row*2.1));
         pigment=mix(pigment,vec3(.112,.228,.352),.22*sky);
         pigment=mix(pigment,vec3(.426,.425,.419),mask*(oval?.45:.267));
@@ -328,6 +346,8 @@ vec3 coastline(vec3 n,vec3 v){
     float shelter=openSky(n);
     float shadow=districtSun(n);
     float light=max(dot(N,toSun),0.)*(localShadow?streetSun(shadow,n):shadow);
-    vec3 diffuse=sky*shelter+sun*(1.65+.83*toSun.y)*light;
-    return aerial(pigment*diffuse+spec*vec3(.821,.909,1.)*(.42+light),-v,d);
+    vec3 diffuse=sky*shelter+daystar()*light;
+    float dim=1.-.97*hours.x;
+    if(hours.x>0.&&(uv.x<1.5||uv.x>2.5))diffuse+=hours.x*streetGlow(point.y,d,0.)*(uv.x>5.5?.35:1.);
+    return aerial(pigment*diffuse+lampGlow+spec*vec3(.821,.909,1.)*(.42+light)*dim,-v,d);
 }

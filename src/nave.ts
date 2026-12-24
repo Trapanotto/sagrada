@@ -61,7 +61,7 @@ function gable() {
 export function nave(f: Fabric, m: Palette) {
   const { wall, glass } = gable()
   const rand = seed(733)
-  const fruit = [0xb3392c, 0xd9862b, 0x7d9a37, 0x6d2f55, 0xe4c65a].map(
+  const fruit = [0x9a4a3c, 0xbf8646, 0x7c8b4c, 0x65405a, 0xcdb873].map(
     (color) => new T.MeshStandardMaterial({ color, roughness: 0.24, metalness: 0.05 }),
   )
   const roof = new Masonry()

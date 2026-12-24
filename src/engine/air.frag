@@ -16,17 +16,19 @@ void main(){
     for(int i=0;i<MARCH;i++){
         vec3 p=eye+stepRay*(float(i)+jitter);
         if(p.y>33.||p.z< -75.||p.z>0.||abs(p.x)>30.)continue;
-        vec3 c=projection(p);
+        // Shafts lose their edge on the way from the window: the sun is a disc and the air is never still.
+        vec3 loose=vec3(0.,(fract(jitter*7.13+float(i)*.618)-.5)*1.9,(fract(jitter*3.71+float(i)*.382)-.5)*1.1);
+        vec3 c=projection(p+loose);
         // Direct airlight from the open portal, blocked by real masonry and trees.
         if(p.z< -44.&&p.z> -75.){
-            vec3 s=(sunMatrix*vec4(p,1.)).xyz*.5+.5;
+            vec3 s=(sunMatrix*vec4(p+loose,1.)).xyz*.5+.5;
             density+=vec3(1.83,1.324,.74)*texture(skylight,s-vec3(0.,0.,.000017));
         }
         if(dot(c,c)<.001)continue;
-        vec3 q=(roomMatrix*vec4(p,1.)).xyz*.5+.5;
+        vec3 q=(roomMatrix*vec4(p+loose*.35,1.)).xyz*.5+.5;
         float light=texture(daylight,q-vec3(0.,0.,.000027));
         density+=light*(.76*c+vec3(.17,.136,.103));
     }
     float phase=pow(max(dot(toSun,dir),0.),10.);
-    result=vec4(density*travel*(.00006+.00085*phase),1.);
+    result=vec4(density*hours.y*travel*(.00006+.00085*phase),1.);
 }

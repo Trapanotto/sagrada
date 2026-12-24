@@ -223,14 +223,35 @@ export function atelier(scene: T.Scene, files: Depot) {
     granito: plain(new T.Color(0.235, 0.215, 0.205), 0.78),
     enamel: plain(new T.Color(0.74, 0.735, 0.705), 0.3),
     palestone: plain(new T.Color(0.545, 0.49, 0.405), 0.86),
+    travertine: plain(new T.Color(0.5, 0.428, 0.33), 0.93),
+    // Dark cast bronze with a breath of green in the hollows.
+    castBronze: plain(new T.Color(0.3, 0.325, 0.31), 0.46, 0.45),
+    // Bronze under coloured patina, on the side doors of the Nativity front.
+    linen: plain('#eee6d6', 0.92),
+    doorBronze: plain(new T.Color(0.92, 0.92, 0.92), 0.5, 0.15),
+    slate: plain(new T.Color(0.15, 0.143, 0.132), 0.88),
+    nightGlass: plain(new T.Color(0.03, 0.036, 0.042), 0.12),
+    straw: plain(new T.Color(0.4, 0.31, 0.13), 0.85),
+    wordGold: plain(new T.Color(0.95, 0.62, 0.2), 0.3, 0.85),
     concrete: plain(new T.Color(0.4, 0.385, 0.36), 0.92),
+    // Bells and handrails: bronze that hands and weather have browned.
+    oldBronze: plain(new T.Color(0.17, 0.112, 0.06), 0.5, 0.3),
+    // The horizontal cross of the Passion: two rolled joists under dark paint.
+    joist: new T.MeshStandardMaterial({ color: 0x2f3135, roughness: 0.52, metalness: 0.5 }),
     rebar: new T.MeshStandardMaterial({ color: 0x5b3524, roughness: 0.8, metalness: 0.3 }),
     galvanised: new T.MeshStandardMaterial({ color: 0x8d9496, roughness: 0.46, metalness: 0.55 }),
-    craneOrange: plain(new T.Color(0.62, 0.2, 0.035), 0.55),
-    craneBlue: plain(new T.Color(0.035, 0.085, 0.17), 0.5),
+    craneOrange: plain(new T.Color(0.6, 0.3, 0.05), 0.55),
+    siteBlue: plain(new T.Color(0.05, 0.125, 0.27), 0.5),
+    siteYellow: plain(new T.Color(0.47, 0.29, 0.045), 0.55),
+    siteRed: plain(new T.Color(0.68, 0.11, 0.03), 0.5),
+    tarpaulin: plain(new T.Color(0.5, 0.49, 0.45), 0.95),
+    craneBlue: plain(new T.Color(0.55, 0.33, 0.07), 0.55),
     enamelWhite: new T.MeshStandardMaterial({ color: 0xe9e4d8, roughness: 0.26 }),
     shade: plain(new T.Color(0.022, 0.018, 0.015), 1),
     pane: plain(new T.Color(0.05, 0.085, 0.13), 0.16, 0.35),
+    // Laminated glass of the cross on the highest tower.
+    crystal: plain(new T.Color(0.36, 0.44, 0.47), 0.1, 0.1),
+    corpus: plain(new T.Color(0.4, 0.235, 0.135), 0.45),
     starlight: new T.MeshStandardMaterial({
       color: new T.Color(0.5, 0.62, 0.7),
       roughness: 0.14,
@@ -270,26 +291,41 @@ export function atelier(scene: T.Scene, files: Depot) {
     shaftSandstone: finish(stone, '#d6bd98', 3, 1, 0.78),
     vault: finish(stone, '#fff0dc', 2.4, 2.5, 0.9),
     blocks: finish(ashlar, '#fff2e6', 6, 1.46),
-    spire: finish(ashlar, '#ffeac7', 7, 1.45, 1, true),
+    spire: finish(ashlar, '#efd3ab', 7, 1.2, 1, true),
     paving: finish(marble, '#ded2bf', 4, 1.42, 0.43),
-    timber: finish(oak, '#a3ab98', 1.52, 1.22, 0.52),
+    timber: finish(oak, '#9da07f', 1.52, 1.22, 0.68),
+    oak: finish(oak, '#a8b48c', 1.12, 0.8, 0.68),
     grass: finish(lawn, '#b2c56e', 4.5, 0.85),
     bark,
     boulder: finish(stone, '#968472', 1.26, 1.35, 1, true),
     street: finish(road, '#ffffff', 7, 1.08),
+    // Milk glass of the lanterns outside, unlit by day.
+    lantern: new T.MeshBasicMaterial({ color: new T.Color(0.42, 0.4, 0.34) }),
     pendant: new T.MeshBasicMaterial({ color: new T.Color(2.45, 1.32, 0.37) }),
     lamp: new T.MeshBasicMaterial({ color: new T.Color(7.5, 4.7, 1.67) }),
     gold: new T.MeshStandardMaterial({
-      color: 0xe0a244,
-      metalness: 0.72,
-      roughness: 0.29,
-      emissive: 0x4b2606,
+      color: 0xd9a95c,
+      metalness: 0.76,
+      roughness: 0.31,
+      emissive: 0x2c1806,
     }),
     iron: new T.MeshStandardMaterial({ color: 0x392e29, metalness: 0.58, roughness: 0.5 }),
   }
   for (const material of [palette.ashen, palette.chalkStone, palette.dressed, palette.honeyStone, copper, gilt])
     material.vertexColors = true
   palette.crust.roughness = 0.97
+  // Lamps inside the towers, the star, the glass of the cross and the lanterns.
+  const { shade, starlight, crystal, pendant, lantern, lamp, nightGlass } = palette
+  for (const [material, light] of [
+    [shade, [0.2, 0.105, 0.036]],
+    [starlight, [2.2, 2.35, 2.5]],
+    [crystal, [1.8, 1.7, 1.45]],
+    [pendant, [6, 3.6, 1.3]],
+    [lantern, [8, 4.6, 1.5]],
+    [nightGlass, [0.5, 0.29, 0.12]],
+    [lamp, [0, 0, 0]],
+  ] as const)
+    material.userData.night = light
   for (const [key, m] of Object.entries(palette)) if (m instanceof T.Material) m.name = key
   return { palette, ready, refine }
 }

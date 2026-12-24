@@ -127,7 +127,7 @@ function lantern() {
   g.tube([0, 4.22, 0], [0, 5.26, 1.2], 0.032, iron)
   g.tube([0, 5.26, 0], [0, 5.26, 1.55], 0.054, iron)
   g.box(iron, 0, 5.264, 1.706, 0.432, 0.158, 0.936, 1)
-  g.box(0xe8e2cc, 0, 5.167, 1.72, 0.354, 0.05, 0.808, 1)
+  g.box(0xe8e2cc, 0, 5.167, 1.72, 0.354, 0.05, 0.808, 7)
   for (let i = 0; i < 7; i++) g.box(0x67645f, 0, 5.353, 1.4 + i * 0.1, 0.392, 0.027, 0.029, 1)
   return g.geometry('Fanals')
 }
@@ -143,6 +143,7 @@ export function streetFurniture(ground: Ground) {
   })
   // Register each small footprint before navigation. Reuse the ground index
   // to stream instances so that a distant teleport resolves the same objects.
+  const all: number[] = []
   const records = new WeakMap<Obstacle, { tx: number; tz: number; id: number }>()
   for (const { outline, facade } of ground.buildings) {
     if (!outline || !facade || facade.style === 0 || facade.style === 3) continue
@@ -169,6 +170,7 @@ export function streetFurniture(ground: Ground) {
           const corners = [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)]
           if (!ground.clear(x, z, 0.91) || corners.some((p) => !ground.clear(...p, 0.48))) continue
           records.set(ground.polygon(corners), { tx, tz, id })
+          if (id === 0) all.push(x + 1.72 * n[0], 5.15, z + 1.72 * n[1])
           break
         }
       }
@@ -198,5 +200,14 @@ export function streetFurniture(ground: Ground) {
       mesh.computeBoundingSphere()
     }
   }
-  return { meshes, update }
+  /** Lamp heads of the lanterns that stand around the visitor now. */
+  function lamps() {
+    const all: number[][] = []
+    for (let i = 0; i < meshes[0].count; i++) {
+      meshes[0].getMatrixAt(i, mat)
+      all.push(new T.Vector3(0, 5.1, 1.72).applyMatrix4(mat).toArray())
+    }
+    return all
+  }
+  return { meshes, update, lamps, beacons: new Float32Array(all) }
 }

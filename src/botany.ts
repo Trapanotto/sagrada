@@ -2,6 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { circle, sweep, seed, vec, distantGeometry, type Fabric, type XYZ } from './fabric'
 import type { Palette } from './atelier'
+import { light } from './quality'
 
 const { sin, cos, PI } = Math
 const up = vec(0, 1, 0)
@@ -11,7 +12,7 @@ export const leafMaterial = new T.MeshStandardMaterial({
   roughness: 0.676,
   side: T.DoubleSide,
 })
-const foliage = ['#6a8c4b', '#739a48', '#50803f', '#6a9149', '#426d39', '#93a559', '#456737'].map(
+const foliage = ['#74883f', '#7d933f', '#5f7d38', '#748b3f', '#52693a', '#97a052', '#546637'].map(
   (c) => new T.Color(c),
 )
 
@@ -52,6 +53,28 @@ export class Blades {
     this.triangles.push(a, b, c, b, d, c)
     this.simple.push(a, b, c, b, d, c)
   }
+  /** For phones: every second leaf stays and grows, so that the crown keeps its body. */
+  private thin(far: T.BufferGeometry) {
+    const kept: number[] = [],
+      place = this.xyz.slice()
+    let leaf = 0
+    for (let i = 0; i < this.simple.length; i += 6) {
+      const quad = this.simple.slice(i, i + 6)
+      if (quad.every((v) => !this.uv[v * 2])) {
+        kept.push(...quad)
+        continue
+      }
+      if (leaf++ % 2) continue
+      kept.push(...quad)
+      const corners = [...new Set(quad)]
+      for (let k = 0; k < 3; k++) {
+        const mid = corners.reduce((sum, v) => sum + this.xyz[v * 3 + k], 0) / corners.length
+        for (const v of corners) place[v * 3 + k] = mid + 1.42 * (this.xyz[v * 3 + k] - mid)
+      }
+    }
+    far.setAttribute('position', new T.Float32BufferAttribute(place, 3))
+    far.setIndex(kept)
+  }
   geometry(name: string, detail = 52, cell?: number) {
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(this.xyz, 3))
@@ -65,6 +88,7 @@ export class Blades {
     const far = new T.BufferGeometry()
     for (const [key, attr] of Object.entries(g.attributes)) if (key !== 'normal') far.setAttribute(key, attr)
     far.setIndex(this.simple)
+    if (light && name.startsWith('Krone')) this.thin(far)
     far.computeVertexNormals()
     far.name = name
     distantGeometry.set(g, far)

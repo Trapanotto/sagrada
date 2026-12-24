@@ -52,7 +52,11 @@ void main(){
     if(still){result=vec4(mix(textureLod(history,st,0.).rgb,toDisplay(color),weight),1.);return;}
     vec4 before=reproject*vec4(st*2.-1.,near*2.-1.,1.);
     vec2 uv=before.xy/before.w*.5+.5;
+#ifdef MOVES
     vec2 own=texelFetch(drift,clamp(nearest,ivec2(0),textureSize(drift,0)-1),0).xy;
+#else
+    const vec2 own=vec2(0.);
+#endif
     uv+=own;
     if(before.w<=0.||any(greaterThan(abs(uv-.5),vec2(.5)))){result=vec4(toDisplay(color),1.);return;}
     vec3 old=toOpponent(past(uv));
@@ -66,7 +70,8 @@ void main(){
     float excess=max(unit.x,max(unit.y,unit.z));
     // A railing thinner than a pixel is missing from every other sample. While
     // eye and object both rest, its history is right and the sample is not.
-    float rest=own==vec2(0.)?1.-smoothstep(.01,.12,travel):0.;
+    // Clouds drift, the sky never rests.
+    float rest=own==vec2(0.)&&near<1.?1.-smoothstep(.01,.12,travel):0.;
     if(excess>1.)old=mix(center+delta/excess,old,.86*rest);
     result=vec4(toDisplay(mix(old,color,weight)),1.);
 }

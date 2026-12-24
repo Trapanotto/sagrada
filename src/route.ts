@@ -8,7 +8,7 @@ export type Station = [string, XYZ, XYZ]
 export const minFov = 14
 // Street starts use the local surface, even on the beach and high ridge.
 export const cityStarts: Record<string, [name: string, x: number, z: number, target: XYZ, hour: number]> = {
-  '#avenida': ['Eixample · Boulevard', 194, -112, [345, 11, -112], 16.5],
+  '#avenida': ['Eixample · Boulevard', 194, -115, [345, 11, -115], 16.5],
   '#placa': ['Plaça de les Glòries', 1221, 1000, [1221, 49, 1082], 8],
   '#strand': ['Strand', 150, 2804, [220, -15, 2875], 8],
   '#hafen': ['Hafen · Mole', -2399, 2825, [-2565, 34, 2950], 16.5],
@@ -39,9 +39,10 @@ export const studies: Record<string, [number, Station, number, number]> = {
   '#harfe': [7, ['Harfe', [37.55, 10.168, -55.7], [33.96, 9.955, -56.1]], 48, 8],
   '#lilie': [7, ['Lilie', [37.531, 10.395, -54.748], [33.95, 9.951, -54.4]], 45, 7.5],
   '#palme': [7, ['Palmsäule', [36.647, 1.419, -57.345], [34.951, 1.787, -56.172]], 69, 8],
+  '#orgel': [3, ['Orgel spielen', [-5.4, 1.67, -76.6], [-7.5, 2.6, -81]], 62, 11],
   '#giebel': [6, ['Giebel des Langhauses', [47, 52, -9], [7.5, 47.5, -23]], 52, 9.5],
-  '#passion': [5, ['Passionsportal', [-64.3, 1.69, -60.916], [-35, 14.712, -59.682]], 54, 17.25],
-  '#kreuzweg': [5, ['Kreuztragung', [-38.98, 11.39, -60.45], [-33.69, 11.13, -60.04]], 45, 17.75],
+  '#passion': [5, ['Passionsportal', [-58.2, 1.69, -60.9], [-35, 15.2, -59.7]], 66, 17],
+  '#kreuzweg': [5, ['Veronika mit dem Tuch', [-43.4, 13.6, -61.4], [-33.2, 14.5, -60]], 48, 16.75],
   '#gloria': [6, ['Baustelle der Glorie', [1.2, 1.67, 26.9], [0, 11, 2.8]], 64, 11.75],
   '#vorhalle': [6, ['Gerüst am Südportal', [-2.9, 1.67, 13.2], [-9.4, 7.2, 1.6]], 66, 11.5],
   '#apsis': [4, ['Chorumgang', [-8.865, 15.41, -118], [1.3, 24.31, -88.5]], 70, 7.75],
@@ -63,16 +64,18 @@ export const studies: Record<string, [number, Station, number, number]> = {
   '#blatt': [8, ['Am Zweig', [57.73, 6.84, -62.964], [57.083, 7.222, -64.313]], 37, 8],
   '#aeste': [8, ['Licht im Laub', [49.825, 8.56, -68.54], [51.412, 9.184, -68.408]], 41, 15.75],
   '#saum': [7, ['Faltenwurf der Harfe', [35.796, 9.13, -55.281], [34.19, 9.153, -56.108]], 49, 8.5],
-  '#mantel': [5, ['Unter dem Kreuz', [-36.96, 11.4, -59.392], [-33.64, 11.618, -59.826]], 43, 17.25],
+  '#mantel': [5, ['Verleugnung des Petrus', [-39.6, 3.4, -53.6], [-34.4, 3.9, -51.8]], 46, 16.5],
   '#glories': [11, ['Stadt am Meer', [151.4, 107, -138], [1372, 43, 943]], 24.3, 17.75],
   '#dachmeer': [11, ['Dächer im Abendlicht', [-82, 85, -146], [-782, 16, -1042]], 25, 17.25],
   '#augen': [7, ['Blick des Harfenisten', [35.319, 10.793, -56.344], [34.304, 10.753, -56.012]], 39, 8.75],
   '#trommeln': [6, ['Säulentrommeln', [11.4, 1.67, 13.2], [6.6, 3.4, 8.4]], 60, 15.25],
-  '#schmerz': [5, ['Der Kreuzträger', [-36.97, 11.778, -59.51], [-33.75, 12.078, -61.101]], 28, 17.75],
+  '#schmerz': [5, ['Christus an der Säule', [-39.2, 2.3, -60.7], [-34.7, 3.5, -59.8]], 44, 16.5],
   '#lichtblatt': [8, ['Blätter im Gegenlicht', [49.825, 8.56, -68.54], [51.412, 9.198, -69.423]], 31, 8.25],
   '#fenstermeer': [11, ['Stadt im Morgenlicht', [-82, 85, -146], [-510, 10, -770]], 17.5, 8],
   '#patios': [11, ['Blick zur Torre Glòries', [155, 124, -123], [856, 17, 661]], 15.35, 17.75],
   '#eixample': [11, route[11], 68, 16.5],
+  '#nacht': [7, ['Geburtsfassade bei Nacht', [108, 1.67, -60], [10, 40, -60]], 62, 21],
+  '#lichter': [11, ['Lichter der Stadt', [146, 155, -173], [0, 71, -36]], 55, 21.5],
 }
 export function free(x: number, z: number, world: Ground) {
   return onLand(x, z) && world.clear(x, z)

@@ -20,6 +20,8 @@ import { cityMap } from './cityMap'
 import { atlas } from './atlas'
 import { lowerGoals, sites, lowerLanding, belowName, shafts, portalZ } from './below'
 import { landingPoint, streetHeading } from './teleport'
+import type { Organist } from './organ/play'
+import { desk, seat } from './organ/layout'
 import { route, free, slide, studies, cityStarts, minFov } from './route'
 const ui = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
 const bar = ui('#progress')
@@ -148,7 +150,7 @@ async function open() {
       p.y = level + 1.67 + elevation(p.x, p.z)
     }
     ui('#mode span').textContent = fly ? 'Fliegen' : 'Gehen'
-    ui('#mode').title = fly ? 'Leertaste steigt · Strg sinkt · F zum Landen' : 'Fliegen (F)'
+    ui('#mode').title = fly ? 'Leertaste steigt · Strg sinkt · F zum Landen' : 'Fliegen (F) · Leertaste hüpft'
     ui('#mode').setAttribute('aria-label', 'Flugmodus')
     ui('#mode').setAttribute('aria-pressed', String(fly))
     pad?.flying(fly)
@@ -210,7 +212,68 @@ async function open() {
   }
   // Fingers do not need the name of a key.
   const hint = (text: string) => (touch ? text.replace(/\s*·\s*E$/, '') : text)
+  // The organ in the presbytery. Its sound is only fetched when somebody sits down.
+  let organ: Organist | undefined
+  let bench: Promise<unknown> | undefined
+  let before: { at: XYZ; yaw: number; pitch: number; fov: number } | undefined
+  const byOrgan = () =>
+    !fly && !walk && !guided && !escort && level === 0 && !organ?.seated && Math.abs(p.x - desk.x) < 2.6 && Math.abs(p.z - desk.z - 1.2) < 2.1
+  function sit() {
+    const from = p.clone()
+    bench ??= import('./organ/play').then(({ organist }) => {
+      organ = organist(canvas, camera, pipeline.organ, () => (dirty = true), (dx, dy) => rotate(dx * 0.0021, dy * 0.0021))
+      organ.quit.onclick = () => rise()
+    })
+    void bench.then(
+      () => {
+        // Whoever has moved on while the sound was loading stays there.
+        if (organ!.seated || p.distanceTo(from) > 2) return
+        look.release()
+        takeControl()
+        keys.clear()
+        showTime(false)
+        before = { at: p.toArray(), yaw: camera.rotation.y, pitch: camera.rotation.x, fov: camera.fov }
+        p.set(seat.x, seat.y, seat.z)
+        camera.rotation.set(-0.4, 0, 0, 'YXZ')
+        camera.fov = innerWidth < innerHeight ? 74 : 62
+        camera.updateProjectionMatrix()
+        markLocation('Orgel')
+        passage.hidden = true
+        ui('main').hidden = false
+        organ!.sit()
+        canvas.focus()
+        dirty = true
+      },
+      (error) => {
+        bench = undefined
+        console.warn(error)
+      },
+    )
+  }
+  function rise(back = true) {
+    if (!organ?.seated) return
+    organ.rise()
+    if (back && before) {
+      p.set(...before.at)
+      camera.rotation.set(before.pitch, before.yaw, 0, 'YXZ')
+      camera.fov = before.fov
+      camera.updateProjectionMatrix()
+    }
+    before = undefined
+    dirty = true
+    canvas.focus()
+  }
   function showPassage() {
+    if (organ?.seated) {
+      // A jump by menu or link leaves the bench behind.
+      if (Math.hypot(p.x - seat.x, p.y - seat.y, p.z - seat.z) > 0.01) rise(false)
+      else return
+    }
+    if (!carriage && !escort && (byOrgan() || (organ?.playing && !nearby()))) {
+      passage.hidden = false
+      passage.textContent = hint(byOrgan() ? 'Orgel spielen  ·  E' : '♪ ' + organ!.title + '  ·  Stopp')
+      return
+    }
     const lift = shaftHere()
     if (carriage || (!escort && !fly && lift >= 0)) {
       passage.hidden = false
@@ -283,7 +346,9 @@ async function open() {
   }
   function action() {
     const id = shaftHere()
-    if (carriage) carriage.paused = !carriage.paused
+    if (!carriage && !escort && byOrgan()) return sit()
+    if (!carriage && !escort && organ?.playing && !nearby() && id < 0) organ.stop()
+    else if (carriage) carriage.paused = !carriage.paused
     else if (id >= 0 && !escort && !fly) {
       keys.clear()
       takeControl()
@@ -551,19 +616,50 @@ async function open() {
   ui('#full').onclick = () =>
     document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
   const slider = ui<HTMLInputElement>('input')
-  const presets = document.querySelectorAll<HTMLButtonElement>('#sun button')
+  const presets = document.querySelectorAll<HTMLButtonElement>('#sun [data-hour]')
   for (const b of presets)
     b.onclick = () => {
       manualHour = true
       setHour(Number(b.dataset.hour))
     }
+  /** The hour of a day in fast motion, 7 to 23 o'clock in a minute and a half. */
+  let lapse: number | undefined
+  function runDay(on: boolean) {
+    if (on === (lapse !== undefined)) return
+    ui('#lapse').setAttribute('aria-pressed', String(on))
+    if (on) {
+      manualHour = true
+      lapse = palette.time.value > 22.5 ? 7 : palette.time.value
+    } else {
+      const at = lapse!
+      lapse = undefined
+      setHour(at)
+    }
+  }
+  ui('#lapse').onclick = () => runDay(lapse === undefined)
   function setHour(t: number) {
+    if (lapse !== undefined) {
+      lapse = undefined
+      ui('#lapse').setAttribute('aria-pressed', 'false')
+    }
+    showHour(t)
+    if (palette.time.value !== t) pipeline.setTime(t)
+    dirty = true
+  }
+  function showHour(t: number) {
     slider.valueAsNumber = t
     for (const b of presets) b.setAttribute('aria-pressed', String(Number(b.dataset.hour) === t))
     ui('time').textContent =
-      String(Math.floor(t)).padStart(2, '0') + ':' + String((t % 1) * 60).padStart(2, '0')
+      String(Math.floor(t)).padStart(2, '0') + ':' + String(Math.floor((t % 1) * 60 + 0.001)).padStart(2, '0')
     slider.setAttribute('aria-valuetext', ui('time').textContent! + ' Uhr')
-    if (palette.time.value !== t) pipeline.setTime(t)
+    audio.time(t)
+  }
+  const rain = ui('#rain')
+  rain.onclick = () => {
+    const on = rain.getAttribute('aria-pressed') !== 'true'
+    rain.setAttribute('aria-pressed', String(on))
+    pipeline.setRain(on)
+    audio.rain(on)
     dirty = true
   }
   slider.oninput = () => {
@@ -642,6 +738,11 @@ async function open() {
       }
       return
     }
+    if (organ?.key(e)) return
+    if (organ?.seated) {
+      if (e.code === 'Escape') rise()
+      if (e.code !== 'KeyH') return
+    }
     if (e.code === 'Tab' || e.code === 'Escape') {
       look.release()
       if (look.locked || e.code === 'Tab') return
@@ -659,6 +760,11 @@ async function open() {
         tip.hidden = true
         keys.add(e.code)
       }
+      return
+    }
+    if (e.code === 'Space' && (e.target === canvas || e.target === document.body)) {
+      e.preventDefault()
+      if (!e.repeat) hop()
       return
     }
     if (e.repeat || e.ctrlKey) return
@@ -681,9 +787,11 @@ async function open() {
     tip.hidden = true
     if (e.code === 'KeyT') sound.click()
     if (e.code === 'KeyF') toggle()
+    if (e.code === 'KeyO') void photograph()
     if (e.code === 'KeyM') panel()
     if (e.code === 'KeyC') return panel('atlas')
     if (e.code === 'KeyG') panel('selection')
+    if (e.key.toLowerCase() === 'z') runDay(lapse === undefined)
     if (e.code === 'KeyP') step(-1)
     if (e.code === 'KeyN') step(1)
     if (e.code === 'KeyR') {
@@ -707,8 +815,14 @@ async function open() {
     }
   })
   addEventListener('keyup', (e) => keys.delete(e.code))
-  const pad = touch ? walkingPad(controls, engage) : undefined
+  const pad = touch ? walkingPad(controls, engage, hop) : undefined
   pad?.flying(fly)
+  /** Hop where you stand or walk. Not in the lift, on a guided path or at the organ. */
+  function hop() {
+    if (fly || escort || carriage || organ?.seated || !gait.hop()) return
+    tip.hidden = true
+    dirty = true
+  }
   /** The thumb starts walking: same rules as for the arrow keys. */
   function engage() {
     if (escort?.riding || carriage) return
@@ -792,7 +906,52 @@ async function open() {
     if (pipeline.adapt((1000 * seen.time) / seen.count)) dirty = true
     seen.time = seen.count = seen.pauses = 0
   }
+  // A photograph: twice as fine as the screen, saved as a file.
+  let posing = false
+  async function photograph() {
+    if (posing || carriage) return
+    posing = true
+    keys.clear()
+    const shutter = ui<HTMLButtonElement>('#photo')
+    shutter.disabled = true
+    landingHint.textContent = 'Foto wird aufgenommen …'
+    landingHint.hidden = false
+    let note = 'Foto gespeichert'
+    try {
+      // Let the notice appear before the graphics card is busy.
+      await new Promise((next) => setTimeout(next, 60))
+      const blob = await pipeline.photograph(light ? 2560 : 3840, light ? 24 : 64)
+      if (!blob) throw Error('Kein Bild')
+      const link = document.createElement('a')
+      const place = ui('h1').textContent!.toLowerCase().replace(/[^a-zäöüßàèéíòóúç0-9]+/g, '-').replace(/^-|-$/g, '')
+      link.download = `sagrada-${place}-${ui('#clock time').textContent!.replace(':', '-')}.jpg`
+      link.href = URL.createObjectURL(blob)
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+    } catch (error) {
+      console.warn(error)
+      note = 'Das Foto ist nicht gelungen.'
+    }
+    pipeline.resize()
+    shutter.disabled = false
+    seen.time = seen.count = seen.pauses = 0
+    posing = false
+    dirty = true
+    landingHint.textContent = note
+    setTimeout(() => {
+      if (landingHint.textContent === note) landingHint.hidden = true
+    }, 2600)
+  }
+  ui('#photo').onclick = () => {
+    void photograph()
+    canvas.focus()
+  }
   function frame(now: number) {
+    if (posing) {
+      last = now
+      requestAnimationFrame(frame)
+      return
+    }
     const dt = Math.min((now - last) / 1000, 0.07)
     const x = p.x,
       z = p.z
@@ -823,9 +982,21 @@ async function open() {
       }
     } else if (keys.size || guided || pad?.active) move(dt)
     if (dirty || escort) showPassage()
-    if (!fly && gait.advance(Math.hypot(p.x - x, p.z - z), dt, audio.step) && !reducedMotion.matches)
+    if (lapse !== undefined && !dialog.open) {
+      lapse += dt * 0.178
+      if (lapse >= 23) runDay(false)
+      else {
+        pipeline.glide(lapse)
+        showHour(lapse)
+        dirty = true
+      }
+    }
+    const hopping = gait.airborne
+    if (!fly && gait.advance(Math.hypot(p.x - x, p.z - z), dt, audio.step) && (hopping || !reducedMotion.matches))
       dirty = true
     last = now
+    if (pipeline.organ.advance(dt)) dirty = true
+    if (dirty) organ?.follow()
     const still = reducedMotion.matches
     if (dirty) settling = 40
     if (dirty || !still || settling > 0) {
@@ -837,7 +1008,7 @@ async function open() {
       if (seen.position.distanceTo(p) > 4) pipeline.cut()
       seen.position.copy(p)
       const draw = () => pipeline.live(still ? 0 : now / 1000)
-      if (fly || still) draw()
+      if (fly || (still && !gait.airborne)) draw()
       else gait.draw(camera, draw)
       dirty = false
       settling--
@@ -846,6 +1017,7 @@ async function open() {
     requestAnimationFrame(frame)
   }
   const resize = () => {
+    if (posing) return
     pipeline.resize()
     dirty = true
   }
@@ -901,6 +1073,16 @@ async function open() {
     return true
   }
   function openLink() {
+    if (location.hash === '#orgel') {
+      setHour(11)
+      visit(3)
+      takeControl()
+      p.set(desk.x + 2.1, 1.67, desk.z + 1.7)
+      camera.lookAt(desk.x, 2.6, -81)
+      tip.hidden = true
+      sit()
+      return
+    }
     if (location.hash === '#stadtkarte') {
       if (!ui('aside').hidden) visit(7)
       panel('atlas')
@@ -984,6 +1166,7 @@ async function open() {
   await programs.ready()
   loading.built(0.85)
   await breathe()
+  await pipeline.warm()
   let lit = 0
   for (const _ of pipeline.relight()) {
     loading.built(0.85 + 0.03 * ++lit)
@@ -992,6 +1175,8 @@ async function open() {
   // A phone should not have to draw every distant ornament in full, even for a moment.
   if (light) await pipeline.simplified
   frame(performance.now())
+  // The first picture of a new visit takes longest. Keep the curtain down until it is there.
+  await pipeline.settled()
   loading.finish()
   ui('aside').hidden = true
   wake()
@@ -1008,6 +1193,9 @@ async function open() {
     .finally(() => {
       close()
       dataset.complete = ''
+      // Phones translate the night only if somebody asks for it.
+      if (!light) setTimeout(() => void pipeline.prepareNight(), 4000)
+      if (light) for (const wait of [1500, 20000, 60000]) setTimeout(() => void pipeline.release(), wait)
     })
   tipTimer = window.setTimeout(() => (tip.hidden = true), 7300)
 }

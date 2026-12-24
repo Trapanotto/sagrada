@@ -199,7 +199,16 @@ export function horizon(ground?: Ground, street?: T.Material) {
     const x = k * 109,
       z = beach(x)
     if (k % 3 === 0 && !onQuay(x, z - 5))
-      shore.building(x, z - 5, 66, 6, -28, 0.7, new T.Color(0x867f72), pick(roofs), 0.719, 0)
+{
+      // Breakwaters of tumbled blocks run out from the sand and sink into the sea.
+      const stone = seed(9100 + k)
+      for (let i = 0; i < 130; i++) {
+        const out = i * 0.5 - 8, off = 2 * stone() - 1, wide = 4.6 - 1.2 * (out / 60)
+        const s = 1.7 + 1.9 * stone()
+        const top = -9.3 - Math.max(0, out - 44) * 0.12 + 0.9 * stone() - 2.2 * off * off
+        shore.building(x + off * wide, z + out, s, s * (0.7 + 0.5 * stone()), -15, top - 0.6 * Math.abs(stone() - 0.5), new T.Color(0x6f6a62).multiplyScalar(0.75 + 0.5 * stone()), new T.Color(0x8b867c).multiplyScalar(0.8 + 0.4 * stone()), stone() * 3, 0, false)
+      }
+    }
   }
   if (ground) shore.footprints.place(ground)
   meshes.push(shore.batch('Litoral / Espigones'), tower.batch('Litoral / Torres'))

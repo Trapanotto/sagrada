@@ -1,14 +1,17 @@
 import { BufferAttribute, BufferGeometry } from 'three'
 import { distantGeometry } from './fabric'
 import { deliver } from './pieces'
+import { westParts } from './westfront'
 import { lattices } from './towers'
 import type { Delivery, Parcel } from './workshop.worker'
 
 // The longest jobs come first, so that no thread is left alone with one at the end.
-const early = ['door/-1', 'door/1', 'being/Adler', 'being/Löwe', 'being/Stier', 'being/Mensch', 'crust/skin']
+const early = ['door/-1', 'door/1', 'being/Adler', 'being/Löwe', 'being/Stier', 'being/Mensch', 'corpus/', 'crust/skin']
   .concat(lattices.map((name) => 'lattice/' + name))
+  .concat(westParts.map((name) => 'passion/' + name))
+  .concat(['hope-1', 'hope1', 'faith-1', 'faith1'].map((name) => 'gate/' + name))
   .concat('nativity', 'crust/windows', 'crust/ornament')
-const withFaces = ['flight', 'visitation', ...[0, 1, 2, 3, 4, 5].map((i) => 'attendant/' + i)]
+const withFaces = ['flight', 'visitation', ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => 'attendant/' + i)]
 
 function unwrap({ name, attributes, index, far }: Parcel) {
   const g = new BufferGeometry()

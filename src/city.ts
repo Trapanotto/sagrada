@@ -659,7 +659,7 @@ function gardenCourt(g: Block, rng: () => number) {
   }
 }
 
-export const carPaint = [0x9b392f, 0xdee1da, 0x395064, 0xbbc1bc, 0x515355, 0x232c36, 0x29282d]
+export const carPaint = [0x74302c, 0xdee1da, 0x395064, 0xbbc1bc, 0x515355, 0x232c36, 0x29282d]
 
 function avenue(g: Block, outline: Plan[], rng: () => number) {
   // A continuous curb follows the cut corners and the diagonal boulevard.

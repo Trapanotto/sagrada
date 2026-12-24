@@ -4,6 +4,7 @@ import { eixample } from './eixample'
 import { bench, forecourt } from './forecourt'
 import { approaches, lantern, planter } from './precinct'
 import * as T from 'three'
+import { Markings } from './markings'
 import { Fabric, seed, vec } from './fabric'
 import type { Palette } from './atelier'
 
@@ -11,6 +12,7 @@ import { foliage, grove, shore } from './garden'
 export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
   reserveOpenings(f.bounds)
   const rng = seed(33)
+  const paint = new Markings()
   const garden = grove(f, m, leaves)
   const { tree: planeTree, tuft } = garden
   forecourt(f, m, garden)
@@ -18,6 +20,17 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
   f.box(m.pavers, [0, -0.15, -45], [88, 0.23, 128])
   f.box(m.grass, [83, -0.12, -60], [54, 0.22, 92])
   f.box(m.grass, [-72, -0.12, -60], [40, 0.22, 72])
+  // Low granite kerbs hold the turf along the streets and paths.
+  const kerb = (x: number, z: number, w: number, d: number) => f.box(m.granite, [x, -0.03, z], [w, 0.17, d])
+  for (const [x0, x1, half, gap] of [[56, 110, 46, 17.9], [-92, -52, 36, 5.9]]) {
+    for (const s of [-1, 1]) {
+      kerb((x0 + x1) / 2, -60 + s * (half + 0.07), x1 - x0 + 0.44, 0.22)
+      for (const x of [x0 - 0.11, x1 + 0.11]) {
+        const open = x0 > 0 && x > 100 ? 0 : gap
+        kerb(x, -60 + (s * (half + open)) / 2, 0.22, half - open)
+      }
+    }
+  }
   const lakeX = 82,
     lakeZ = -60,
     radiusX = 12,
@@ -54,9 +67,9 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
   for (const s of [-1, 1]) {
     for (let i = -4; i <= 5; i++) {
       if (i !== 0) {
-        // The first two west trees stand on the pavement clear of the Passion buttresses.
-        if (s < 0 && Math.abs(i) === 1) planter(f, m, garden, -40.135, -60 + 15.672 * i, 7 + rng() * 4)
-        else planeTree(39 * s, -60 + 11 * i, 7 + rng() * 5)
+        // No trees among the leaning columns of the Passion front.
+        const height = 7 + rng() * 5
+        if (s > 0 || Math.abs(i) > 2) planeTree(39 * s, -60 + 11 * i, height)
       }
       if (Math.abs(i) > 2) planeTree(75 * s, -60 + 10 * i, 8 + rng() * 5)
     }
@@ -64,9 +77,9 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
       const x = i * 6,
         z = -45 + x
       if (Math.abs(z + 60) > 4.7 && !(s > 0 && Math.abs(z + 60) < 18.5) && Math.abs(x) < 64)
-        f.box(m.ivory, [s * 49, -0.122, z], [0.13, 0.018, 2.8])
-      if (Math.abs(Math.abs(x) - 48) > 4 && Math.abs(x) > (s > 0 ? 11 : 4))
-        f.box(m.ivory, [x, -0.122, -45 + s * 70], [2.8, 0.018, 0.13])
+        paint.stripe(s * 49, z, 0.13, 2.8)
+      if (Math.abs(x) < 44 && Math.abs(x) > (s > 0 ? 11 : 4))
+        paint.stripe(x, -45 + s * 70, 2.8, 0.13)
     }
     for (const j of [-3, -2, 2, 3]) {
       lantern(f, m, s * 36, -60 + j * 13, 0)
@@ -83,7 +96,7 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
     f.box(m.pavers, [s * 83, -0.134, -43], [56, 0.18, 116])
     for (let i = -10; i <= 10; i++) {
       const z = -45 + 6 * i
-      if (Math.abs(z + 60) > 4.7) f.box(m.ivory, [s * 113, -0.122, z], [0.13, 0.018, 2.65])
+      if (Math.abs(z + 60) > 4.7) paint.stripe(s * 113, z, 0.13, 2.65)
     }
     for (let j = -5; j <= 5; j++) {
       if (Math.abs(j) > 1) {
@@ -102,13 +115,13 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
       }
       for (let k = -3; k <= 3; k++) {
         if ((j === 0 && s < 0) || Math.abs(j) === 6) {
-          f.box(m.ivory, [x + k * 0.87, -0.119, -45 + s * 70], [0.47, 0.023, 11.644])
+          paint.stripe(x + k * 0.87, -45 + s * 70, 0.47, 11.644)
         }
       }
     }
     for (let k = -4; k <= 4; k++) {
-      if (s < 0) f.box(m.ivory, [-48, -0.119, -60 + k * 0.74], [3.91, 0.023, 0.38])
-      f.box(m.ivory, [s * 113.25, -0.119, -60 + k * 0.74], [4.39, 0.023, 0.38])
+      if (s < 0) paint.stripe(-48, -60 + k * 0.74, 3.91, 0.38)
+      paint.stripe(s * 113.25, -60 + k * 0.74, 4.39, 0.38)
     }
   }
   // A staggered planting in the two gardens seen through the open portals.
@@ -126,5 +139,6 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
   ])
     planter(f, m, garden, x, z, h)
   planting(f, m)
+  paint.lay(f, m, 'Zebrastreifen')
   eixample(f, m)
 }

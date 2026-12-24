@@ -5,22 +5,22 @@ import { flower, hand, veil } from './sculpture'
 import { circle, type XYZ } from './fabric'
 
 const { sin, cos, PI } = Math
-const titles = ['Schriftrolle', 'Lilie', 'Harfe', 'Panflöte', 'Gebet', 'Schale']
-// Statuettes for the six jambs. Local y=0 is the top of the plinth.
+const titles = ['Schriftrolle', 'Lilie', 'Harfe', 'Panflöte', 'Gebet', 'Schale', 'Krönender Christus', 'Josef mit gefalteten Händen']
+// Statuettes for the six jambs, and two for the Coronation. Local y=0 is the top of the plinth.
 export function attendant(index: number, busts: Busts) {
   const c = new Carving()
   const side = index % 2 ? 1 : -1,
-    lean = [-0.039, 0.032, 0.018, -0.01, -0.031, 0.027][index]
+    lean = [-0.039, 0.032, 0.018, -0.01, -0.031, 0.027, 0.03, -0.024][index]
   const head = frame(
     [lean, 2.49, index === 1 ? 0.146 : 0.081],
     [
-      [0.42, 0.05, 0.225, 0.19, 0.48, 0.25][index],
-      -side * [0.3, -0.079, 0.267, 0.21, 0.19, 0.083][index],
+      [0.42, 0.05, 0.225, 0.19, 0.48, 0.25, 0.3, 0.34][index],
+      -side * [0.3, -0.079, 0.267, 0.21, 0.19, 0.083, 0.05, -0.05][index],
       lean * 2,
     ],
     0.958,
   )
-  const older = index === 0 || index === 5
+  const older = index === 0 || index === 5 || index === 7
   busts(c, head, older ? 'poet' : index === 1 ? 'margaret' : 'loewental', index)
   c.oval([lean, 2.257, 0], [0.129, 0.224, 0.151])
   if (index === 1 || index === 4) veil(c, head, 0.884, 0.943, 0.726, false)
@@ -59,7 +59,7 @@ export function attendant(index: number, busts: Busts) {
         phase,
       )
     }
-    if (index === 0)
+    if (index === 0 || index > 5)
       for (let k = -7; k <= 7; k++) {
         const t = k / 7
         c.lock(
@@ -131,6 +131,15 @@ export function attendant(index: number, busts: Busts) {
     [
       [-0.253, 1.383, 0.451],
       [0.27, 1.384, 0.468],
+    ],
+    // Christ holds the crown out in front of him, Joseph folds his hands on the breast.
+    [
+      [-0.17, 2.0, 0.66],
+      [0.21, 2.02, 0.67],
+    ],
+    [
+      [-0.05, 1.78, 0.4],
+      [0.1, 1.69, 0.42],
     ],
   ]
   for (const s of [-1, 1]) {
@@ -324,6 +333,19 @@ export function attendant(index: number, busts: Busts) {
     )
     for (let i = 0; i < 7; i++)
       flower(c, [0.169 * cos(i), 1.602 + 0.046 * sin(i), 0.538 + 0.14 * sin(i)], 0.102, i)
+  }
+  if (index === 6) {
+    // The crown: a band, a row of beads and eight points.
+    const y = 2.05, z = 0.78
+    for (const [h, r, w] of [[0, 0.17, 0.026], [0.075, 0.178, 0.019]])
+      c.vein(Array.from({ length: 25 }, (_, k) => [r * sin((k * circle) / 24), y + h, z + r * cos((k * circle) / 24)] as XYZ), w, 1.08)
+    for (let k = 0; k < 16; k++) {
+      const a = (k * circle) / 16
+      c.oval([0.18 * sin(a), y + 0.038, z + 0.18 * cos(a)], [0.02, 0.02, 0.02], 1.15, [0, 0, 0], 8)
+      if (k % 2) continue
+      c.vein([[0.178 * sin(a), y + 0.07, z + 0.178 * cos(a)], [0.196 * sin(a), y + 0.14, z + 0.196 * cos(a)], [0.205 * sin(a), y + 0.21, z + 0.205 * cos(a)]], 0.022, 1.05, 0.8, 8)
+      c.oval([0.207 * sin(a), y + 0.225, z + 0.207 * cos(a)], [0.026, 0.026, 0.026], 1.15, [0, 0, 0], 8)
+    }
   }
   return c.geometry(titles[index])
 }

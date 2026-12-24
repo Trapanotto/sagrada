@@ -299,14 +299,14 @@ export function shore(f: Fabric, m: Palette, tuft: ReturnType<typeof grove>['tuf
       const pos = at(
         angle + 0.013 + (radius * Math.cos(theta)) / 16,
         -1.9 + radius * Math.sin(theta),
-        0.0021 + 0.0019 * scatter(),
+        0.011 + 0.007 * scatter(),
       )
       const variant = j === 0 ? 4 : j === 8 ? 5 : j === 16 ? 3 : Math.floor(scatter() * 3)
       f.add(leafMaterial, lilies[variant], pos, [size, size, size], circle * scatter())
     }
   }
-  for (let i = 0; i < 154; i++) {
-    const a = (i * circle) / 154
+  for (let i = 0; i < 112; i++) {
+    const a = (i * circle) / 112 + 0.05 * Math.sin(i * 2.7)
     const clump = 0.5 + 0.26 * Math.sin(7 * a) + 0.22 * Math.cos(13 * a)
     const s = 0.21 + rng() * 0.6 + clump * 0.34
     f.add(

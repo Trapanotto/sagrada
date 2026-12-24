@@ -78,6 +78,17 @@ export function levels(f: Fabric, m: Palette) {
     }
   }
   f.box(m.paving, [galleryCentre, 15.0, -25.75], [galleryWidth, 0.66, 38.5])
+  // From below the choir loft is a stone wave, one swell for every bay.
+  const soffit = new T.PlaneGeometry(galleryWidth, 38.5, 16, 120).rotateX(Math.PI / 2)
+  const wave = soffit.getAttribute('position')
+  for (let i = 0; i < wave.count; i++) {
+    const u = (2 * wave.getX(i)) / galleryWidth
+    const swell = 0.5 + 0.5 * Math.cos((wave.getZ(i) * 2 * Math.PI) / 7.5)
+    const rib = Math.exp(-(((Math.abs((((wave.getZ(i) / 7.5) % 1) + 1.5) % 1 - 0.5) * 7.5) / 0.16) ** 2))
+    wave.setY(i, -0.04 - (0.16 + 0.42 * swell) * (1 - u ** 4 * 0.75) - 0.09 * rib)
+  }
+  soffit.computeVertexNormals()
+  f.add(m.ivory, soffit, [galleryCentre, 14.67, -25.75])
   for (const z of [-44.95, -6.49]) {
     for (let i = 0; i < 29; i++) {
       const spacing = (galleryWidth - 0.1) / 29
@@ -99,7 +110,7 @@ export function levels(f: Fabric, m: Palette) {
 
 function belfryRailings(f: Fabric, m: Palette, stud: T.BufferGeometry, side: number) {
   for (const x of [23.48 * side, 28.52 * side]) {
-    f.line(m.gold, [x, 66.21, -67.4], [x, 66.21, -52.6], 0.072)
+    f.line(m.oldBronze, [x, 66.21, -67.4], [x, 66.21, -52.6], 0.05)
     for (let k = 0; k <= 48; k++) {
       const z = -67.4 + (k * 14.8) / 48
       f.line(m.iron, [x, 65, z], [x, 66.21, z], 0.033)
@@ -107,11 +118,11 @@ function belfryRailings(f: Fabric, m: Palette, stud: T.BufferGeometry, side: num
     f.arch(m.ivory, [x, 60.3, -64.4], [x, 60.3, -55.6], [x, 68, -60], 0.37)
   }
   for (const z of [-67.36, -52.64]) {
-    f.line(m.gold, [23.48 * side, 66.21, z], [28.52 * side, 66.21, z], 0.072)
+    f.line(m.oldBronze, [23.48 * side, 66.21, z], [28.52 * side, 66.21, z], 0.05)
     for (let i = 0; i <= 18; i++)
       f.line(m.iron, [side * (23.48 + i * 0.28), 65, z], [side * (23.48 + i * 0.28), 66.21, z], 0.03)
   }
-  const bronze = m.brass
+  const bronze = m.oldBronze
   const bell = new T.LatheGeometry(
     [
       [1.08, 0],

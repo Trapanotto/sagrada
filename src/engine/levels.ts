@@ -23,6 +23,9 @@ const sagitta = (sides: number) => 1 - Math.cos(Math.PI / sides)
 const triangles = (g: BufferGeometry) => (g.index?.count ?? g.attributes.position.count) / 3
 const cache = new WeakMap<BufferGeometry, Shape>()
 
+/** Whether coarser versions of this shape are finished or were never wanted. */
+export const settledShape = (shape: BufferGeometry) => cache.has(shape)
+
 /** Values as plain floats, whatever the shape stores them in. */
 function plain(a: BufferAttribute | undefined, size: number) {
   if (!a) return

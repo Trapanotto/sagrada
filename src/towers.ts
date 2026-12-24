@@ -19,12 +19,11 @@ export type Tower = { x: number; z: number; foot: number; top: number }
  * spiral lights, a ring of tall arches, and above it twelve ribs with rows of
  * sloping slabs that throw the sound of the bells down to the street.
  */
-export function bellTower(top: number, gap?: [number, number]) {
+export function bellTower(top: number, gap?: [number, number], foot = 26) {
   const wall = new Masonry(),
     dark = new Masonry()
-  const foot = 26
   const radius = (y: number) => {
-    const t = (y - foot) / (top - foot)
+    const t = Math.max(0, (y - foot) / (top - foot))
     return 4.04 * (1 - 0.055 * t - 0.665 * pow(t, 2.45))
   }
   const point = (a: number, y: number, out = 0): XYZ => {
@@ -36,6 +35,17 @@ export function bellTower(top: number, gap?: [number, number]) {
     belfry = 55.5
   const bay = circle / 12
 
+  // A moulding finishes the foot, where the drum leaves the roof.
+  const base: [number, number][] = [[foot + 0.75, 0], [foot + 0.6, 0.22], [foot + 0.1, 0.28], [foot - 0.15, 0.12], [foot - 0.3, -1]]
+  for (let j = 0; j + 1 < base.length; j++)
+    for (let i = 0; i < 48; i++) {
+      const a = (i * circle) / 48,
+        b = ((i + 1) * circle) / 48
+      const [y0, r0] = base[j + 1],
+        [y1, r1] = base[j]
+      wall.quad(point(a, y0, r0), point(b, y0, r0), point(b, y1, r1), point(a, y1, r1), 1)
+    }
+
   // Lower shaft. Two rising lines of narrow lights follow the stairs inside.
   const sides = 48
   const rows: number[] = []
@@ -45,7 +55,8 @@ export function bellTower(top: number, gap?: [number, number]) {
     for (let i = 0; i < sides; i++) {
       const a = (i * circle) / sides,
         b = ((i + 1) * circle) / sides
-      const light = j % 3 === 1 && (i - j * 2 + 96) % 16 === 0
+      // No lights below the church roof, they would hang in the nave as black boxes.
+      const light = rows[j] > 31 && j % 3 === 1 && (i - j * 2 + 96) % 16 === 0
       if (!light) {
         wall.quad(point(a, rows[j]), point(b, rows[j]), point(b, rows[j + 1]), point(a, rows[j + 1]))
         continue
@@ -88,16 +99,22 @@ export function bellTower(top: number, gap?: [number, number]) {
   }
   ring(arcade - 0.75, 0.26, 0.14)
   ring(arcade - 0.45, 0.3, 0.27)
+  // A sill closes the floor between the drum and the shafts that rise from it.
+  if (!open(arcade))
+    for (let i = 0; i < 36; i++) {
+      const a = (i * circle) / 36,
+        b = ((i + 1) * circle) / 36
+      wall.quad(point(a, arcade - 0.13, 0.25), point(b, arcade - 0.13, 0.25), point(b, arcade + 0.02, -0.86), point(a, arcade + 0.02, -0.86), [0.95, 0.95, 0.5, 0.5])
+    }
 
   // Pier: a rounded shaft in front of the drum. Its faces turn into the slots.
   const pier = (a: number, y0: number, y1: number, half: number, out: number, sections: number) => {
     const profile: [number, number][] = [
       [-half, -0.82],
-      [-half * 1.02, -0.06],
-      [-half * 0.72, out * 0.72],
-      [0, out],
-      [half * 0.72, out * 0.72],
-      [half * 1.02, -0.06],
+      ...Array.from({ length: 9 }, (_, i): [number, number] => {
+        const a = PI * (1 - i / 8)
+        return [half * 1.02 * cos(a), -0.06 + (out + 0.06) * sin(a) ** 0.8]
+      }),
       [half, -0.82],
     ]
     for (let k = 0; k < sections; k++) {
@@ -117,13 +134,13 @@ export function bellTower(top: number, gap?: [number, number]) {
       }
     }
   }
-  const slot = (a: number, y0: number, y1: number, half: number) => {
+  const slot = (a: number, y0: number, y1: number, half: number, into = dark, shade = 1) => {
     const n = max(1, Math.round((y1 - y0) / 2.4))
     for (let k = 0; k < n; k++) {
       const p = y0 + ((y1 - y0) * k) / n,
         q = y0 + ((y1 - y0) * (k + 1)) / n
       if (open((p + q) / 2)) continue
-      dark.quad(point(a - half, p, -0.8), point(a + half, p, -0.8), point(a + half, q, -0.8), point(a - half, q, -0.8))
+      into.quad(point(a - half, p, -0.8), point(a + half, p, -0.8), point(a + half, q, -0.8), point(a - half, q, -0.8), shade)
     }
   }
   for (let i = 0; i < 12; i++) {
@@ -133,7 +150,8 @@ export function bellTower(top: number, gap?: [number, number]) {
     const w = bay * 0.27,
       s = bay / 2 - w
     pier(a, arcade, belfry - 1.9, w, 0.2, 5)
-    slot(gapAt, arcade, belfry, s)
+    // The low openings are bricked up behind. The wall lies in their shade.
+    slot(gapAt, arcade, belfry, s, wall, 0.3)
     for (let k = 0; k < 6; k++) {
       const u0 = -1 + k / 3,
         u1 = -1 + (k + 1) / 3
@@ -237,14 +255,31 @@ export function towerFoot(from: number) {
     for (let i = 0; i < n; i++) c.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), 0.96)
   return c.geometry('Glockenturm / Fuß')
 }
+/** Rings of stone carry the half of a corner tower that stands out over the side wall. */
+export function towerCorbel(top: number) {
+  const c = new Masonry()
+  const n = 28
+  const line: [number, number][] = [[top + 0.1, 4.2], [top - 0.3, 4.2], [top - 0.42, 3.95], [top - 0.95, 3.55], [top - 1.05, 3.62], [top - 1.3, 3.55], [top - 1.4, 3.2], [top - 1.95, 2.65], [top - 2.05, 2.72], [top - 2.3, 2.62], [top - 2.75, 1.7]]
+  const at = (i: number, j: number): XYZ => {
+    const a = (i / n - 0.5) * PI
+    return [line[j][1] * sin(a), line[j][0], line[j][1] * cos(a)]
+  }
+  for (let j = 0; j + 1 < line.length; j++)
+    for (let i = 0; i < n; i++) c.quad(at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), at(i, j), 0.96)
+  return c.geometry('Glockenturm / Konsole')
+}
 /** Coursed wall between the feet of the towers, just in front of the transept wall. */
 export function towerCurtain() {
   const c = new Masonry()
   for (let i = 0; i < 12; i++) {
     const a = -15.3 + i * 2.55,
       b = a + 2.55
-    c.quad([a, 13.4, 0.64], [b, 13.4, 0.64], [b, 30.6, 0.64], [a, 30.6, 0.64], [0.42, 0.42, 0.72, 0.72])
-    c.quad([a, 30.6, 0.64], [b, 30.6, 0.64], [b, 30.6, -0.6], [a, 30.6, -0.6], 0.8)
+    c.quad([a, 13.4, 0.74], [b, 13.4, 0.74], [b, 30.6, 0.74], [a, 30.6, 0.74], [0.42, 0.42, 0.72, 0.72])
+    c.quad([a, 30.6, 0.74], [b, 30.6, 0.74], [b, 30.6, -0.6], [a, 30.6, -0.6], 0.8)
+    // Two weathered courses close the wall below the round towers.
+    c.quad([a, 29.62, 0.74], [b, 29.62, 0.74], [b, 29.78, 0.98], [a, 29.78, 0.98], 0.5)
+    c.quad([a, 29.78, 0.98], [b, 29.78, 0.98], [b, 30.12, 0.98], [a, 30.12, 0.98], 0.95)
+    c.quad([a, 30.12, 0.98], [b, 30.12, 0.98], [b, 30.6, 0.74], [a, 30.6, 0.74], 1.05)
   }
   return c.geometry('Glockentürme / Zwischenwand')
 }

@@ -33,10 +33,10 @@ const flame = new T.MeshBasicMaterial({ color: new T.Color(10, 4, 0.55) })
 export function offerings(f: Fabric, m: Palette) {
   const rng = seed(8772)
   for (const [x, z, a] of [
-    [-3.77, -11.8, 0.37],
-    [4.33, -46, -0.26],
-    [-4.4, -69, 0.07],
-    [4.4, -69, -0.07],
+    [-19.6, -11.8, 1.45],
+    [19.6, -40.9, -1.45],
+    [-8.6, -70.4, 0.6],
+    [8.6, -70.4, -0.6],
   ]) {
     const p = (u: number, h: number, v: number): XYZ => [
       x + Math.cos(a) * u + Math.sin(a) * v,
@@ -83,13 +83,14 @@ export function offerings(f: Fabric, m: Palette) {
 }
 export function pew(f: Fabric, m: Palette, x: number, z: number) {
   f.solid(x, z, 4.23, 0.63)
-  f.add(m.timber, edge, [x, 0.48, z], [4.13, 0.092, 0.52])
-  f.add(m.timber, edge, [x, 0.81, z + 0.24], [4.15, 0.4, 0.075])
-  f.line(m.timber, [x - 2.11, 1.04, z + 0.24], [x + 2.11, 1.04, z + 0.24], 0.065)
-  for (const d of [-2, 2]) {
-    f.add(m.timber, edge, [x + d, 0.42, z], [0.105, 0.84, 0.56])
-    f.add(m.timber, edge, [x + d, 0.08, z], [0.18, 0.15, 0.71])
-    f.add(m.timber, edge, [x + d, 0.81, z], [0.14, 0.08, 0.59])
-    f.line(m.brass, [x + d, 0.74, z - 0.21], [x + d, 0.74, z + 0.2], 0.016)
+  // Plain oak: three boards to sit on, two to lean against, a shelf for books.
+  for (const [i, d] of [-0.155, 0, 0.155].entries()) f.add(m.oak, edge, [x, 0.452 - 0.006 * i, z + d], [4.1, 0.034, 0.146])
+  f.add(m.oak, edge, [x, 0.7, z + 0.245], [4.1, 0.13, 0.028])
+  f.add(m.oak, edge, [x, 0.87, z + 0.27], [4.1, 0.13, 0.028])
+  f.add(m.oak, edge, [x, 0.6, z + 0.36], [3.9, 0.022, 0.13])
+  for (const d of [-2.03, 0, 2.03]) {
+    f.add(m.oak, edge, [x + d, 0.22, z + 0.02], [0.045, 0.44, 0.46])
+    f.add(m.oak, edge, [x + d, 0.68, z + 0.285], [0.045, 0.52, 0.055])
+    f.add(m.iron, edge, [x + d, 0.012, z + 0.02], [0.06, 0.024, 0.5])
   }
 }

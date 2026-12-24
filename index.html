@@ -37,13 +37,18 @@
         <div id="steps"></div>
         <p></p>
       </div>
-      <section id="sun" hidden aria-label="Tageslicht">
-        <label for="hour">Tageslicht</label>
-        <input id="hour" type="range" min="7" max="18" step=".25" value="16.5" />
+      <section id="sun" hidden aria-label="Tageszeit">
+        <label for="hour">Tageszeit</label>
+        <input id="hour" type="range" min="7" max="23" step=".25" value="16.5" />
         <div>
           <button data-hour="7.5">Morgen</button>
           <button data-hour="12">Mittag</button>
           <button data-hour="16.5">Abend</button>
+          <button data-hour="21">Nacht</button>
+        </div>
+        <div class="weather">
+          <button id="lapse" aria-pressed="false" title="Ein Tag in 90 Sekunden (Z)">Zeitraffer</button>
+          <button id="rain" aria-pressed="false">Nach dem Regen</button>
         </div>
       </section>
       <footer>
@@ -88,6 +93,9 @@
               <path class="waves" d="M15 8q4 4 0 8m3-11q7 7 0 14" />
               <path class="silence" d="m16 9 6 6m-6 0 6-6" />
             </svg>
+          </button>
+          <button id="photo" aria-label="Foto speichern" title="Foto speichern (O)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3Z" /><circle cx="12" cy="13" r="3.6" /></svg>
           </button>
           <button id="guide" aria-label="Steuerung">?</button>
           <button id="full" aria-label="Vollbild">
@@ -222,6 +230,8 @@
           <dd>Kreis unten links schieben</dd>
           <dt>Schneller</dt>
           <dd>Kreis bis zum Rand schieben</dd>
+          <dt>Hüpfen</dt>
+          <dd>Knopf unten rechts</dd>
           <dt>Steigen und sinken</dt>
           <dd>Im Flug mit den Pfeilen rechts</dd>
           <dt>Aufzug und Treppe</dt>
@@ -240,6 +250,8 @@
           <dd>W A S D oder Pfeiltasten</dd>
           <dt>Schneller</dt>
           <dd>Umschalttaste halten</dd>
+          <dt>Hüpfen</dt>
+          <dd>Leertaste</dd>
           <dt>Fußweg auswählen</dt>
           <dd>B</dd>
           <dt>Turmaufzug oder Abstieg</dt>
@@ -263,6 +275,10 @@
           <dd>R</dd>
           <dt>Raumklang ein- oder ausschalten</dt>
           <dd>T</dd>
+          <dt>Einen Tag im Zeitraffer erleben</dt>
+          <dd>Z</dd>
+          <dt>Foto in hoher Auflösung speichern</dt>
+          <dd>O</dd>
           <dt>Bedienung ausblenden</dt>
           <dd>H</dd>
         </dl>

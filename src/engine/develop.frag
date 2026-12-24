@@ -4,7 +4,7 @@ in vec2 st;
 out vec4 result;
 uniform sampler2D frame,depth,air,glow,shade;
 uniform vec2 pixel;
-uniform float exposure,nearClip,farClip;
+uniform float exposure,look,nearClip,farClip;
 uniform bool shafts;
 float metres(ivec2 p){
     return nearClip/(1.-texelFetch(depth,p,0).r*(1.-nearClip/farClip));
@@ -32,7 +32,7 @@ vec3 film(vec3 c){
     vec3 a=c*c,b=a*a;
     c=15.5*b*a-40.14*b*c+31.96*b-6.868*a*c+.4298*a+.1191*c-.00232;
     // The look: deeper shadows and fuller colour than the neutral curve.
-    c=pow(max(c,vec3(0.)),vec3(1.3));
+    c=pow(max(c,vec3(0.)),vec3(look));
     float l=dot(c,vec3(.2126,.7152,.0722));
     c=max(l+1.38*(c-l),vec3(0.));
     c=mat3(1.19687901,-.0528968517,-.0529716355,-.0980208811,1.15190313,-.0980434501,-.0990297440,-.0989611768,1.15107367)*c;
@@ -51,7 +51,11 @@ void main(){
         float a=s.r,bounced=max(a,((a*1.02-.79)*a+.77)*a);
         c*=mix(mix(a,bounced,.6),s.g,share);
     }
-    if(shafts)c+=texture(air,st).rgb;
+    if(shafts){
+        // The beams are sampled with a dither. Four soft taps cover its pattern.
+        vec2 o=.9/vec2(textureSize(air,0));
+        c+=.25*(texture(air,st+o).rgb+texture(air,st-o).rgb+texture(air,st+vec2(o.x,-o.y)).rgb+texture(air,st+vec2(-o.x,o.y)).rgb);
+    }
     c=mix(c,texture(glow,st).rgb,.038);
     vec2 lens=st*2.-1.;
     float vignette=1.-.15*dot(lens,lens);

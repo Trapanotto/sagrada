@@ -60,36 +60,6 @@ function assemble(manifest, chunks) {
 }
 
 {
-  const { bytes, end, manifest } = open('fronts')
-  let at = end
-  const pick = (level) => {
-    const { n, i } = level
-    const indices = (9 * n + 3) & ~3
-    const data = bytes.slice(at, at + indices + 4 * i)
-    at += data.length
-    return {
-      data,
-      layout: [
-        [0, n * 3, 2, 3],
-        [6 * n, n * 3, 1, 3],
-        [indices, i, 4, 1],
-      ],
-    }
-  }
-  const full = [],
-    light = []
-  for (const part of manifest.parts) {
-    const high = pick(part.high),
-      low = pick(part.low)
-    // The finished Glory porch is not built yet, nobody has to download it.
-    if (part.side === 'South') continue
-    full.push({ part, chunks: [high, low] })
-    light.push({ part: { ...part, high: part.low, low: undefined }, chunks: [low] })
-  }
-  for (const [name, list] of Object.entries({ fronts: full, 'fronts-light': light }))
-    pack(name, ...assemble({ ...manifest, parts: list.map((l) => l.part) }, list.flatMap((l) => l.chunks)))
-}
-{
   const { bytes, end, manifest } = open('familia')
   let at = end
   const levels = manifest.levels.map(({ count: n, indices: i }) => {

@@ -1,12 +1,17 @@
 import * as T from 'three'
 
-const { min, max, hypot } = Math
+const { min, max, abs, sqrt } = Math
+// Math.hypot guards against overflow and is many times slower.
+const hypot = (a: number, b: number, c: number) => sqrt(a * a + b * b + c * c)
 export type Field = (x: number, y: number, z: number) => number
+type Part = { d: Field; k: number; carve: boolean }
+/** Cells along the edge of a block that shares one list of nearby parts. */
+const block = 6
 type V = [number, number, number]
 
 /** Rounded solids as distance fields, joined with soft seams like wet clay. */
 export class Clay {
-  private parts: { d: Field; k: number; carve: boolean }[] = []
+  private parts: Part[] = []
   private low = new T.Vector3(Infinity, Infinity, Infinity)
   private high = new T.Vector3(-Infinity, -Infinity, -Infinity)
   private grow(p: V, r: number) {
@@ -51,9 +56,9 @@ export class Clay {
       carve,
     )
   }
-  distance(x: number, y: number, z: number) {
+  distance(x: number, y: number, z: number, parts = this.parts) {
     let sum = 1e3
-    for (const { d, k, carve } of this.parts) {
+    for (const { d, k, carve } of parts) {
       const v = d(x, y, z)
       if (carve) {
         const h = max(k - Math.abs(sum + v), 0) / k
@@ -77,12 +82,34 @@ export class Clay {
     const nx = n.x,
       ny = n.y,
       nz = n.z
-    const f = (x: number, y: number, z: number) => this.distance(x, y, z) + detail(x, y, z)
+    let near = this.parts
+    const f = (x: number, y: number, z: number) => this.distance(x, y, z, near) + detail(x, y, z)
+    // Only a few parts matter in any small block, and most blocks are empty.
+    const bx = Math.ceil(nx / block),
+      by = Math.ceil(ny / block)
+    const lists: (Part[] | undefined)[] = []
+    const reach = (block / 2 + 3.5) * cell * sqrt(3)
+    const listAt = (i: number, j: number, k: number) => lists[Math.floor(i / block) + bx * (Math.floor(j / block) + by * Math.floor(k / block))]
     const grid = new Float32Array(nx * ny * nz)
     const at = (i: number, j: number, k: number) => i + nx * (j + ny * k)
-    for (let k = 0; k < nz; k++)
-      for (let j = 0; j < ny; j++)
-        for (let i = 0; i < nx; i++) grid[at(i, j, k)] = f(lo.x + i * cell, lo.y + j * cell, lo.z + k * cell)
+    for (let K = 0; K < nz; K += block)
+      for (let J = 0; J < ny; J += block)
+        for (let I = 0; I < nx; I += block) {
+          const x = lo.x + (I + block / 2) * cell,
+            y = lo.y + (J + block / 2) * cell,
+            z = lo.z + (K + block / 2) * cell
+          const middle = this.distance(x, y, z)
+          const empty = abs(middle) > 1.2 * reach
+          const list = empty
+            ? undefined
+            : this.parts.filter(({ d, k, carve }) => d(x, y, z) < (carve ? abs(middle) : max(middle, 0)) + 2 * reach + k)
+          lists.push(list)
+          near = list ?? this.parts
+          for (let k = K; k < min(nz, K + block); k++)
+            for (let j = J; j < min(ny, J + block); j++)
+              for (let i = I; i < min(nx, I + block); i++)
+                grid[at(i, j, k)] = empty ? middle : f(lo.x + i * cell, lo.y + j * cell, lo.z + k * cell)
+        }
     const pos: number[] = [],
       normal: number[] = [],
       tint: number[] = [],
@@ -113,6 +140,7 @@ export class Clay {
             y = lo.y + (j + p[1] / hits) * cell,
             z = lo.z + (k + p[2] / hits) * cell
           id[at(i, j, k)] = pos.length / 3
+          near = listAt(i, j, k) ?? this.parts
           pos.push(x, y, z)
           const e = cell * 0.5
           const g = [f(x + e, y, z) - f(x - e, y, z), f(x, y + e, z) - f(x, y - e, z), f(x, y, z + e) - f(x, y, z - e)]

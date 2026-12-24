@@ -1,7 +1,26 @@
 import * as T from 'three'
 
+const { smoothstep } = T.MathUtils
+const moonrise = 19.1
+/** How far the night has come, and the strength of the sun, or later the moon. */
+export const nightfall = (hour: number): [night: number, power: number] => [
+  smoothstep(hour, 18, 20.25),
+  hour < moonrise ? 1 - smoothstep(hour, 18, 19) : 0.035 * smoothstep(hour, moonrise + 0.1, 20.5),
+]
+
 // A composed solar arc for this model. Coordinates are shared with the two shadow cameras.
 export function sunDirection(hour: number) {
+  if (hour > moonrise) {
+    // The moon climbs over the roofs beyond the pond and moves south.
+    const t = (hour - moonrise) / (24 - moonrise)
+    const height = 0.42 + 0.42 * t,
+      turn = -0.62 + 0.95 * t
+    return new T.Vector3(
+      Math.cos(height) * Math.cos(turn),
+      Math.sin(height),
+      Math.cos(height) * Math.sin(turn),
+    )
+  }
   const d = hour - 12
   // Swing over the south portico at noon. Interpolate angles so the sun
   // keeps moving west even while crossing the roof line.
@@ -10,7 +29,7 @@ export function sunDirection(hour: number) {
   const evening = Math.max(0, d - 4.5)
   const edge = new T.Vector3(
     offset / 4.5,
-    1.47 - 0.216 * offset,
+    Math.max(0.03, 1.47 - 0.216 * offset),
     -1.056 - 0.027 * offset + evening * (0.619 - 0.054 * evening),
   ).normalize()
   if (side >= 4) return edge.setX(-Math.sign(d) * edge.x)
@@ -50,6 +69,6 @@ vec4 endPane(vec3 p) {
   float u=(hit.x-s*26.25)/7.5;
   float h=(hit.y-3.66)/24.;
   float mask=(1.-smoothstep(.406,.452,abs(u)))*smoothstep(.01,.035,h)*(1.-smoothstep(.956,.993,h));
-  return vec4(vec2(u+.5,h)+paneOffset(vec2(s*26.25,-75.)),mask*smoothstep(.0,.22,t),s);
+  return vec4(vec2(u+.5,h)+paneOffset(vec2(s*26.25,-75.)),mask*smoothstep(.0,.22,t)*(1.-smoothstep(16.,30.,t)),s);
 }
 `

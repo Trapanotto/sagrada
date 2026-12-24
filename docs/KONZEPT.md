@@ -130,7 +130,7 @@ Die Tabellen stammen aus einer früheren Fassung und sind für den heutigen Stan
 
 ## Laden und Qualitätsstufen
 
-Bis zum ersten Bild lädt der Desktop rund 19 MB und das Handy rund 13 MB, vorher waren es 93 MB. Die Geometrie ist als Differenzen gespeichert und wird in einem eigenen Thread entpackt. Der Besuch beginnt mit halb so großen Texturen. Auf dem Desktop folgen die vollen Texturen mit weiteren 18 MB im Hintergrund. Die Skulpturen entstehen in bis zu sechs Threads gleichzeitig, die vereinfachten Fernformen erst nach dem Start.
+Bis zum ersten Bild lädt der Desktop rund 16 MB und das Handy rund 12 MB, vorher waren es 93 MB. Die Geometrie ist als Differenzen gespeichert und wird in einem eigenen Thread entpackt. Der Besuch beginnt mit halb so großen Texturen. Auf dem Desktop folgen die vollen Texturen mit weiteren 18 MB im Hintergrund. Die Skulpturen entstehen in bis zu sechs Threads gleichzeitig, die vereinfachten Fernformen erst nach dem Start.
 
 Der Ladebalken gewichtet die Downloads mit 55 und den Aufbau der Szene mit 45 Prozent. Er läuft nie zurück und erreicht 100 erst, wenn das Bild bereitsteht.
 
@@ -140,6 +140,8 @@ Der Ladebalken gewichtet die Downloads mit 55 und den Aufbau der Szene mit 45 Pr
 | Schattenkarte | 4096 | 2048 |
 | Bewegungsunschärfe | ja | nein |
 | Texturen | voll | halbe Kantenlänge |
+
+In der leichten Stufe gibt der Browser die eigenen Kopien der Formen frei, sobald die Grafikkarte sie übernommen hat. Nasser Boden spiegelt dort keine einzelnen Gebäude.
 
 Beide Stufen verkleinern das Szenenbild, wenn die Bildzeit zu lang wird. Die leichte Stufe ist bisher nur im Browser mit nachgestelltem Handyformat geprüft, nicht auf einem echten Gerät.
 

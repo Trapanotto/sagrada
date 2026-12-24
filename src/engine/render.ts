@@ -1,10 +1,12 @@
 import { elevators } from '../cabin'
+import { consoleAction } from '../organ/console'
 import { lowerWorld } from '../underground'
 import crypt from './crypt.glsl?raw'
 import { distantGeometry } from '../fabric'
 import { behindPortal, throughDoor, insideWalls, fromOutside } from './visibility'
 import dustVert from './motes.vert?raw'
 import dustFrag from './motes.frag?raw'
+import beaconVert from './beacon.vert?raw'
 import { Box3 } from 'three'
 import { uploadField, type Field } from './indirect'
 import {
@@ -21,7 +23,7 @@ import {
   type PerspectiveCamera,
   type Scene,
 } from 'three'
-import { sunDirection, windowGLSL } from '../daylight'
+import { nightfall, sunDirection, windowGLSL } from '../daylight'
 import type { Palette } from '../atelier'
 import { program, framebuffer, geometryStore, stride, textures, type Lens } from './device'
 import vertex from './architecture.vert?raw'
@@ -32,6 +34,7 @@ import { streetTrees } from '../streetTrees'
 import { streetDetail } from '../streetDetail'
 import { parkedVehicles } from '../parkedVehicles'
 import { streetFurniture } from '../streetFurniture'
+import { lanterns } from '../precinct'
 import shops from './shops.glsl?raw'
 import roadDetail from './streetDetail.glsl?raw'
 import { elevation } from '../land'
@@ -41,6 +44,7 @@ import foliage from './foliage.glsl?raw'
 import skyCode from './sky.frag?raw'
 import light from './light.glsl?raw'
 import finishes from './finishes.glsl?raw'
+import dark from './night.glsl?raw'
 import stone from './stone.frag?raw'
 import atmosphere from './air.frag?raw'
 import gatherCode from './gather.frag?raw'
@@ -51,6 +55,7 @@ import smearCode from './smear.frag?raw'
 import develop from './develop.frag?raw'
 import { skylight } from './skylight'
 import { quality } from '../quality'
+import { turf } from '../turf'
 import prefilterCode from './prefilter.frag?raw'
 import { occlusion } from './occlusion'
 import resolve from './resolve.frag?raw'
@@ -101,6 +106,9 @@ const styles = {
   ENAMEL: 35,
   SHAFT: 36,
   VAULT: 37,
+  TRAVERTINE: 38,
+  TIN: 39,
+  PORPHYRY: 40,
 }
 const types = Object.entries(styles)
   .map(([key, value]) => '#define ' + key + ' ' + value + '\n')
@@ -116,6 +124,7 @@ function finish(mat: MeshStandardMaterial) {
 }
 function classify(mat: MeshStandardMaterial): number {
   if (mat instanceof MeshBasicMaterial) return mat.map ? styles.GLASS : styles.LAMP
+  if (mat.name === 'porphyry') return styles.PORPHYRY
   if (mat.userData.mineral) return styles.MINERAL
   if (mat.name.startsWith('portal-') || mat.name === 'ivory') return styles.LIME
   if (mat.name === 'bone') return styles.LIME
@@ -130,17 +139,31 @@ function classify(mat: MeshStandardMaterial): number {
 }
 // One program for all materials takes most of the loading time to compile and
 // carries every branch through every pixel. Each family keeps only its own.
+// Small families are translated side by side, one per processor core.
 const families = [
-  'CARVED FAMILIA HONEYSTONE CHALKSTONE DRESSED CRAG ASHLAR LIME PAVERS QUARRY GRANITO ENAMEL SHAFT VAULT',
-  'PLAZA MINERAL FLOOR LAKE VERDIGRIS COPPER GILT CERAMIC CABIN GLASS LAMP SUBLEVEL',
+  'CARVED FAMILIA HONEYSTONE CHALKSTONE DRESSED',
+  'CRAG ASHLAR LIME PAVERS QUARRY',
+  'GRANITO ENAMEL SHAFT VAULT TRAVERTINE',
+  'LAKE CABIN SUBLEVEL GLASS LAMP COPPER GILT TIN',
+  'PLAZA MINERAL PORPHYRY FLOOR VERDIGRIS CERAMIC',
   'BARK PALMBARK LEAF GRASS LITTER',
-  'STUCCO NEIGHBOURHOOD SKYLINE STREET SHOPS STREETDETAIL',
+  'STUCCO NEIGHBOURHOOD',
+  'SKYLINE',
+  'STREET SHOPS STREETDETAIL',
 ].map((names) => new Set(names.split(' ')))
+const distant = families.findIndex((f) => f.has('SKYLINE'))
+const firstOfCity = families.findIndex((f) => f.has('STUCCO'))
 const family = new Map(
   Object.entries(styles).map(([name, id]) => [id, families.findIndex((f) => f.has(name))]),
 )
-// Untextured metals and paints use the plain branch next to the floors.
-family.set(0, 1)
+// Untextured metals and paints use the plain branch next to the gilding.
+family.set(0, family.get(styles.GILT)!)
+/**
+ * Leaves, water and lifts also write how far they have moved. Browsers on Windows
+ * translate a program with two outputs a second time, one after the other and
+ * at its first drawing. So everything that stands still does without.
+ */
+const moves = families.map((names) => quality.moves && (names.has('LEAF') || names.has('LAKE')))
 const source = (names: Set<string>, code: string) =>
   code.replace(/finish==([A-Z]+)/g, (test, name) => (names.has(name) ? test : 'false'))
 /** Start compiling while the building is still being assembled. */
@@ -153,29 +176,37 @@ export function preparePrograms(canvas: HTMLCanvasElement) {
   if (!gl) throw Error('WebGL 2 nicht verfügbar')
   const body = stone.replace(
     '#include finishes',
-    [finishes, exterior, foliage, shops, roadDetail, crypt].join('\n'),
+    [dark, finishes, exterior, foliage, shops, roadDetail, crypt].join('\n'),
   )
+  const dusk = '#define NIGHT\n'
+  const paint = (head: string) =>
+    families.map((names, i) =>
+      program(gl, vertex, head + (moves[i] ? '#define MOVES\n' : '') + types + effort + windowGLSL + light + source(names, body)),
+    )
   const programs = {
-    surfaces: families.map((names) => program(gl, vertex, types + windowGLSL + light + source(names, body))),
-    particles: program(gl, windowGLSL + light + dustVert, dustFrag),
+    surfaces: paint(''),
+    particles: program(gl, dusk + windowGLSL + light + dustVert, dustFrag),
+    beacon: program(gl, beaconVert, dustFrag),
     sky: program(gl, screen, skyCode),
     prefilter: program(gl, screen, prefilterCode),
     shadow: program(gl, vertex, shadowCode),
     solid: program(gl, vertex, 'void main(){}'),
     pierced: program(gl, vertex, depthCode),
-    air: program(gl, screen, effort + windowGLSL + light + atmosphere),
+    air: program(gl, screen, dusk + effort + windowGLSL + light + atmosphere),
     gather: program(gl, screen, gatherCode),
     scatter: program(gl, screen, scatterCode),
     shade: program(gl, screen, effort + shadeCode),
     reach: program(gl, screen, reachCode),
     smear: program(gl, screen, smearCode),
     finishPass: program(gl, screen, develop),
-    temporal: program(gl, screen, resolve),
+    temporal: program(gl, screen, (quality.moves ? '#define MOVES\n' : '') + resolve),
     output: program(gl, screen, present),
   }
   return {
     gl,
     programs,
+    /** The same surfaces with lanterns, floodlights and lit windows. */
+    nocturne: () => paint(dusk),
     async ready() {
       while (![...programs.surfaces, ...Object.values(programs).flat()].every((p) => p.ready()))
         await new Promise((next) => setTimeout(next, 24))
@@ -183,15 +214,16 @@ export function preparePrograms(canvas: HTMLCanvasElement) {
   }
 }
 type Cascade = 'skyline' | 'roof' | 'city' | 'basilica' | 'windows' | 'entrance' | 'sculpture' | 'street'
-const porches = [new Vector3(34, 9, -60), new Vector3(-34, 12, -60), new Vector3(0, 12, 5)]
+const porches = [new Vector3(34, 9, -60), new Vector3(-36, 15, -60), new Vector3(0, 12, 5)]
 const niches = [
   new Vector3(33.9, 15.25, -60),
   new Vector3(34, 15.1, -50.5),
   new Vector3(34, 15.1, -69.5),
   ...[-13.4, -5.6, -3.9, 3.9, 5.6, 13.4].map((z) => new Vector3(34, 9.96, -60 + z)),
-  new Vector3(-33.7, 11.13, -60),
-  new Vector3(-33.3, 5.6, -48.4),
-  new Vector3(-33.3, 5.6, -71.5),
+  // The scenes of the Passion, from the pavement to the crucifixion.
+  ...[-17, -7.5, 0, 7.5, 17].map((u) => new Vector3(-34, 3.7, -60 + u)),
+  ...[-12.2, 0, 12.2].map((u) => new Vector3(-32.7, u ? 12.4 : 14.6, -60 + u)),
+  ...[-12.2, 0, 12.2].map((u) => new Vector3(-32.3, u ? 18.6 : 22.4, -60 + u)),
   ...[-12, -8, -3, 3, 8, 12].map((x) => new Vector3(x, 10.92, 3.7)),
 ]
 function projection(dir: Vector3, cascade: Cascade, porch: number, focus: Vector3, anchor: Vector3) {
@@ -221,8 +253,8 @@ function projection(dir: Vector3, cascade: Cascade, porch: number, focus: Vector
     throughGlass = cascade === 'windows',
     entrance = cascade === 'entrance',
     sculpture = cascade === 'sculpture'
-  const w = sculpture ? 3.76 : district ? 354 : entrance ? (porch === 2 ? 25 : 19) : throughGlass ? 54 : 111,
-    h = sculpture ? 3.76 : district ? 354 : entrance ? 20 : throughGlass ? 45 : 130
+  const w = sculpture ? 3.76 : district ? 354 : entrance ? [19, 26, 25][porch] : throughGlass ? 54 : 111,
+    h = sculpture ? 3.76 : district ? 354 : entrance ? [20, 24, 20][porch] : throughGlass ? 45 : 130
   const target = sculpture
     ? focus
     : entrance
@@ -252,18 +284,21 @@ export function engine(
   const tex = textures(gl),
     store = geometryStore(gl, () => changed())
   let changed = () => {}
-  const { surfaces, particles, sky, prefilter, shadow, solid, pierced, air, gather, scatter, shade, reach, smear, finishPass, temporal, output } = programs
+  const { surfaces, particles, beacon, sky, prefilter, shadow, solid, pierced, air, gather, scatter, shade, reach, smear, finishPass, temporal, output } = programs
   const heaven = skylight(gl, prefilter, hdr)
   let shader = surfaces[0]
   uploadField(gl, field)
-  for (shader of surfaces) {
-    shader.use()
-    shader.int('probes', 9)
-    shader.v3('sizeField', ...field.size)
-    shader.v3('stepField', ...field.step)
-    shader.v3('originField', ...field.start)
-    shader.float('peakField', field.peak)
+  function equip(list: typeof surfaces) {
+    for (shader of list) {
+      shader.use()
+      shader.int('probes', 9)
+      shader.v3('sizeField', ...field.size)
+      shader.v3('stepField', ...field.step)
+      shader.v3('originField', ...field.start)
+      shader.float('peakField', field.peak)
+    }
   }
+  equip(surfaces)
   const resolution = Math.min(quality.shadow, gl.getParameter(gl.MAX_TEXTURE_SIZE))
   const sun = framebuffer(gl, resolution, resolution, 'shadow'),
     room = framebuffer(gl, resolution, resolution, 'shadow')
@@ -284,17 +319,30 @@ export function engine(
     street: niche,
   }
   const lifts = elevators()
+  const keys = consoleAction()
   const subterranean = lowerWorld()
-  const cells = [...(scene.children as InstancedMesh[]), ...lifts.parts, ...horizon(ground, m.street)]
+  const cells = [...(scene.children as InstancedMesh[]), ...lifts.parts, ...keys.parts, ...horizon(ground, m.street)]
   const layers = ground
     ? [
         shopfronts(ground, m),
         streetTrees(ground, m),
         streetDetail(ground, m),
         parkedVehicles(ground),
+        ...(quality.turf ? [turf(quality.turf)] : []),
         streetFurniture(ground),
       ]
     : []
+  const heads = layers.flatMap((l) => ('lamps' in l ? [l.lamps] : []))
+  const beacons = layers.flatMap((l) => ('beacons' in l ? [l.beacons as Float32Array] : []))[0]
+  const beaconList = beacons && gl.createVertexArray()
+  if (beacons) {
+    gl.bindVertexArray(beaconList!)
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+    gl.bufferData(gl.ARRAY_BUFFER, beacons, gl.STATIC_DRAW)
+    gl.enableVertexAttribArray(0)
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0)
+    gl.bindVertexArray(null)
+  }
   const details = layers.flatMap((l) => l.meshes)
   const permanent = cells.length
   cells.push(...details)
@@ -323,6 +371,10 @@ export function engine(
   }
   const frustum = new Frustum()
   const direction = m.toSun.value
+  let night = 0,
+    power = 1
+  let nocturne: typeof surfaces | undefined
+  let evening: Promise<void> | undefined
   let sunMatrix: Matrix4,
     roomMatrix: Matrix4,
     nicheMatrix: Matrix4,
@@ -388,6 +440,7 @@ export function engine(
   function lighting(pass: ReturnType<typeof program>, eye: Vector3) {
     pass.v3('eye', eye.x, eye.y, eye.z)
     pass.v3('toSun', direction.x, direction.y, direction.z)
+    pass.v2('hours', night, power)
     pass.mat('sunMatrix', sunMatrix.elements)
     pass.mat('roomMatrix', roomMatrix.elements)
     pass.sampler('skylight', 3, sun.depth!)
@@ -398,8 +451,9 @@ export function engine(
   function material(mat: MeshStandardMaterial) {
     const { color: c, emissive: e, emissiveIntensity: k } = mat
     shader.v3('base', c.r, c.g, c.b)
-    if (e) shader.v3('emission', e.r * k, e.g * k, e.b * k)
-    else shader.v3('emission', 0, 0, 0)
+    // What shines after dark says so in its material.
+    const [r, g, b] = (mat.userData.night as number[] | undefined) ?? [0, 0, 0]
+    shader.v3('emission', (e ? e.r * k : 0) + r * night, (e ? e.g * k : 0) + g * night, (e ? e.b * k : 0) + b * night)
     shader.int('finish', finish(mat))
     shader.float('strength', mat.normalMap ? mat.normalScale.x : 0)
     shader.float('rough', mat.roughness ?? 1)
@@ -414,6 +468,8 @@ export function engine(
   const walls = occlusion(gl)
   const candidates: InstancedMesh[] = []
   let lastEye = new Vector3()
+  // Seen from the street, rows of houses hide these blocks. Water and floors never show them.
+  const blocks = new Set(cells.filter((mesh) => mesh.geometry.name.startsWith('Litoral / Distrito')))
   type Bucket = ReturnType<typeof store.upload>[number]
   const batches: Bucket[][] = surfaces.map(() => [])
   const sways = (mat: MeshStandardMaterial) => Number(mat.name === 'leaf')
@@ -428,7 +484,7 @@ export function engine(
       known =
         mat.alphaTest > 0 ||
         mesh.instanceMatrix.usage === DynamicDrawUsage ||
-        family.get(finish(mat)) === 3 ||
+        family.get(finish(mat))! >= firstOfCity ||
         center.y - radius < 0.25
       pierce.set(mesh, known)
     }
@@ -442,10 +498,37 @@ export function engine(
     sky.v3('eye', eye.x, eye.y, eye.z)
     sky.float('clock', clock)
     sky.v3('toSun', direction.x, direction.y, direction.z)
+    sky.v2('hours', night, power)
     sky.sampler('atmosphere', 7, tex(scene.environment))
     fullscreen()
   }
+  /** The lanterns nearest to the viewer. The last of them fade in from nothing. */
+  const glowing = new Float32Array(quality.defines.LAMPS * 4)
+  let burning = 0
+  function kindle({ x, y, z }: Vector3) {
+    const all = [...lanterns.map((l) => [...l, 17]), ...heads.flatMap((h) => (h as () => number[][])().map((l) => [...l, 30]))].map((l) => ({
+      l,
+      d: Math.hypot(l[0] - x, l[1] - y, l[2] - z),
+    }))
+    all.sort((a, b) => a.d - b.d)
+    const edge = all[quality.defines.LAMPS]?.d ?? 1e4
+    burning = Math.min(all.length, quality.defines.LAMPS)
+    for (let i = 0; i < burning; i++) {
+      const { l, d } = all[i]
+      glowing.set([l[0], l[1], l[2], l[3] * Math.min(1, (edge - d) / (0.25 * edge))], i * 4)
+    }
+  }
   const plane = new Matrix4().makeScale(1, -1, 1)
+  // After rain the squares and streets around the visitor mirror the city.
+  let rain = 0
+  const puddles = new Box3()
+  /** The water stands on the square, or lower down on the road. */
+  function waterLevel({ x, z }: Vector3) {
+    const within = (w: number, near: number, far: number) =>
+      Math.min(w - Math.abs(x), z - near, far - z)
+    const square = Math.max(within(44, -109, 19), Math.min(within(111, -101, 15), Math.abs(x) - 55))
+    return -0.13 + 0.092 * Math.max(0, Math.min(1, 0.5 + square / 3))
+  }
   function fullscreen() {
     gl.disable(gl.DEPTH_TEST)
     gl.bindVertexArray(null)
@@ -462,12 +545,17 @@ export function engine(
   ) {
     target.bind()
     gl.clear(gl.DEPTH_BUFFER_BIT)
+    if (target.motion) {
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1])
+      gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0])
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE])
+    }
     const inverse = vp.clone().invert()
     paintSky(inverse, eye, false)
     gl.enable(gl.DEPTH_TEST)
     frustum.setFromProjectionMatrix(vp)
     if (reflected) mirrored(vp)
-    const lakeVisible = reflected && frustum.intersectsBox(floorBounds[2])
+    const lakeVisible = reflected && (shining.includes(puddles) || frustum.intersectsBox(floorBounds[2]))
     const hidden = !clipWalls
       ? undefined
       : reflected
@@ -494,9 +582,11 @@ export function engine(
       store.select(mesh, lens, shape(mesh), perforated(mesh), screened)
     const underground =
       !reflected && eye.y < -3.15 && eye.x > -66 && eye.x < 196 && eye.z > -125 && eye.z < -19
+    const low = Math.abs(eye.y) - elevation(eye.x, eye.z) < 30
     for (let i = 0; !underground && i < (streetLevel ? cells.length : permanent); i++) {
       const mesh = cells[i]
       if (!mesh.count) continue
+      if (low && blocks.has(mesh) && (reflected || (!quality.moves && mesh.boundingSphere!.distanceToPoint(eye) > 1500))) continue
       if (!store.inside(mesh.boundingSphere!) || screen?.(mesh.boundingSphere!)) continue
       if (cull && mesh.instanceMatrix.usage !== DynamicDrawUsage) {
         candidates.push(mesh)
@@ -526,7 +616,10 @@ export function engine(
         pass.v3('eye', eye.x, eye.y, eye.z)
         pass.int('streetLevel', Number(streetLevel))
       }
-      for (const list of batches)
+      for (const [k, list] of batches.entries()) {
+        // Distant blocks come late, hide behind the rest and are cheap to paint.
+        // Phones are short of triangles, not of these pixels.
+        if (!quality.moves && k === distant) continue
         for (const bucket of list) {
           const mat = bucket.mesh.material as MeshStandardMaterial
           if (bucket.holes !== holes || finish(mat) === styles.SUBLEVEL) continue
@@ -537,12 +630,14 @@ export function engine(
           }
           store.draw(bucket, pass)
         }
+      }
     }
     gl.disable(gl.POLYGON_OFFSET_FILL)
     gl.colorMask(true, true, true, true)
     for (const [k, list] of batches.entries()) {
       if (!list.length) continue
-      shader = surfaces[k]
+      if (target.motion) gl.drawBuffers([gl.COLOR_ATTACHMENT0, moves[k] ? gl.COLOR_ATTACHMENT1 : gl.NONE])
+      shader = (night > 0 ? nocturne! : surfaces)[k]
       shader.use()
       lighting(shader, eye)
       shader.mat('skylineVP', skylineMatrix.elements)
@@ -567,7 +662,10 @@ export function engine(
       for (let i = 0; i < 9; i++)
         shader.v3(coefficients[i], heaven.harmonics[i * 3], heaven.harmonics[i * 3 + 1], heaven.harmonics[i * 3 + 2])
       shader.sampler('mirror', 8, mirror)
+      shader.int('lampCount', night > 0 ? burning : 0)
+      if (night > 0) shader.v4s('lamps[0]', glowing)
       shader.float('clock', clock)
+      shader.v3('wet', rain, shining.includes(puddles) ? 2 : 1, level)
       let prior = -1
       for (const bucket of list) {
         const mat = bucket.mesh.material as MeshStandardMaterial
@@ -581,6 +679,8 @@ export function engine(
         store.draw(bucket, shader)
       }
     }
+    // Dust and mist drawn on top stand for themselves.
+    if (target.motion) gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE])
     gl.depthFunc(gl.LESS)
     if (cull) {
       const step = eye.distanceTo(lastEye)
@@ -622,8 +722,8 @@ export function engine(
   // graphics card cannot keep up, the temporal filter rebuilds the full size.
   let share = 1
   let stale = true
-  function resize(width = innerWidth, height = innerHeight) {
-    const ratio = Math.min(devicePixelRatio, Math.sqrt(quality.pixels / (width * height)))
+  function resize(width = innerWidth, height = innerHeight, fine = 0) {
+    const ratio = fine || Math.min(devicePixelRatio, Math.sqrt(quality.pixels / (width * height)))
     canvas.width = Math.max(1, Math.round(width * ratio))
     canvas.height = Math.max(1, Math.round(height * ratio))
     camera.aspect = canvas.width / canvas.height
@@ -631,7 +731,7 @@ export function engine(
     for (const t of [world, developed, mirror, mist, shades, tiles, moved, past, latest, ...glow]) t?.free()
     const target = (factor: number, mode: 'scene' | 'blur', levels = 1, moves = false) =>
       framebuffer(gl, Math.ceil(canvas.width * factor), Math.ceil(canvas.height * factor), mode, hdr, levels, moves)
-    world = target(share, 'scene', 1, true)
+    world = target(share, 'scene', 1, quality.moves)
     shades = target(share, 'blur')
     moved = target(1, 'blur')
     // As wide as the longest blur, 1/54 of the height.
@@ -643,6 +743,7 @@ export function engine(
     mirror = target(quality.mirror * share, 'scene', 6)
     mist = target(0.5 * share, 'blur')
     stale = true
+    dimmed = false
   }
   const { shares } = quality
   let calm = 0,
@@ -679,7 +780,7 @@ export function engine(
     return r
   }
   // The first sample is unshifted, the others spread evenly over the pixel.
-  const offsets = Array.from({ length: 16 }, (_, i) => (i ? [halton(i, 2) - 0.5, halton(i, 3) - 0.5] : [0, 0]))
+  const offsets = Array.from({ length: 64 }, (_, i) => (i ? [halton(i, 2) - 0.5, halton(i, 3) - 0.5] : [0, 0]))
   let clock = 0,
     tick = 0
   let priorView = new Matrix4()
@@ -688,17 +789,28 @@ export function engine(
   // Seconds since the last frame, 0 while the picture stands still.
   let elapsed = 0,
     riding = false
-  store.ride([...lifts.parts, ...subterranean.parts.filter((p) => p.instanceMatrix.usage === DynamicDrawUsage)])
+  store.ride([...lifts.parts, ...keys.parts, ...subterranean.parts.filter((p) => p.instanceMatrix.usage === DynamicDrawUsage)])
   const floorBounds = [
     new Box3(new Vector3(-22.52, -0.16, -90), new Vector3(22.52, 0.025, 0)),
     new Box3(new Vector3(-30, -0.16, -75), new Vector3(30, 0.025, -45)),
     new Box3(new Vector3(69.95, -0.03, -78.1), new Vector3(94.05, 0.03, -41.9)),
   ]
+  let shining = floorBounds,
+    level = 0
+  let dimmed = false
+  /** Without a mirror image polished stone reflects an even, warm half-light. */
+  function dim() {
+    if (dimmed) return
+    dimmed = true
+    mirror.bind()
+    gl.clearBufferfv(gl.COLOR, 0, [0.1, 0.078, 0.055, 1])
+    mirror.soften()
+  }
   const corner = new Vector4()
   // Objects outside the outline of the water or the floor cannot appear in it.
   function mirrored(vp: Matrix4) {
     let [left, right, bottom, top] = [1, -1, 1, -1]
-    for (const { min, max } of floorBounds) {
+    for (const { min, max } of shining) {
       if (!frustum.intersectsBox(new Box3(min, max))) continue
       for (let i = 0; i < 8; i++) {
         corner.set(i & 1 ? min.x : max.x, 0, i & 2 ? min.z : max.z, 1).applyMatrix4(vp)
@@ -757,11 +869,26 @@ export function engine(
     compose((++tick % 8) + 1, true, true)
   }
   function compose(sample: number, clipWalls: boolean, moving: boolean) {
-    for (const _ of relight());
+    if (gliding !== undefined && moving) {
+      // One shadow map a frame keeps a day in fast motion smooth.
+      if (!flow) {
+        setClock(gliding)
+        stale = false
+        gliding = undefined
+        flow = relight()
+      }
+    }
+    if (flow && moving) {
+      if (flow.next().done) flow = undefined
+    } else {
+      flow = undefined
+      for (const _ of relight());
+    }
     const { x, z } = camera.position
     const altitude = camera.position.y - elevation(x, z)
     streetLevel = !!ground && altitude < 115
     if (streetLevel && (moving || !sample)) for (const layer of layers) layer.update(x, z)
+    if (night > 0) kindle(camera.position)
     const priorStreet = localShadow
     localShadow = streetLevel && Math.max(Math.abs(x), Math.abs(z + 45)) > 88
     if (
@@ -816,17 +943,35 @@ export function engine(
     const eye = camera.position
     const floorInView = camera.rotation.x < (camera.fov * Math.PI) / 360 + 0.02
     frustum.setFromProjectionMatrix(vp)
+    const inChurch = Math.abs(eye.x) < 30 && eye.z > -92 && eye.z < 0
     const outside = eye.x > 31 && Math.abs(eye.z + 60) < 14 && eye.y < 28
     const floorVisible =
       clipWalls && outside
         ? frustum.intersectsBox(doorBounds)
         : frustum.intersectsBox(floorBounds[0]) || frustum.intersectsBox(floorBounds[1])
-    const reflect = eye.y > 0 && floorInView && (floorVisible || frustum.intersectsBox(floorBounds[2]))
+    // Phones leave the church floor without its mirror image as long as it is only seen through a door.
+    const away = !quality.moves && (Math.abs(eye.x) > 33 || eye.z > 6 || eye.z < -92)
+    shining = away ? floorBounds.slice(2) : floorBounds
+    // The church stands between the western streets and the pond.
+    const behind = eye.x < -33 && eye.y < 20
+    const damp = rain > 0 && quality.moves && !inChurch && eye.y > 0 && eye.y < 30
+    if (damp) {
+      puddles.min.set(eye.x - 80, -0.14, eye.z - 80)
+      puddles.max.set(eye.x + 80, 0.02, eye.z + 80)
+      shining = [...floorBounds, puddles]
+    }
+    level = damp ? waterLevel(eye) : 0
+    plane.elements[13] = 2 * level
+    const reflect =
+      (damp && floorInView) ||
+      eye.y > 0 && floorInView && ((floorVisible && !away) || (!behind && frustum.intersectsBox(floorBounds[2])))
+    if (away && !reflect) dim()
+    else dimmed = false
     if (reflect)
       view(
         mirror,
         vp.clone().multiply(plane),
-        eye.clone().multiply(new Vector3(1, -1, 1)),
+        new Vector3(eye.x, 2 * level - eye.y, eye.z),
         true,
         tex(),
         clipWalls,
@@ -834,6 +979,21 @@ export function engine(
       )
     if (reflect) mirror.soften()
     const inverse = view(world, vp, eye, false, mirror.color!, clipWalls, moving)
+    if (beacons && night > 0 && eye.y > 0) {
+      beacon.use()
+      beacon.mat('vp', vp.elements)
+      beacon.v3('eye', eye.x, eye.y, eye.z)
+      beacon.float('scale', world.h / Math.tan((camera.fov * Math.PI) / 360) / 2)
+      beacon.float('night', night)
+      gl.bindVertexArray(beaconList!)
+      gl.depthMask(false)
+      gl.enable(gl.BLEND)
+      gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE)
+      gl.drawArrays(gl.POINTS, 0, beacons.length / 3)
+      gl.disable(gl.BLEND)
+      gl.depthMask(true)
+      gl.bindVertexArray(null)
+    }
     const beams = Math.abs(eye.x) < 36 && eye.y > 0 && eye.y < 42 && eye.z < 2 && eye.z > -92
     if (beams) {
       particles.use()
@@ -845,15 +1005,13 @@ export function engine(
       gl.depthMask(false)
       gl.enable(gl.BLEND)
       gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE)
-      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE])
       gl.drawArrays(gl.POINTS, 0, quality.dust)
       gl.disable(gl.BLEND)
-      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1])
       gl.depthMask(true)
       mist.bind()
       air.use()
       lighting(air, eye)
-      air.float('noiseOffset', sample * 0.618034)
+      air.float('noiseOffset', ((moving ? tick % 64 : sample) * 0.618034) % 1)
       air.mat('invVP', inverse.elements)
       air.sampler('depth', 0, world.depth!)
       fullscreen()
@@ -887,7 +1045,10 @@ export function engine(
       0,
       Math.min(1, (35 - Math.abs(eye.x)) / 10, (eye.z + 94) / 6, (4 - eye.z) / 6, (47 - eye.y) / 10),
     )
-    finishPass.float('exposure', 1.5 + 1.2 * k * k * (3 - 2 * k))
+    // Indoors the eye opens, and the soft light of the glass needs a firmer curve.
+    const indoors = k * k * (3 - 2 * k)
+    finishPass.float('exposure', 1.5 + 3.7 * indoors)
+    finishPass.float('look', 1.3 + 0.52 * indoors)
     fullscreen()
     // Resolve in display space, where a single bright leaf cannot dominate.
     ;[past, latest] = [latest, past]
@@ -896,7 +1057,7 @@ export function engine(
     temporal.sampler('frame', 0, developed.color!)
     temporal.sampler('depth', 1, world.depth!)
     temporal.sampler('history', 2, past.color!)
-    temporal.sampler('drift', 3, world.motion!)
+    if (world.motion) temporal.sampler('drift', 3, world.motion)
     const reproject = priorView.clone().multiply(steady.clone().invert())
     temporal.mat('reproject', reproject.elements)
     temporal.v2('pixel', 1 / world.w, 1 / world.h)
@@ -904,7 +1065,7 @@ export function engine(
     temporal.v2('screenSize', canvas.width, canvas.height)
     temporal.int('fresh', Number(stale || (!moving && !sample)))
     temporal.int('still', Number(!moving))
-    temporal.float('weight', moving ? 0.1 : 1 / (sample + 1))
+    temporal.float('weight', moving ? (riding && !quality.moves ? 0.3 : 0.1) : 1 / (sample + 1))
     fullscreen()
     let picture = latest
     // Only a moving camera or lift leaves visible trails.
@@ -943,13 +1104,70 @@ export function engine(
     output.sampler('frame', 0, picture.color!)
     fullscreen()
   }
+  /** Have the programs with two outputs translated behind the loading picture, not in the first view. */
+  async function warm(list = surfaces) {
+    world.bind()
+    gl.bindVertexArray(null)
+    // The place in the shelf is a whole number. Without a buffer it would be a fraction and the draw invalid.
+    gl.vertexAttribI4ui(8, 0, 0, 0, 0)
+    if (world.motion) gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1])
+    for (const [k, pass] of list.entries()) {
+      if (!moves[k]) continue
+      pass.use()
+      const restore = pass.spread()
+      gl.drawArrays(gl.POINTS, 0, 1)
+      restore()
+      await settled()
+    }
+  }
+  /**
+   * Night has programs of its own, so that a visit by day neither waits nor pays
+   * for them. They are translated on the side once the building stands.
+   */
+  function prepareNight() {
+    return (evening ??= (async () => {
+      const list = prepared.nocturne()
+      while (!list.every((p) => p.ready())) await new Promise((next) => setTimeout(next, 40))
+      equip(list)
+      await warm(list)
+      nocturne = list
+      canvas.dataset.night = ''
+    })())
+  }
+  let gliding: number | undefined
+  let flow: Generator | undefined
+  function setRain(on: boolean) {
+    rain = Number(on)
+    stale = true
+  }
+  function setClock(hour: number) {
+    m.time.value = hour
+    direction.copy(sunDirection(hour))
+    ;[night, power] = nightfall(hour)
+    needsSun = true
+    // Thin twigs would keep the light of the old hour for a while.
+    stale = true
+  }
+  let wanted = m.time.value
+  /** Resolves once the graphics card has caught up. */
+  async function settled() {
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!
+    gl.flush()
+    while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise((next) => setTimeout(next, 24))
+    gl.deleteSync(fence)
+  }
   return {
     render,
+    setRain,
     live,
+    warm,
+    settled,
     relight,
     refresh: tex.refresh,
     /** Resolves once distant objects have their coarser shapes. */
     simplified,
+    /** Frees the memory of shapes that the graphics card already holds. */
+    release: () => store.release(cells),
     /** Called when better shapes arrive, for a picture that stands still. */
     onChange: (call: () => void) => (changed = call),
     adapt,
@@ -959,13 +1177,50 @@ export function engine(
       walls.forget()
     },
     setLift: lifts.set,
+    /** Keys and stops of the organ. */
+    organ: keys,
     setLowerLift: subterranean.setLowerLift,
     resize,
-    samples: offsets.length,
+    /** Enough for a still picture without visible steps. */
+    samples: 16,
+    /**
+     * One picture of the present view with `width` pixels across, averaged from
+     * many samples. The caller holds the walk still and calls resize() afterwards.
+     */
+    async photograph(width: number, samples = offsets.length) {
+      const before = share
+      const limit = Math.min(width, gl.getParameter(gl.MAX_TEXTURE_SIZE))
+      share = 1
+      try {
+        resize(innerWidth, innerHeight, limit / Math.max(innerWidth, innerHeight))
+        elapsed = 0
+        for (let i = 0; i < samples; i++) {
+          // Reading the canvas works only in the same breath as the last drawing.
+          if (i % 4 === 3) await settled()
+          render(i)
+        }
+        return await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.95))
+      } finally {
+        share = before
+      }
+    },
+    prepareNight,
+    /** The next moment of a day in fast motion. End it with setTime(). */
+    glide(hour: number) {
+      wanted = hour
+      if (hour > 18 && !nocturne) void prepareNight()
+      gliding = hour > 18 && !nocturne ? 18 : hour
+    },
     setTime(hour: number) {
-      m.time.value = hour
-      direction.copy(sunDirection(hour))
-      needsSun = true
+      gliding = undefined
+      wanted = hour
+      if (hour <= 18 || nocturne) return setClock(hour)
+      // The lamps are not ready yet: the evening waits at the last daylight.
+      setClock(18)
+      void prepareNight().then(() => {
+        if (wanted > 18) setClock(wanted)
+        changed()
+      })
     },
   }
 }

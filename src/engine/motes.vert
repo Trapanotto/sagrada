@@ -21,6 +21,7 @@ void main(){
     float d=length(p-eye);
     float strength=fract(seed.y*991.);
     glow=(stain+.08)*visible*smoothstep(.6,3.,d)*(1.-smoothstep(6.,28.,d))*(.42+strength*strength*1.32);
+    glow*=hours.y;
     if(dot(stain,stain)<.001)glow*=.0;
     gl_Position=vp*vec4(p,1.);
     gl_PointSize=clamp(scale*(.003+.013*strength)/max(d,1.),1.21,4.1);

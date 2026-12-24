@@ -10,14 +10,14 @@ vec4 courses(vec2 p,float h){
     vec2 q=vec2(fract(p.x/w+r*7.3),fract(p.y/h));
     vec2 id=fract(vec2(sin(col*127.1+row*311.7),sin(col*269.5+row*183.3))*43758.5453);
     vec2 edge=min(q,1.-q)*vec2(w,h);
-    float joint=1.-smoothstep(.006,.045,min(edge.x*1.5,edge.y));
+    float joint=1.-smoothstep(.004,.03,min(edge.x*1.5,edge.y));
     // Long slabs without upright joints: the bed itself opens and closes.
     if(h<.3)joint*=.35+.65*smoothstep(.3,.7,field2(vec2(p.x*.8,row*3.1)));
     // Split faces break in long horizontal scallops and belly out in the middle.
-    float split=field2(vec2(p.x*.93+row*5.,p.y*15.+4.*field2(p*vec2(.9,2.3))));
-    float chip=field2(vec2(p.x*3.7,p.y*31.)+id*9.)*.6+field2(p*vec2(23.,41.))*.4;
+    float split=field2(vec2(p.x*.93+row*5.,p.y*7.+3.*field2(p*vec2(1.7,2.3))));
+    float chip=field2(vec2(p.x*7.,p.y*15.)+id*9.)*.6+field2(p*vec2(23.,41.))*.4;
     float belly=sin(3.14159*q.y);
-    float relief=.034*pow(belly,.25)+.074*split+.022*chip+(h<.3?.03:.042)*id.y;
+    float relief=.024*pow(belly,.25)+.074*split+.022*chip+(h<.3?.03:.042)*id.y;
     return vec4(relief*(1.-joint),id,joint);
 }
 // The scans are far more orange than Montjuïc sandstone. Keep their grain and
@@ -43,7 +43,7 @@ vec3 honed(vec2 st){
     c*=mix(vec3(1.),mix(vec3(1.05,.93,.83),vec3(.97,1.02,1.03),beds),sand);
     float seam=abs(fract(st.y/1.17)-.5);
     seam=(.5-seam)*1.17;
-    return c*(1.-.42*(1.-smoothstep(.003,.0045+px,seam))*min(1.,.012/px));
+    return c*(1.-.2*(1.-smoothstep(.002,.0035+px,seam))*min(1.,.012/px));
 }
 // Broken gold and green glass set around each skylight, running down the
 // folds of the vault in rays. t is 0 at the rim and 1 at the opening.
@@ -75,12 +75,11 @@ float brokenStone(vec2 p){
     float b=1.-abs(2.*field2(mat2(.89,.31,-.45,.95)*q*vec2(10.7,5.3)+7.)-1.);
     float c=field2(mat2(.79,.61,-.61,.79)*q*vec2(27.,19.));
     float d=field2(mat2(.52,-.85,.85,.52)*q*63.);
-    return .05*a*a+.027*b*b+.013*c+.0045*d;
+    // Weathered knobs and pits. Sharp ridges at this size would look like fur.
+    return .05*a*a+.011*b+.03*c*c+.011*d*d;
 }
-float brokenStone(vec3 p,float side){
-    float a=side<.99?brokenStone(p.zy):0.;
-    float b=side>.01?brokenStone(vec2(p.x+p.z*.27,p.y)):0.;
-    return mix(a,b,side);
+float brokenStone(vec3 p,bool side,bool top){
+    return brokenStone(top?p.xz:side?vec2(p.x+p.z*.27,p.y):p.zy);
 }
 void encrusted(vec2 st,vec3 n,float amount,inout vec3 color,inout vec3 N){
     float px=max(length(dFdx(point)),length(dFdy(point)));
@@ -88,12 +87,21 @@ void encrusted(vec2 st,vec3 n,float amount,inout vec3 color,inout vec3 N){
     if(near<.01)return;
     float e=max(.006,px*.7);
     vec3 up=normalize(vec3(0.,1.,0.)-n*n.y+vec3(1.e-4)),side=cross(up,n);
-    float turn=smoothstep(.55,.8,abs(n.z));
-    float h=brokenStone(point,turn);
-    vec2 g=vec2(brokenStone(point+side*e,turn),brokenStone(point+up*e,turn))-h;
+    // One drawing per side of the stone. The seam wanders like a chipped edge.
+    float chip=.2*(field2(point.zy*3.7+point.x)-.5);
+    bool turn=abs(n.z)>.68+chip,top=abs(n.y)>.66+chip;
+    float h=brokenStone(point,turn,top);
+    vec2 g=vec2(brokenStone(point+side*e,turn,top),brokenStone(point+up*e,turn,top))-h;
     vec2 s=clamp(g/e*1.15,-1.4,1.4)*near;
     N=normalize(N-side*s.x-up*s.y);
-    color*=mix(1.,.56+smoothstep(.012,.075,h)*.68,near);
+    color*=mix(1.,.76+smoothstep(.012,.075,h)*.34,near);
+    // Shells and sand of the Montjuïc stone, visible in the shade as well.
+    float close=1.-smoothstep(.003,.014,px);
+    if(close>0.){
+        vec2 q=turn?vec2(point.x+point.z*.27,point.y):point.zy;
+        float sand=field2(q*83.),pit=smoothstep(.62,.78,field2(q*31.+5.));
+        color*=mix(1.,(.82+.36*sand)*(1.-.38*pit),close);
+    }
 }
 void quarried(vec2 st,vec3 n,float h,float depth,inout vec3 color,inout vec3 N){
     float px=max(length(fwidth(st)),.0004);
@@ -109,7 +117,7 @@ void quarried(vec2 st,vec3 n,float h,float depth,inout vec3 color,inout vec3 N){
     stone*=1.-.42*near*smoothstep(.9,.96,c.y);
     float cavity=mix(.62,smoothstep(-.01,.115,c.x),near);
     stone*=.7+.38*cavity;
-    stone*=1.-.36*c.w*near;
+    stone*=1.-.3*c.w*near;
     // Rain leaves dark runs below the ledges.
     float run=field2(vec2(st.x*2.3,st.y*.11))*.6+field2(vec2(st.x*6.1,st.y*.23))*.4;
     stone*=1.-.3*smoothstep(.52,.8,run);
@@ -231,6 +239,19 @@ float field2(vec2 p) {
     h=fract(h*(h+3.17));
     w=w*w*(3.-2.*w);
     return mix(mix(h.x,h.y,w.x),mix(h.z,h.w,w.x),w.y);
+}
+// Dark red ground, paler clouds, small feldspar crystals and a few healed cracks.
+vec3 porphyry(vec3 n){
+    vec2 p=abs(n.y)>.6?point.xz:abs(n.x)>.6?point.zy+3.:point.xy;
+    float cloud=field2(p*2.3)*.6+field2(p*7.1+4.)*.4;
+    vec2 seam=p*1.35+.55*field2(p*3.4);
+    float healed=pow(1.-abs(2.*field2(seam)-1.),18.);
+    float px=length(fwidth(p));
+    float near=1.-smoothstep(.002,.009,px);
+    float crystal=smoothstep(.7,.86,field2(p*118.))*near+.16*(1.-near);
+    float dark=smoothstep(.72,.9,field2(p*61.+9.))*near;
+    vec3 ground=mix(vec3(.21,.15,.142),vec3(.38,.285,.265),cloud);
+    return ground*(1.-.35*dark)+vec3(.23,.2,.185)*crystal+vec3(.2,.17,.155)*healed;
 }
 void weather(vec3 n,float amount,inout vec3 color,inout vec3 N,inout float roughness) {
     vec2 wall=vec2(point.z+.738*point.x,point.y-.081*point.z+.074*point.x);

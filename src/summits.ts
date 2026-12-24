@@ -87,9 +87,9 @@ export function cross(f: Fabric, m: Palette, [x, y, z]: XYZ) {
           const r = at(t, phi + e * spread(t) * 0.7, 0.035),
             w = at(t, phi, 0.035)
           glass.quad(p, q, r, w)
-          steel.bar(q, r, 0.09, 0.09, axis, 1)
+          steel.bar(q, r, 0.055, 0.055, axis, 1)
         }
-        steel.bar(at(t, phi - spread(t) * 0.7, 0.05), at(t, phi + spread(t) * 0.7, 0.05), 0.05, 0.05, axis, 1)
+        steel.bar(at(t, phi - spread(t) * 0.7, 0.05), at(t, phi + spread(t) * 0.7, 0.05), 0.035, 0.035, axis, 1)
       }
     }
     if (!open) return
@@ -117,7 +117,7 @@ export function cross(f: Fabric, m: Palette, [x, y, z]: XYZ) {
       glass.vertex(star[n], 0, 0)
       glass.vertex(nose.toArray() as XYZ, 0, 0)
       glass.triangle(o, o + 1, o + 2)
-      steel.bar(star[i], star[n], 0.11, 0.11, axis, 1)
+      steel.bar(star[i], star[n], 0.055, 0.055, axis, 1)
     }
   }
   const X = vec(1, 0, 0),
@@ -133,8 +133,8 @@ export function cross(f: Fabric, m: Palette, [x, y, z]: XYZ) {
   ])
     arm(axis, side, 6.55, 1.02, 1.95, true)
   f.add(m.enamel, skin.geometry('Kreuz / Keramik', 7), [x, y, z])
-  f.add(m.pane, glass.geometry('Kreuz / Glas', 20), [x, y, z])
-  f.add(m.iron, steel.geometry('Kreuz / Fassung', 20), [x, y, z])
+  f.add(m.crystal, glass.geometry('Kreuz / Glas', 20), [x, y, z])
+  f.add(m.galvanised, steel.geometry('Kreuz / Fassung', 20), [x, y, z])
 }
 
 // --- Lettering ------------------------------------------------------------------

@@ -548,6 +548,17 @@ function daisy() {
 }
 const bloom = daisy()
 
+/** Whether grass grows at a place: the lawns of the two squares without their paths and the pond. */
+export function lawnAt(x: number, z: number, margin = 0) {
+  const path = Math.abs(z + 60)
+  if (x < 0) {
+    if (x < -92 + margin || x > -52 - margin || path > 36 - margin || path < 5.4 + margin) return false
+    return !(Math.abs(x + 84) < 3 + margin && Math.abs(z + 51.4) < 3.8 + margin)
+  }
+  if (x < 56 + margin || x > 110 - margin || path > 46 - margin) return false
+  if (x < 69.8 + margin && path < 17.2 + margin) return false
+  return Math.hypot((x - 82) / (12.6 + margin), (z + 60) / (18.6 + margin)) > 1
+}
 export function lawn(f: Fabric) {
   const random = seed(24573)
   for (const west of [false, true]) {

@@ -7,7 +7,7 @@ export interface Thumb {
 }
 
 /** A walking pad for one thumb, so that the other hand can look around. */
-export function walkingPad(parent: HTMLElement, begin: () => void) {
+export function walkingPad(parent: HTMLElement, begin: () => void, hop: () => void) {
   const thumb: Thumb = { side: 0, forward: 0, climb: 0 }
   const pad = document.createElement('div')
   pad.id = 'pad'
@@ -67,7 +67,20 @@ export function walkingPad(parent: HTMLElement, begin: () => void) {
     b.onlostpointercapture = b.onpointercancel = b.onpointerup = () => (thumb.climb = 0)
     climb.append(b)
   }
-  parent.append(pad, climb)
+  // The same corner holds the hop while walking and the two arrows while flying.
+  const jump = document.createElement('button')
+  jump.id = 'jump'
+  jump.textContent = '⤒'
+  jump.setAttribute('aria-label', 'Hüpfen')
+  jump.onpointerdown = (e) => {
+    e.preventDefault()
+    hop()
+  }
+  jump.onclick = (e) => {
+    // Keyboards and screen readers send a click without a pointer.
+    if (!e.detail) hop()
+  }
+  parent.append(pad, climb, jump)
   return {
     thumb,
     get active() {
@@ -75,6 +88,7 @@ export function walkingPad(parent: HTMLElement, begin: () => void) {
     },
     flying(on: boolean) {
       climb.hidden = !on
+      jump.hidden = on
       if (!on) thumb.climb = 0
     },
     release() {

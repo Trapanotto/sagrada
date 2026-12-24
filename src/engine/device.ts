@@ -1,6 +1,7 @@
 import { DynamicDrawUsage, DataTexture, Matrix4, Sphere, type Frustum } from 'three'
 import type { BufferAttribute, BufferGeometry, InstancedMesh, Texture, Vector3 } from 'three'
-import { helpers, levelsOf, type Level } from './levels'
+import { helpers, levelsOf, settledShape, type Level } from './levels'
+import { distantGeometry } from '../fabric'
 import { quality } from '../quality'
 import { SRGBColorSpace, MirroredRepeatWrapping, RepeatWrapping, HalfFloatType } from 'three'
 
@@ -81,7 +82,26 @@ export function program(gl: GL, vertex: string, fragment: string) {
     v3: (k: string, a: number, b: number, c: number) => {
       if (changed(k, a, b, c)) gl.uniform3f(uniform(k), a, b, c)
     },
+    v4s: (k: string, v: Float32Array) => gl.uniform4fv(uniform(k), v),
     mat: (k: string, v: Float32List) => gl.uniformMatrix4fv(uniform(k), false, v),
+    /**
+     * Points every kind of texture at an empty place of its own for one trial
+     * draw. Kinds that share a place, or meet a picture of another kind, make it
+     * invalid. The returned call puts all of them back.
+     */
+    spread: () => {
+      const kinds: number[] = [gl.SAMPLER_2D, gl.SAMPLER_2D_SHADOW, gl.SAMPLER_CUBE, gl.SAMPLER_3D, gl.SAMPLER_2D_ARRAY]
+      const moved: string[] = []
+      for (let i = 0; i < gl.getProgramParameter(id, gl.ACTIVE_UNIFORMS); i++) {
+        const { name, type } = gl.getActiveUniform(id, i)!
+        if (!kinds.includes(type)) continue
+        gl.uniform1i(uniform(name), 20 + kinds.indexOf(type))
+        moved.push(name)
+      }
+      return () => {
+        for (const name of moved) gl.uniform1i(uniform(name), values.get(name)?.[0] ?? 0)
+      }
+    },
     sampler: (name: string, unit: number, t: WebGLTexture) => {
       if (bound[unit] !== t) {
         if (active !== unit) gl.activeTexture(gl.TEXTURE0 + unit)
@@ -98,7 +118,7 @@ export function program(gl: GL, vertex: string, fragment: string) {
 export type Lens = { eye: Vector3; pixels: number; parallel: boolean }
 
 /** How far the eye may move, in metres, before objects are chosen anew. */
-export const stride = 0.32
+export const stride = quality.stride
 type Slot = 'eye' | 'mirror' | 'shadow'
 // Share geometry and per-cell transform buffers between VAOs for the three LODs.
 export function geometryStore(gl: GL, changed: () => void = () => {}) {
@@ -403,7 +423,7 @@ export function geometryStore(gl: GL, changed: () => void = () => {}) {
   // than the view, up to this turn in radians and this step in metres, and
   // serves until the camera leaves that margin. Past half of it the objects
   // renew their choice in turn, so that the work never falls on one frame.
-  const turn = 0.05
+  const turn = quality.turn
   let slot: Slot | undefined
   let current: View | undefined
   let frame = 0
@@ -550,6 +570,41 @@ export function geometryStore(gl: GL, changed: () => void = () => {}) {
     prepare(meshes: InstancedMesh[]) {
       for (const mesh of meshes) levelsOf(mesh.geometry, helper)
       return helper?.idle() ?? Promise.resolve()
+    },
+    /**
+     * The graphics card has its own copy of every shape it has drawn. Give the
+     * first copy back, as phones close a page that keeps both. A shape stays
+     * as long as one of its distant versions is still to be made from it.
+     */
+    async release(meshes: InstancedMesh[]) {
+      await helper?.idle()
+      const parts = (g: BufferGeometry) => [...Object.values(g.attributes), g.index] as (BufferAttribute | null)[]
+      const chains = meshes.map((mesh) => {
+        const chain: BufferGeometry[] = []
+        // From afar a mesh shows its second version. The first one uses the same points.
+        const nearest: BufferGeometry = mesh.userData.nearest ?? mesh.geometry
+        for (let g: BufferGeometry | undefined = nearest; g; g = distantGeometry.get(g)) chain.push(g)
+        return chain
+      })
+      // Shapes share their points. What one of them still needs is not free.
+      const needed = new Set<BufferAttribute | null>()
+      const ready = (chain: BufferGeometry[], i: number) =>
+        meshes[i].instanceMatrix.usage !== DynamicDrawUsage && chain.every(settledShape)
+      const free = chains.filter((chain, i) => {
+        if (ready(chain, i)) return true
+        for (const g of chain) for (const a of parts(g)) needed.add(a)
+        return false
+      })
+      // Extents are asked for later, when the points are gone.
+      for (const g of free.flat()) {
+        if (!g.boundingBox) g.computeBoundingBox()
+        if (!g.boundingSphere) g.computeBoundingSphere()
+      }
+      for (const chain of free) {
+        for (const g of chain)
+          for (const a of parts(g))
+            if (a && buffers.has(a) && !needed.has(a)) a.array = new (a.array.constructor as Float32ArrayConstructor)(0)
+      }
     },
     /** Once per frame: remember where the lifts were. Returns true while one is moving. */
     advance() {

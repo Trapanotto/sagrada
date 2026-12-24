@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "test": "node --test tests/plan.test.mjs",
+    "test": "node --test tests/plan.test.mjs tests/organ.test.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "organ": "node tests/play.mjs",
     "towers": "node tests/towers.mjs",
     "windows": "node tests/windows.mjs",
     "smoke": "node tests/visit.mjs",

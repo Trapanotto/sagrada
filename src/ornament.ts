@@ -1,3 +1,5 @@
+import { thicket } from './doors'
+import { piece } from './pieces'
 import * as T from 'three'
 import type { Palette } from './atelier'
 import { Fabric, circle, vec, sweep, type XYZ } from './fabric'
@@ -103,47 +105,18 @@ export function sanctuary(f: Fabric, m: Palette) {
       const z = -i * 0.75 - 1
       f.add(m.gold, facet, [2.44 * s, 0.008, z], [0.077, 0.003, 0.26])
     }
-  for (const s of [-1, 1]) {
-    for (let j = 0; j < 22; j++) {
-      const z = -8 - 1.6 * j
-      for (const x of [5.1, 10.55]) {
-        if (s < 0 && x === 5.1 && j < 4) continue
-        for (let i = -3; i <= 3; i++) {
-          f.box(m.timber, [s * x + 0.55 * i, 0.8, z + 0.285], [0.46, 0.266, 0.041])
-          f.add(m.gold, bead, [s * x + 0.55 * i, 0.809, z + 0.311], [0.024, 0.024, 0.016])
-        }
-        for (const d of [-2, 2]) {
-          f.line(m.timber, [s * x + d, 0.78, z - 0.3], [s * x + d, 0.78, z + 0.26], 0.083)
-          f.add(m.timber, medal, [s * x + d, 0.78, z - 0.29], [0.082, 0.11, 0.1])
-        }
-      }
-    }
-  }
-  // Three-dimensional fretwork beneath the heptagonal baldachin.
-  for (let j = 0; j < 7; j++) {
-    const a = (j * circle) / 7
-    const p = (t: number, h: number, r: number): XYZ => [r * Math.cos(t), h, -72 + r * Math.sin(t)]
-    f.arch(m.gold, p(a, 7.48, 4.26), p(a + circle / 7, 7.48, 4.26), p(a + circle / 14, 5.46, 4.87), 0.053)
-    for (let k = 0; k < 17; k++) {
-      const t = a + (k * circle) / 119,
-        h = 7.29 - 0.32 * Math.sin((Math.PI * k) / 17)
-      f.add(m.gold, leaf, p(t, h, 4.26), [0.58, 0.48, 0.78], -t)
-      f.add(ceramic[3], bead, p(t, h, 4.27), [0.074, 0.106, 0.074])
-    }
-  }
 }
 /** Coffered bronze doors of the two side porches. */
 export function gates(f: Fabric, m: Palette, p: (x: number, y: number, z: number) => XYZ) {
   const a = Math.PI / 2
-  for (const u of [-9.5, 9.5]) {
-    for (let j = 0; j < 11; j++) {
-      for (let i = 0; i < 6; i++) {
-        const x = u + (i - 2.5) * 0.69,
-          y = 0.47 + j * 0.67
-        f.box(m.gold, p(x, y, 0.93), [0.57, 0.56, 0.056], a)
-        f.box(m.iron, p(x, y, 0.967), [0.5, 0.48, 0.045], a)
-        f.add(m.gold, leaf, p(x, y - 0.19, 1.014), [0.73, 0.38, 0.71], a + (i % 2 ? 0 : Math.PI))
-      }
+  for (const u of [-9.5, 9.5])
+    for (const wing of [-1, 1]) {
+      const x = u + 1.1 * wing
+      f.box(m.castBronze, p(x, 3.98, 0.93), [2.16, 7.8, 0.05], a)
+      f.add(m.doorBronze, piece('gate/' + (u < 0 ? 'hope' : 'faith') + wing, () => thicket(u < 0, wing)), p(x, 0.12, 0.965), [1, 1, 1], a)
+      for (const s of [-1, 1]) f.box(m.castBronze, p(x + s * 1.055, 3.98, 0.99), [0.05, 7.8, 0.1], a)
+      for (const y of [0.11, 7.85]) f.box(m.castBronze, p(x, y, 0.99), [2.16, 0.07, 0.1], a)
+      f.line(m.gold, p(u + 0.17 * wing, 1.02, 1.15), p(u + 0.17 * wing, 1.62, 1.15), 0.02)
+      for (const y of [1.05, 1.59]) f.line(m.gold, p(u + 0.17 * wing, y, 0.98), p(u + 0.17 * wing, y, 1.15), 0.014)
     }
-  }
 }

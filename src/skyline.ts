@@ -13,7 +13,7 @@ import { gates } from './ornament'
 import { crust } from './crust'
 import { chevet, nave, shoulders } from './nave'
 import { works } from './works'
-import { bellTower, latticeTowers, towerCurtain, towerFoot } from './towers'
+import { bellTower, latticeTowers, towerCorbel, towerCurtain, towerFoot } from './towers'
 import { summits } from './summits'
 import * as T from 'three'
 import { circle, Fabric, sweep, vec, type XYZ } from './fabric'
@@ -59,7 +59,7 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
     bevelSegments: 3,
   })
   spandrel.translate(0, 0, -0.6)
-  const enamel = [0x24796c, 0xb73925, 0xdaa949, 0xe8d8bb, 0x2d6880].map(
+  const enamel = [0x3f7168, 0x9d4b3b, 0xc3a05c, 0xe0d5c0, 0x466775].map(
     (color) => new T.MeshStandardMaterial({ color, roughness: 0.23, metalness: 0.24 }),
   )
   latticeTowers(f, m)
@@ -69,17 +69,21 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
   shoulders(f, m)
   chevet(f, m)
   const shells = new Map<string, ReturnType<typeof bellTower>>()
+  const corbel = towerCorbel(30.3)
   peaks.forEach(([x, H, z], i) => {
     if (i < 6) return
     // The inner pair of each front opens onto the bridge between the bells.
     const gap: [number, number] | undefined =
       Math.abs(z + 60) < 5 ? (x > 0 ? [60.95, 70.03] : [63.22, 73]) : undefined
     const key = H + '/' + gap
-    const shell = shells.get(key) ?? bellTower(H - 9, gap)
+    // The outer towers stand on the corner of the walls, above the last window.
+    const corner = Math.abs(z + 60) > 10
+    const shell = shells.get(key) ?? bellTower(H - 9, gap, corner ? 30.3 : 26)
     shells.set(key, shell)
     const a = Math.PI / 12
     f.add(m.quarry, shell.wall, [x, 0, z], [1, 1, 1], a)
     f.add(m.shade, shell.dark, [x, 0, z], [1, 1, 1], a)
+    if (corner) f.add(m.quarry, corbel, [x, 0, z], [1, 1, 1], z > -60 ? 0 : Math.PI)
     pinnacle(f, m, x, H - 9, z, H, i)
   })
   const finial = sweep(
@@ -118,7 +122,7 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
       f.arch(m.ivory, [s * 22.5, 30, z], [s * 7.5, 43, z], [s * 11, 31, z], 0.36)
     }
   const figures: ReturnType<typeof attendant>[] = []
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 8; i++) {
     figures.push(piece('attendant/' + i, () => attendant(i, busts)))
   }
   for (const face of [-1, 0, 1]) {

@@ -1,7 +1,9 @@
 import type { BufferAttribute, BufferGeometry } from 'three'
 import { attendant } from './attendants'
 import { readBusts, type Busts } from './busts'
+import { corpus } from './corpus'
 import { ornament, skin, windows } from './crust'
+import { thicket } from './doors'
 import { distantGeometry } from './fabric'
 import { nativity } from './nativity'
 import type { Piece } from './pieces'
@@ -9,17 +11,21 @@ import { sidePortal } from './portals'
 import { figure, type Being } from './summits'
 import { casting } from './threshold'
 import { lattice } from './towers'
+import { westPart } from './westfront'
 
 /** Everything the workshop can carve. The key is the name that piece() asks for. */
 const trades: Record<string, (what: string, busts: () => Busts) => Piece> = {
   door: (side) => casting(Number(side)),
+  gate: (name) => thicket(name.startsWith('hope'), name.endsWith('-1') ? -1 : 1),
   attendant: (i, busts) => attendant(Number(i), busts()),
   flight: (_, busts) => sidePortal(true, busts()),
   visitation: (_, busts) => sidePortal(false, busts()),
   nativity,
   being: (kind) => figure(kind as Being),
   crust: (part) => ({ skin, ornament, windows })[part as 'skin']!(),
+  corpus,
   lattice,
+  passion: westPart,
 }
 export type Parcel = {
   name: string

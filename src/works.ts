@@ -1,5 +1,7 @@
+import { yard } from './yard'
 import * as T from 'three'
-import { circle, seed, vec, type Fabric, type XYZ } from './fabric'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { circle, closedStone, seed, vec, type Fabric, type XYZ } from './fabric'
 import type { Palette } from './atelier'
 import { Masonry } from './masonry'
 
@@ -73,7 +75,119 @@ function crane(height: number, reach: number) {
 }
 
 /** The Glory front as it stands in 2026: rough walls, column drums, scaffolding. */
+/**
+ * Until the Glory front is built, a plain wall with one tall window closes the
+ * nave above the porch. It lets the sun through to the stained glass behind.
+ */
+function closure(f: Fabric, m: Palette) {
+  const outline = new T.Shape()
+  outline.moveTo(-7.7, 29.6).lineTo(7.7, 29.6).lineTo(7.7, 48.4).lineTo(-7.7, 48.4)
+  const panes: T.Vector2[][] = []
+  const arch = (x: number, w: number, foot: number, spring: number, tip: number) => {
+    const p = new T.Path()
+    p.moveTo(x - w, foot).lineTo(x + w, foot).lineTo(x + w, spring)
+    p.quadraticCurveTo(x + w, spring + (tip - spring) * 0.62, x, tip)
+    p.quadraticCurveTo(x - w, spring + (tip - spring) * 0.62, x - w, spring)
+    outline.holes.push(p)
+    panes.push(p.getPoints(10))
+  }
+  for (const [x, top] of [[-4.6, 38.2], [-2.3, 40.6], [0, 41.8], [2.3, 40.6], [4.6, 38.2]]) {
+    arch(x, 0.86, 31.4, 34.3, 35.8)
+    arch(x, 0.86, 36.6 - (Math.abs(x) > 4 ? 0.1 : 0), top - 0.9, top + 0.6)
+  }
+  for (const [x, y, r] of [[-2.75, 44.6, 1.15], [2.75, 44.6, 1.15], [0, 45.7, 1.55]]) {
+    const p = new T.Path()
+    p.absarc(x, y, r, 0, circle, true)
+    outline.holes.push(p)
+    panes.push(p.getPoints(28))
+  }
+  const plainly = (g: T.BufferGeometry, name: string) => {
+    const copy = new T.BufferGeometry().copy(g)
+    copy.name = name
+    copy.userData = { sheer: true }
+    return copy
+  }
+  const wall = closedStone(outline, 0.55, 10)
+  f.add(m.ashen, plainly(wall, 'Langhaus / Abschlusswand'), [0, 0, 0.12])
+  const glass = new T.ShapeGeometry(panes.map((p) => new T.Shape(p)))
+  f.add(m.nightGlass, plainly(glass, 'Langhaus / Abschlussfenster'), [0, 0, 0.3])
+  for (const p of panes) {
+    const box = new T.Box2().setFromPoints(p),
+      mid = box.getCenter(new T.Vector2())
+    for (let y = box.min.y + 0.6; y < box.max.y - 0.3; y += 0.62) {
+      const half = (box.max.x - box.min.x) / 2
+      f.box(m.iron, [mid.x, y, 0.34], [2 * half, 0.035, 0.04])
+    }
+    f.box(m.iron, [mid.x, mid.y, 0.34], [0.035, box.max.y - box.min.y, 0.04])
+  }
+}
+
+/** Stone tracery of the roses as seen from the street: a hub, petals and a ring of small eyes. */
+function tracery(f: Fabric, m: Palette, x: number, y: number, r: number, petals: number) {
+  const parts: T.BufferGeometry[] = []
+  const bar = (at: (a: number) => [number, number], n: number, w: number) => {
+    // A bar with a chamfered front, deeper than it is wide.
+    const xyz: number[] = [],
+      index: number[] = []
+    const profile = [[-1, -0.9], [-1, 0.35], [-0.35, 1], [0.35, 1], [1, 0.35], [1, -0.9]]
+    for (let i = 0; i <= n; i++) {
+      const t = i / n,
+        [px, py] = at(t),
+        [bx, by] = at(t + 1e-3),
+        [ax, ay] = at(t - 1e-3)
+      const long = Math.hypot(bx - ax, by - ay) || 1
+      const nx = -(by - ay) / long,
+        ny = (bx - ax) / long
+      for (const [u, d] of profile) xyz.push(px + nx * u * w, py + ny * u * w, d * w * 1.5)
+      if (i < n)
+        for (let k = 0; k < 5; k++) {
+          const a = i * 6 + k
+          index.push(a, a + 6, a + 1, a + 1, a + 6, a + 7)
+        }
+    }
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.Float32BufferAttribute(xyz, 3))
+    g.setIndex(index)
+    const hard = g.toNonIndexed()
+    hard.computeVertexNormals()
+    parts.push(hard)
+  }
+  const ringAt = (cx: number, cy: number, q: number) => (t: number): [number, number] => [cx + q * Math.cos(-circle * t), cy + q * Math.sin(-circle * t)]
+  bar(ringAt(0, 0, r * 0.21), 32, r * 0.026)
+  bar(ringAt(0, 0, r * 0.965), 72, r * 0.034)
+  for (let i = 0; i < petals; i++) {
+    const a = (circle * (i + 0.5)) / petals
+    // One petal: pointed at the hub, round towards the rim.
+    const wide = r * 0.62 * Math.sin(Math.PI / petals)
+    bar(
+      (t) => {
+        const s = ((t % 1) + 1) % 1,
+          v = Math.PI * s * 2
+        const u = r * (0.235 + 0.485 * (0.5 - 0.5 * Math.cos(v)))
+        const w = wide * Math.sin(v) * (0.62 - 0.38 * Math.cos(v))
+        return [u * Math.cos(a) + w * Math.sin(a), u * Math.sin(a) - w * Math.cos(a)]
+      },
+      30,
+      r * 0.018,
+    )
+    const b = (circle * i) / petals
+    bar(ringAt(r * 0.8 * Math.cos(b), r * 0.8 * Math.sin(b), r * 0.13), 20, r * 0.016)
+  }
+  const g = mergeGeometries(parts)!
+  g.name = 'Glorienrose / Maßwerk ' + petals + r
+  g.userData = { sheer: true }
+  f.add(m.ashen, g, [x, y, 0.62])
+  // The reveal behind it is stone as well.
+  const reveal = new T.BufferGeometry().copy(new T.RingGeometry(r * 0.9, r * 1.09, 72))
+  reveal.name = 'Glorienrose / Laibung ' + r
+  reveal.userData = { sheer: true }
+  f.add(m.ashen, reveal, [x, y, 0.5])
+}
+
 export function works(f: Fabric, m: Palette) {
+  closure(f, m)
+  tracery(f, m, 0, 18.87, 5.85, 12)
+  for (const s of [-1, 1]) tracery(f, m, 10.91 * s, 19.213, 2.6, 8)
   const rand = seed(2026)
   const tube = 0.032
   // Bonding stones left projecting where the narthex will be tied in.
@@ -97,9 +211,8 @@ export function works(f: Fabric, m: Palette) {
       }
       f.solid(s * x, 2.4, 2.4, 4.4)
     }
-  f.add(m.palestone, wall.geometry('Glorienfassade / Verzahnung', 20), [0, 0, 0])
   // Seven columns are planned for the porch. The drums stand at different heights.
-  const drum = new T.CylinderGeometry(1, 1, 1, 28)
+  const cast = new Masonry()
   const drums = [
     [-20, 2.4],
     [-13.6, 4.8],
@@ -110,10 +223,25 @@ export function works(f: Fabric, m: Palette) {
   ]
   for (const [x, height] of drums) {
     const z = 8.4
-    f.box(m.boulder, [x, 0.22, z], [3.3, 0.44, 3.3])
+    cast.block(x, 0, z, 3.3, 0.44, 3.3, 0.8)
     for (let y = 0.44; y < height; y += 0.8) {
-      f.add(m.granite, drum, [x, y + 0.395, z], [1.05, 0.785, 1.05], rand() * 6)
-      f.add(m.concrete, drum, [x, y + 0.795, z], [1, 0.02, 1])
+      // Every drum is turned from another block; chamfers leave a dark joint.
+      const tone = 0.74 + 0.2 * rand(),
+        from = 40 * rand(),
+        n = 40
+      const rows: [number, number, number][] = [[0, 0.99, 0.45], [0.014, 1.035, 0.8], [0.03, 1.05, 1], [0.75, 1.05, 1], [0.766, 1.035, 0.8], [0.8, 0.99, 0.45], [0.8, 0.02, 0.9]]
+      const first = cast.xyz.length / 3
+      for (const [h, r, shade] of rows)
+        for (let i = 0; i <= n; i++) {
+          const a = (i * circle) / n
+          cast.vertex([x + r * sin(a), y + h, z + r * cos(a)], from + a * 1.05, y + h, tone * shade)
+        }
+      for (let j = 0; j < rows.length - 1; j++)
+        for (let i = 0; i < n; i++) {
+          const k = first + j * (n + 1) + i
+          cast.triangle(k, k + 1, k + n + 2)
+          cast.triangle(k, k + n + 2, k + n + 1)
+        }
     }
     const top = 0.44 + Math.ceil((height - 0.44) / 0.8) * 0.8
     for (let i = 0; i < 14; i++) {
@@ -130,6 +258,7 @@ export function works(f: Fabric, m: Palette) {
       }
     f.solid(x, z, 3.3, 3.3)
   }
+  for (const p of [wall, cast]) f.add(m.palestone, p.geometry(p === wall ? 'Glorienfassade / Verzahnung' : 'Glorienfassade / Trommeln', 20), [0, 0, 0])
   // Scaffolding in front of both side walls. The middle stays free for visitors.
   const plank = new T.BoxGeometry(1, 1, 1)
   for (const s of [-1, 1]) {
@@ -170,11 +299,12 @@ export function works(f: Fabric, m: Palette) {
     }
     f.solid(s * (from + (bays * bay) / 2), 1.7, bays * bay + 0.2, 1.3)
   }
-  // Pallets of cut stone, timber and a site cabin, kept to the side.
+  yard(f, m)
+  // Pallets of cut stone, kept to the side.
   for (const [x, z, a] of [
-    [-17.4, 14.6, 0.1],
-    [-14.9, 14.9, 0.05],
-    [17.2, 14.7, -0.07],
+    [-10.3, 10.3, 0.1],
+    [-10.1, 7.6, 0.05],
+    [10.1, 7.4, -0.07],
   ]) {
     f.box(m.timber, [x, 0.09, z], [1.5, 0.14, 1.2], a)
     for (let k = 0; k < 6; k++) {
@@ -187,7 +317,7 @@ export function works(f: Fabric, m: Palette) {
   }
   for (const { at, turn, height, reach, paint } of [
     { at: [-29.5, 0, 8.5] as XYZ, turn: 0.62, height: 92, reach: 48, paint: m.craneOrange },
-    { at: [30.5, 0, -88] as XYZ, turn: 2.5, height: 104, reach: 44, paint: m.craneBlue },
+    { at: [33.5, 0, -90] as XYZ, turn: 2.5, height: 104, reach: 44, paint: m.craneBlue },
   ]) {
     const { steel, dark } = crane(height, reach)
     f.box(m.concrete, [at[0], 0.3, at[2]], [4.4, 0.6, 4.4])

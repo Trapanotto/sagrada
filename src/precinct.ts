@@ -87,11 +87,14 @@ const crown = turned(
 )
 const scroll = new T.TorusGeometry(0.107, 0.012, 6, 17, 5.83)
 
+/** Where the lanterns of the square burn. */
+export const lanterns: XYZ[] = []
 export function lantern(f: Fabric, m: Palette, x: number, z: number, yaw: number) {
+  lanterns.push([x, 4.15, z])
   const base: XYZ = [x, 0, z]
   f.solid(x, z, 0.36, 0.36)
   f.add(m.iron, foot, base)
-  f.add(m.pendant, chimney, base)
+  f.add(m.lantern, chimney, base)
   f.add(m.copper, crown, base)
   for (const [y, r] of [
     [0.092, 0.195],
@@ -246,12 +249,12 @@ export function approaches(f: Fabric, m: Palette) {
   // Non-overlapping tops. A single uninterrupted surface at the portal crosses each threshold.
   const pave = (x: number, z: number, w: number, d: number) =>
     f.box(m.pavers, [x, ground - 0.096, z], [w, 0.192, d])
-  pave(-37, -60, 14, 39)
+  pave(-37, -60, 14, 48)
   pave(-72, -60, 40, 10.2)
   pave(-84, -51.4, 5.4, 7)
   pave(0, 9.5, 45, 19)
   pave(0, 25.75, 19.6, 13.5)
-  cycleParking(f, m, -41.12, -71.411, PI / 2)
+  cycleParking(f, m, -41.12, -88.4, PI / 2)
   cycleParking(f, m, 19.132, 16.671, 0)
   // Ramp tops connect the 6 mm paving datum to the carriageway at -130 mm.
   for (const x of [-45, -51]) {
@@ -266,7 +269,7 @@ export function approaches(f: Fabric, m: Palette) {
       edging(f, m, -89.5, -54.9, 5, PI, true)
       for (const t of [-1, 1]) edging(f, m, -84 + t * 2.7, -51.4, 7, PI / 2, false)
     }
-    edging(f, m, -43.756, -60 + side * 11.5, 16, PI / 2, true)
+    edging(f, m, -43.756, -60 + side * 13.7, 20.4, PI / 2, true)
     edging(f, m, 1.886 * side, 16.5, 31, (side * PI) / 2, true)
     edging(f, m, 9.76 * side, 25.75, 13, PI / 2, false)
     edging(f, m, 16.2 * side, 18.954, 12, 0, false)
@@ -277,9 +280,7 @@ export function approaches(f: Fabric, m: Palette) {
       scatter(f, x, -60 + side * 3.768, ground, 39, 3.65, 0.47)
       scatter(f, side * 5.69, 12.4 + u * 7.57, ground, 36, 1.415, 2.292)
     }
-    scatter(f, -40.643, -60 + side * 7.6, ground, 44, 0.892, 3.42)
     for (const [x, z, a] of [
-      [-42.894, -60 + side * 7.73, 0],
       [-61.59, -60 + side * 3.916, 0],
       [-77.16, -60 + side * 3.861, 0],
       [side * 6.211, 16.625, PI / 2],

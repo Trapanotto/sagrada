@@ -185,6 +185,11 @@ nav {
   min-height: 36px;
   padding: 0 12px;
 }
+#sun > .weather {
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
 #sun button[aria-pressed='true'] {
   color: var(--gold);
   background: #ffe8bd25;
@@ -1081,7 +1086,8 @@ button {
   touch-action: manipulation;
 }
 #pad,
-#climb {
+#climb,
+#jump {
   position: absolute;
   bottom: calc(var(--space) + var(--foot) + env(safe-area-inset-bottom));
   pointer-events: auto;
@@ -1112,6 +1118,13 @@ button {
   display: grid;
   gap: 10px;
 }
+#jump {
+  right: calc(var(--space) + env(safe-area-inset-right));
+}
+#jump[hidden] {
+  display: none;
+}
+#jump,
 #climb button {
   width: 56px;
   height: 56px;
@@ -1120,6 +1133,10 @@ button {
   border: 1px solid #ffedc55c;
   background: #1a130d7a;
   touch-action: none;
+}
+/* The time of day covers the climbing keys. */
+html.touch main:has(#sun:not([hidden])) :is(#climb, #jump) {
+  visibility: hidden;
 }
 html.touch footer {
   bottom: calc(var(--space) + env(safe-area-inset-bottom));
@@ -1147,6 +1164,7 @@ html.touch {
 }
 #pad,
 #climb,
+#jump,
 html.touch main > * {
   transition: opacity 0.5s;
 }
@@ -1155,9 +1173,9 @@ html.touch main.quiet:not(:focus-within, :has(#sun:not([hidden]))) {
   opacity: 1;
   background: none;
 }
-html.touch main.quiet:not(:has(#sun:not([hidden]))) > :not(#pad, #climb, #passage) {
+html.touch main.quiet:not(:has(#sun:not([hidden]))) > :not(#pad, #climb, #jump, #passage) {
   opacity: 0;
 }
-html.touch main.quiet :is(#pad, #climb) {
+html.touch main.quiet :is(#pad, #climb, #jump) {
   opacity: 0.55;
 }

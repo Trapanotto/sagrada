@@ -1,5 +1,6 @@
 import { seed } from './fabric'
 import { enclosure } from './footfall'
+import { chirps, cricket, lengthOf, sing, song, voices } from './nature'
 import { Vector3, type PerspectiveCamera } from 'three'
 
 // Original, synthesized foley. All times are seconds and positions are metres.
@@ -85,6 +86,25 @@ function soundscape(ctx: AudioContext) {
       return Math.min(1, t * 566) * Math.exp(-t * 39) * heel + toe + Math.min(1, t * 124) * grit
     })
   })
+  // A thin film of water: a bright slap as the sole lands, then a few drops.
+  const splashes = Array.from({ length: 4 }, () => {
+    let low = 0,
+      slow = 0,
+      drop = 0,
+      pitch = 0
+    return buffer(0.42, (t) => {
+      const n = noise()
+      low += 0.42 * (n - low)
+      slow += 0.09 * (n - slow)
+      if (t > 0.06 && random() < 0.0006) {
+        drop = 1
+        pitch = 1400 + random() * 1900
+      }
+      drop *= 0.9975
+      const slap = (low - slow) * Math.min(1, t * 210) * (Math.exp(-t * 27) + 0.22 * Math.exp(-t * 9))
+      return 0.5 * slap + 0.035 * drop * Math.sin(6.283 * pitch * t) * Math.exp(-t * 6)
+    })
+  })
   // Two separate beds give the garden and street a bearing as the listener turns.
   for (const [x, z, length, freq] of [
     [61, -73, 11, 1160],
@@ -119,6 +139,70 @@ function soundscape(ctx: AudioContext) {
   }
   const first = setTimeout(strike, 2350),
     repeat = setInterval(strike, 53000)
+  // Birds sit in the crowns around the pond and on the western square.
+  const perches: [number, number, number][] = [
+    [55.6, 7, -68],
+    [57, 8, -47],
+    [83, 6, -46],
+    [70, 9, -88],
+    [-61, 7, -51],
+    [-70, 8, -78],
+    [36, 21, -30],
+    [-9, 47, 2],
+  ]
+  const recorded = (make: typeof song, count: number) =>
+    Array.from({ length: count }, () => {
+      const notes = make(random)
+      return buffer(lengthOf(notes), sing(notes))
+    })
+  const songs = recorded(song, 7),
+    calls = recorded(chirps, 7)
+  let hour = 12,
+    waiting = 0
+  const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)]
+  function bird() {
+    const now = voices(hour)
+    if (random() < now.song * 0.7) voice(pick(songs), place(...pick(perches), 9), outdoors, 0.11, 0.94 + 0.1 * random())
+    if (random() < now.chirps * 0.8) voice(pick(calls), place(...pick(perches), 6), outdoors, 0.05, 0.92 + 0.18 * random())
+    waiting = window.setTimeout(bird, 1300 + 5200 * random())
+  }
+  waiting = window.setTimeout(bird, 1500)
+  const night = bus(0)
+  night.connect(outdoors)
+  for (const [x, z, pitch, beat] of [
+    [90, -40, 4210, 0.5],
+    [64, -82, 4475, 0.4],
+    [-66, -58, 4330, 0.625],
+  ]) {
+    const b = buffer(10, (t) => cricket(t, pitch, beat))
+    voice(b, place(x, 0.4, z, 5), night, 0.05, 1, true)
+  }
+  // Small waves between the stones of the pond.
+  let slow = 0,
+    quick = 0
+  const lap = buffer(12, (t) => {
+    const n = noise()
+    slow += 0.05 * (n - slow)
+    quick += 0.3 * (n - quick)
+    const wave = Math.max(0, Math.sin(6.2832 * t * 0.75) * Math.sin((6.2832 * t * 5) / 12)) ** 2
+    return (quick - slow) * wave * 0.5 * Math.min(1, t * 6, (12 - t) * 6)
+  })
+  voice(lap, place(70.5, 0.1, -52, 1.6), outdoors, 0.34, 0.8, true)
+  let toll = 0
+  /** The bell strikes the hour once the time has been still for a moment. */
+  function time(next: number, silent: boolean) {
+    if (next === hour) return
+    hour = next
+    night.gain.setTargetAtTime(voices(hour).crickets, ctx.currentTime, 0.8)
+    clearTimeout(toll)
+    if (silent || hour % 1) return
+    let left = hour % 12 || 12
+    const ring = () => {
+      strike()
+      if (--left) toll = window.setTimeout(ring, 1900)
+    }
+    toll = window.setTimeout(ring, 900)
+  }
   const look = new Vector3(),
     up = new Vector3(),
     listener = ctx.listener
@@ -150,7 +234,8 @@ function soundscape(ctx: AudioContext) {
   }
   return {
     follow,
-    step(camera: PerspectiveCamera, side: number) {
+    time,
+    step(camera: PerspectiveCamera, side: number, rain = false) {
       const { x, y, z } = camera.position
       const angle = camera.rotation.y
       const pan = place(
@@ -168,6 +253,8 @@ function soundscape(ctx: AudioContext) {
         0.681 + 0.192 * random(),
         0.921 + 0.126 * random() + (inside ? 0.119 : 0),
       )
+      if (rain && !inside && y < 3)
+        voice(splashes[Math.floor(4 * random())], place(x, y - 1.55, z, 1.45), stone, 0.42 + 0.2 * random(), 0.85 + 0.3 * random())
     },
     audible(enabled: boolean) {
       master.gain.setTargetAtTime(enabled ? 0.83 : 0, ctx.currentTime, 0.021)
@@ -175,6 +262,8 @@ function soundscape(ctx: AudioContext) {
     dispose() {
       clearTimeout(first)
       clearInterval(repeat)
+      clearTimeout(waiting)
+      clearTimeout(toll)
       void ctx.close()
     },
   }
@@ -192,9 +281,11 @@ const bellModes = [
 
 export function acoustics(button: HTMLButtonElement, camera: PerspectiveCamera) {
   let sound: ReturnType<typeof soundscape> | undefined
+  let rain = false
   let context: AudioContext | undefined
   let enabled = false,
-    timeout = 0
+    timeout = 0,
+    hour = 12
   function update() {
     clearTimeout(timeout)
     const play = enabled && !document.hidden && document.hasFocus()
@@ -211,6 +302,7 @@ export function acoustics(button: HTMLButtonElement, camera: PerspectiveCamera) 
     if (!sound) {
       context = new AudioContext({ latencyHint: 'interactive' })
       sound = soundscape(context)
+      sound.time(hour, true)
     }
     enabled = !enabled
     update()
@@ -226,8 +318,15 @@ export function acoustics(button: HTMLButtonElement, camera: PerspectiveCamera) 
     follow() {
       if (enabled) sound?.follow(camera)
     },
+    time(next: number) {
+      hour = next
+      sound?.time(next, !enabled)
+    },
     step(side: number) {
-      if (enabled) sound?.step(camera, side)
+      if (enabled) sound?.step(camera, side, rain)
+    },
+    rain(on: boolean) {
+      rain = on
     },
   }
 }

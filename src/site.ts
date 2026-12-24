@@ -1,5 +1,5 @@
 import { readBusts } from './busts'
-import { fronts } from './fronts'
+import { westfront } from './westfront'
 import { readField } from './engine/indirect'
 import { Scene } from 'three'
 import { Fabric } from './fabric'
@@ -33,7 +33,6 @@ export async function site(meter: Meter) {
     portal: files.file('portal.sgz'),
     family: files.file('familia' + size),
     field: files.file('../atelier/indirect.sgz', false),
-    fronts: files.file('fronts' + size),
   }
   // Report a failed download where it is awaited, not as an unhandled one before.
   for (const order of [ready, ...Object.values(orders)]) order.catch(() => {})
@@ -52,16 +51,14 @@ export async function site(meter: Meter) {
   const fabric = new Fabric()
   church(fabric, palette)
   await step(0.02)
-  const porches = await fronts(await orders.fronts)
-  await step(0.07)
   const entrance = await stoneworks(await orders.portal, await orders.family)
-  await step(0.05)
+  await step(0.12)
   const busts = await readBusts(await orders.busts)
   await sculptures
   const parts = raise(fabric, palette, entrance, busts)
   while (!parts.next().done) await breathe()
   await step(0.12)
-  porches(fabric, palette)
+  westfront(fabric, palette)
   quarter(fabric, palette)
   await step(0.1)
   fabric.mount(scene)

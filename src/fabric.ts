@@ -36,6 +36,8 @@ export function sweep(
   sides: number,
   radius: (v: number, a: number) => number,
   cut?: (j: number, k: number) => boolean,
+  /** Every so many sides there is an arris: both faces keep their own normals. */
+  crease = 0,
 ) {
   const { normals, binormals } = path.computeFrenetFrames(segments, false)
   const xyz: number[] = [],
@@ -43,10 +45,15 @@ export function sweep(
     faces: number[] = []
   const length = path.getLength(),
     perimeter = circle * radius(0.25, 0)
+  const columns: number[] = []
+  for (let k = 0; k <= sides; k++) {
+    columns.push(k)
+    if (crease && k % crease === 0 && k % sides) columns.push(k)
+  }
   for (let j = 0; j <= segments; j++) {
     const v = j / segments,
       center = path.getPointAt(v)
-    for (let k = 0; k <= sides; k++) {
+    for (const [c, k] of columns.entries()) {
       const u = k / sides,
         a = u * circle,
         r = radius(v, a)
@@ -56,9 +63,9 @@ export function sweep(
         .addScaledVector(binormals[j], r * Math.sin(a))
       xyz.push(...p.toArray())
       uv.push(u * perimeter, v * length)
-      if (k === sides || j === segments || cut?.(j, k)) continue
-      const i = j * (sides + 1) + k,
-        q = i + sides + 1
+      if (k === sides || columns[c + 1] === k || j === segments || cut?.(j, k)) continue
+      const i = j * columns.length + c,
+        q = i + columns.length
       faces.push(i, i + 1, q, q, i + 1, q + 1)
     }
   }
@@ -135,9 +142,15 @@ export class Fabric {
     // keeps the silhouette stable at the switch between the two index buffers.
     for (const { mesh, near, far, bounds } of this.reliefs) {
       const pixelsPerMetre = scale / Math.max(0.01, bounds.distanceToPoint(eye))
+      // Some shapes have a third version behind the second.
+      const last = distantGeometry.get(far)
+      const second =
+        last && pixelsPerMetre < (far.userData.detail ?? 52) * (mesh.geometry === last ? 1 : 0.79)
+          ? last
+          : far
       const threshold = near.userData.detail ?? 52
       if (pixelsPerMetre > threshold) mesh.geometry = near
-      else if (pixelsPerMetre < threshold * 0.79) mesh.geometry = far
+      else if (mesh.geometry !== near || pixelsPerMetre < threshold * 0.79) mesh.geometry = second
     }
     for (const { mesh, bounds, radius } of this.details) {
       const projected = (scale * radius) / Math.max(0.01, bounds.distanceToPoint(eye))
@@ -154,7 +167,13 @@ export class Fabric {
           if (far) {
             mesh.computeBoundingBox()
             mesh.computeBoundingSphere()
-            this.reliefs.push({ mesh, near: shape, far, bounds: mesh.boundingBox! })
+            mesh.userData.nearest = shape
+            this.reliefs.push({
+              mesh,
+              near: shape,
+              far,
+              bounds: mesh.boundingBox!,
+            })
           }
           if (shape === sphere) {
             mesh.computeBoundingBox()
@@ -162,7 +181,8 @@ export class Fabric {
             const radius = batch.reduce((r, m) => Math.max(r, m.getMaxScaleOnAxis()), 0)
             this.details.push({ mesh, bounds: mesh.boundingBox!, radius })
           }
-          mesh.castShadow = !material.transparent && !(material instanceof T.MeshBasicMaterial)
+          mesh.castShadow =
+            !shape.userData.sheer && !material.transparent && !(material instanceof T.MeshBasicMaterial)
           mesh.receiveShadow = true
           scene.add(mesh)
         }

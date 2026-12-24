@@ -84,6 +84,15 @@ for (const s of [-1, 1]) {
   )
 }
 
+stands.push(
+  // The Coronation: Mary in the middle, one step lower, Christ and Joseph turn towards her.
+  { x: -0.9, y: 34.65, size: 1.1, figure: 6, turn: 0.72 },
+  { x: 0.02, y: 34.1, size: 1, figure: 4, turn: -0.12 },
+  { x: 1.0, y: 34.7, size: 1.12, figure: 7, turn: -0.62 },
+  { x: -10.7, y: 24.5, size: 0.9, figure: 5, turn: 0.1 },
+  { x: 10.7, y: 24.5, size: 0.9, figure: 1, turn: -0.1 },
+)
+
 const outline = (g: Gable, y: number) => {
   const t = y / g.top
   // Concave flanks: broad at the street, drawn out to a thin point.
@@ -242,7 +251,11 @@ export function skin() {
     const a = f[k - step] > 0 ? k - step : k,
       b = f[k + step] > 0 ? k + step : k
     const run = at[b] - at[a]
-    return run > 0.01 ? (pz[b] - pz[a]) / run : 0
+    if (run <= 0.01) return 0
+    // On the steep flanks single points stand out as streaks, so take the smoothed relief.
+    const soft = (fine[b] - fine[a]) / run,
+      w = smoothstep(abs(soft), 0.5, 1.6)
+    return ((pz[b] - pz[a]) / run) * (1 - w) + soft * w
   }
   const id = new Int32Array(count).fill(-1)
   const tone = (k: number) => {
@@ -372,21 +385,124 @@ export function windows() {
   return { stone: stone.geometry('Geburtsfassade / Maßwerk', 40), glass: glass.geometry('Geburtsfassade / Glas', 20) }
 }
 
+/** The gables stand far out from the wall. Rough rock closes them on both sides. */
+function flanks(c: Masonry) {
+  for (const g of gables)
+    for (const s of [-1, 1]) {
+      const from = g.x ? (s === Math.sign(g.x) ? 0 : 24) : 22
+      const rows = Math.round((g.top - 1 - from) / 0.24),
+        columns = 14
+      const at = (i: number, j: number): XYZ => {
+        const y = from + ((g.top - 1 - from) * j) / rows
+        const front = g.low + (g.high - g.low) * (y / g.top) - 0.25
+        const t = i / columns,
+          z = 0.3 + (front - 0.3) * t
+        const run = 1 - abs(2 * noise(z * 2.3 + 2 * noise(z, y * 0.6), y * 0.62 + s) - 1)
+        const bump = 0.75 * clumps(z * 0.8 + g.x, y * 0.62 + 7 * s) + 0.32 * clumps(z * 2.1 + 4, y * 1.7) + 0.26 * run * run + 0.12 * noise(z * 5, y * 4)
+        return [g.x + s * (outline(g, y) - 0.5 + bump * (1 - 0.75 * t ** 4)), y, z]
+      }
+      const grid = Array.from({ length: rows + 1 }, (_, j) => Array.from({ length: columns + 1 }, (_, i) => at(i, j)))
+      const first = c.xyz.length / 3
+      grid.forEach((row, j) => row.forEach((p, i) => {
+        const near = (grid[j][Math.max(0, i - 1)][0] + grid[j][Math.min(columns, i + 1)][0] + grid[Math.max(0, j - 1)][i][0] + grid[Math.min(rows, j + 1)][i][0]) / 4
+        c.vertex(p, p[2], p[1], clamp(0.84 + 2.2 * s * (p[0] - near), 0.5, 1.1))
+      }))
+      for (let j = 0; j < rows; j++)
+        for (let i = 0; i < columns; i++) {
+          const k = first + j * (columns + 1) + i
+          c.triangle(k, k + 1, k + columns + 2)
+          c.triangle(k, k + columns + 2, k + columns + 1)
+        }
+    }
+}
+
+/** Plants and birds cover what would otherwise be bare stone between the porches. */
+function foliage(c: Masonry, rand: () => number) {
+  const free = (x: number, y: number) =>
+    field(x, y) > 0.5 &&
+    niches.every((n) => ((x - n.x) / (n.rx + 0.7)) ** 2 + ((y - n.y) / (n.ry + 0.8)) ** 2 > 1) &&
+    stands.every((s) => abs(x - s.x) > 0.8 || y < s.y - 0.5 || y > s.y + 2.4)
+  const normal = (x: number, y: number) => {
+    const e = 0.35
+    return vec((depth(x - e, y) - depth(x + e, y)) / (2 * e), (depth(x, y - e) - depth(x, y + e)) / (2 * e), 1).normalize()
+  }
+  const place = new T.Vector3()
+  const leaf = (p: T.Vector3, n: T.Vector3, dir: T.Vector3, length: number, width: number, shade: number, lobes = true) => {
+    const side = n.clone().cross(dir).normalize()
+    const at = (u: number, v: number, lift: number) =>
+      place.copy(p).addScaledVector(dir, u * length).addScaledVector(side, v * width).addScaledVector(n, lift * length).toArray() as XYZ
+    // A carved leaf is thick: it rises from the ground, bulges on both sides
+    // of a sunken midrib, curls over at the tip and turns down at its lobed rim.
+    const rows = lobes ? 6 : 4
+    const first = c.xyz.length / 3
+    for (let j = 0; j <= rows; j++) {
+      const u = j / rows
+      const half = lobes ? sin(PI * (0.06 + 0.9 * u) ** 0.8) * (1 + 0.24 * cos(u * PI * 5)) : sin(PI * (0.08 + 0.88 * u) ** 0.85)
+      const arc = 0.34 * sin(PI * 0.8 * u) - 0.05 * u
+      for (let i = 0; i < 7; i++) {
+        const v = [-1.02, -0.92, -0.5, 0, 0.5, 0.92, 1.02][i]
+        const lift = arc + [-0.13, 0.0, 0.055, 0.0, 0.055, 0.0, -0.13][i]
+        const q = at(u * (1 - 0.05 * abs(v)), v * half, lift)
+        c.vertex(q, q[0], q[1], shade * [0.5, 0.86, 1.04, 0.7, 1.04, 0.86, 0.5][i])
+      }
+    }
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < 6; i++) {
+        const k = first + j * 7 + i
+        c.triangle(k, k + 1, k + 8)
+        c.triangle(k, k + 8, k + 7)
+      }
+  }
+  for (let i = 0; i < 3000; i++) {
+    const x = (rand() - 0.5) * 31,
+      y = 3.5 + 42 * rand() ** 1.25
+    // Growth gathers in garlands and leaves the stone to breathe in between.
+    if (noise(x * 0.55 + 40, y * 0.38) < 0.47 || !free(x, y)) continue
+    const n = normal(x, y)
+    const p = vec(x, y, depth(x, y) - 0.04)
+    const up = vec(0, 1, 0).addScaledVector(n, -n.y).normalize(),
+      across = up.clone().cross(n)
+    if (i % 9 === 0) {
+      // A bird taking off: body, two raised wings and a fan of a tail.
+      const a = (rand() - 0.5) * 1.6,
+        size = 0.42 + 0.22 * rand()
+      const dir = up.clone().multiplyScalar(cos(a)).addScaledVector(across, sin(a)).addScaledVector(n, 0.45).normalize()
+      const flat = n.clone().addScaledVector(dir, -n.dot(dir)).normalize()
+      const wing = flat.clone().cross(dir)
+      p.addScaledVector(n, 0.16)
+      leaf(p.clone().addScaledVector(dir, -0.5 * size), flat, dir, size * 1.25, size * 0.24, 1.12, false)
+      for (const s of [-1, 1]) leaf(p, flat, wing.clone().multiplyScalar(s).addScaledVector(dir, 0.35).addScaledVector(flat, 0.4).normalize(), size, size * 0.26, 1.04, false)
+      leaf(p.clone().addScaledVector(dir, -0.3 * size), flat, dir.clone().negate(), size * 0.75, size * 0.22, 0.95, false)
+      continue
+    }
+    const count = 5 + floor(4 * rand()),
+      size = 0.24 + 0.24 * rand() ** 2,
+      turn = rand() * 6
+    for (let k = 0; k < count; k++) {
+      const a = turn + (k * 2 * PI) / count
+      const dir = up.clone().multiplyScalar(cos(a)).addScaledVector(across, sin(a)).addScaledVector(n, 0.35 + 0.3 * rand()).normalize()
+      leaf(p, n, dir, size * (0.8 + 0.4 * rand()), size * 0.36, 0.82 + 0.26 * rand())
+    }
+  }
+}
+
 /** Comet above the porch, crockets on the gables and the cross-topped finials. */
 export function ornament() {
   const c = new Masonry()
   const rand = seed(1892)
   const knob = (p: XYZ, r: number, stretch = 1, shade = 1) => {
-    const n = 8,
-      m = 5
+    const n = 14,
+      m = 9
     const at = (i: number, j: number): XYZ => {
       const a = (i * 2 * PI) / n,
         b = PI * (j / m - 0.5)
-      const k = r * (1 + 0.13 * cos(3 * a + j))
+      const k = r * (1 + 0.13 * cos(3 * a + (j * 5) / m))
       return [p[0] + k * sin(a) * cos(b), p[1] + k * stretch * sin(b), p[2] + k * cos(a) * cos(b)]
     }
     for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) c.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), shade)
   }
+  foliage(c, rand)
+  flanks(c)
   // Star of Bethlehem with its tail, over the windows.
   const star: XYZ = [0, 31.6, 2.7]
   for (let k = 0; k < 8; k++) {
@@ -407,9 +523,9 @@ export function ornament() {
           y += 1.5
           continue
         }
-        const r = 0.17 + 0.12 * rand()
+        const r = 0.12 + 0.24 * rand() ** 2
         c.bar([x - s * 0.3, y - 0.2, z - 0.3], [x + s * 0.42, y + 0.36, z + 0.12], 0.26, 0.4, vec(0, 0, 1), 0.78, 0.6)
-        knob([x + s * 0.5, y + 0.5, z + 0.15], r, 1.5, 0.86)
+        knob([x + s * 0.5, y + 0.5, z + 0.15], r, 0.9 + 0.9 * rand(), 0.86)
         knob([x + s * 0.24, y + 0.72, z + 0.36], r * 0.7, 1.4, 0.8)
         y += 1.55 + 1.1 * rand()
       }
@@ -451,7 +567,7 @@ export function crust(f: Fabric, m: Palette, p: (x: number, y: number, d: number
   f.add(m.crust, piece('crust/ornament', ornament), p(0, 0, 0), [1, 1, 1], yaw)
   const { stone, glass } = piece('crust/windows', windows)
   f.add(m.carved, stone, p(0, 0, 0), [1, 1, 1], yaw)
-  f.add(m.pane, glass, p(0, 0, 0), [1, 1, 1], yaw)
+  f.add(m.nightGlass, glass, p(0, 0, 0), [1, 1, 1], yaw)
   for (const s of stands) {
     const z = depth(s.x, s.y - 0.25) - 0.42
     f.add(m.carved, figures[s.figure], p(s.x, s.y, z), [s.size, s.size, s.size], yaw + s.turn)

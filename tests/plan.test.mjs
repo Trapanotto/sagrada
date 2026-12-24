@@ -18,21 +18,23 @@ const [
   { route, free, slide, studies, minFov, cityStarts },
   { upperStep, landing },
   { walks },
-  { sunDirection },
+  { sunDirection, nightfall },
 ] = await Promise.all(
   ['fabric', 'church', 'skyline', 'quarter', 'route', 'levels', 'walks', 'daylight'].map(load),
 )
-const { fronts } = await load('fronts')
+const { westfront } = await load('westfront')
 const { stoneworks } = await load('stoneworks')
 const { project, harmonic } = await load('engine/skylight')
 const { levelsOf } = await load('engine/levels')
+const { modest } = await load('card')
+const { chirps, song, sing, lengthOf, cricket, voices } = await load('nature')
+const { seed } = await load('fabric')
 const asset = (name) => new Response(readFileSync('public/atelier/' + name + '.sgz'))
 const { unpack, contents } = await load('unpack')
 const { meter } = await load('meter')
 const { familySculpture } = await load('familia')
 const { readBusts } = await load('busts')
 const busts = await readBusts(asset('portraits'))
-const porches = await fronts(asset('fronts'))
 const entrance = await stoneworks(asset('portal'), asset('familia'))
 const { Gait, enclosure } = await load('footfall')
 const { approach } = await load('approach')
@@ -55,7 +57,7 @@ const material = new T.MeshStandardMaterial()
 const palette = new Proxy({ familia: new T.MeshStandardMaterial() }, { get: (obj, k) => obj[k] ?? material })
 church(model, palette)
 skyline(model, palette, entrance, busts)
-porches(model, palette)
+westfront(model, palette)
 quarter(model, palette, material)
 const sections = horizon(model.bounds, material)
 const streets = [
@@ -86,9 +88,13 @@ test('Vom Startplatz ist das offene Portal auf Augenhöhe frei und die Türflüg
 test('Drei Portale führen zur Vierung', () => {
   for (const [x, z] of [
     [0, 25],
-    [-47, -60],
     [47, -60],
+    // In the west a pillar and a statue stand on the axis.
+    [-32.6, -58.75],
+    [-32.6, -61.25],
   ]) {
+    if (x < 0) assert.ok(Math.abs(slide(x, z, 6, 0, model.bounds)[0] + 26.6) < 0.01)
+    if (x < 0) continue
     const [a, b] = slide(x, z, -x, -60 - z, model.bounds)
     assert.ok(Math.hypot(a, b + 60) < 0.01, JSON.stringify([a, b]))
   }
@@ -115,8 +121,10 @@ function walkBackAndForth(...stops) {
   }
   assert.equal(level, 0)
 }
+// Two passages lead by the central pillar and around the statue at the column.
+const pastTheColumn = [[-27, -60], [-27, -58.75], [-32.6, -58.75], [-33, -57.2], [-38, -57.2], [-38, -60], [-84, -60]]
 test('Alle Bodenstationen, der Chorumgang und die Zugänge im Querschiff sind verbunden', () => {
-  walkBackAndForth(7, 3, [-84, -60], 5)
+  walkBackAndForth(7, 3, ...pastTheColumn, 5)
   walkBackAndForth(3, 2, [0, -6.3], 0, [0, -6.3], [0, 31], 6)
   walkBackAndForth(2, [18, -55], [18, -25], [13.65, -25], 1)
   for (const side of [-1, 1]) {
@@ -161,9 +169,9 @@ test('Außenwege, beide Ufer und die Straßenecke sind begehbar, das Wasser blei
 })
 const scene = new T.Scene()
 model.mount(scene)
-test('Eigenständige Vorhallen mit gültigen Oberflächen in beiden Entfernungsstufen', () => {
+test('Die Passionsfassade hat gültige Oberflächen und lässt beide Durchgänge frei', () => {
   for (const [side, parts, x, z] of [
-    ['West', ['Calvary', 'Passion'], -30, -60],
+    ['Passion', ['Apostel', 'Bronzetüren', 'Dach', 'Figuren low', 'Figuren middle', 'Figuren right', 'Figuren top', 'Giebel', 'Giebelfenster', 'Goldene Worte', 'Knochensäulen', 'Oberlichter', 'Schatten low', 'Schatten middle', 'Schatten right', 'Schatten top', 'Schiefertraufe', 'Schrägsäulen', 'Stahlkreuz', 'Tempelvorhang', 'Türreliefs', 'Türschrift', 'Wand', 'Wand vor den Rosen'], -30, -60],
   ]) {
     const meshes = scene.children.filter((o) => o.geometry.name.startsWith(side + ' / '))
     assert.deepEqual([...new Set(meshes.map((o) => o.geometry.name.split(' / ')[1]))].sort(), parts)
@@ -174,8 +182,8 @@ test('Eigenständige Vorhallen mit gültigen Oberflächen in beiden Entfernungss
       assert.deepEqual(new T.Vector3().setFromMatrixPosition(matrix).toArray(), [x, 0, z])
       const near = object.geometry
       const far = distantGeometry.get(near)
-      assert.ok(far && far.index.count < near.index.count, near.name)
-      for (const g of [near, far]) {
+      if (far) assert.ok(far.index.count < near.index.count, near.name)
+      for (const g of far ? [near, far] : [near]) {
         const { position, normal, color } = g.attributes
         assert.equal(position.count, color.count)
         assert.equal(normal.count, color.count)
@@ -186,13 +194,11 @@ test('Eigenständige Vorhallen mit gültigen Oberflächen in beiden Entfernungss
     }
     // Collision proxies and the actual meshes must both leave the threshold open.
     const ray = new T.Raycaster()
-    const front = side === 'West' ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, -1)
-    for (const lane of [-1.25, 0, 1.25]) {
+    const front = new T.Vector3(1, 0, 0)
+    for (const lane of [-1.7, -1, 1, 1.7]) {
       for (const height of [0.23, 1.67, 2.19]) {
-        ray.set(
-          side === 'West' ? new T.Vector3(-48, height, -60 + lane) : new T.Vector3(lane, height, 19),
-          front,
-        )
+        // Behind the statue, which everyone walks around.
+        ray.set(new T.Vector3(-33.3, height, -60 + lane), front)
         assert.equal(ray.intersectObjects(meshes, false).length, 0, side + ' ' + lane)
       }
     }
@@ -218,7 +224,7 @@ test('Jede Detailansicht hat eine freie Kamera und ein Ziel', () => {
   for (const [key, [station, [title, eye, focus], lens, hour]] of Object.entries(studies)) {
     assert.ok(route[station] && title)
     assert.ok(new T.Vector3(...eye).distanceTo(new T.Vector3(...focus)) > 1, key)
-    assert.ok(lens >= minFov && lens <= 89 && hour >= 6 && hour <= 21)
+    assert.ok(lens >= minFov && lens <= 89 && hour >= 6 && hour <= 23)
     if (lens < 24) assert.ok(eye[1] > 60 && station === 11, key)
     if (eye[1] < 2) assert.ok(free(eye[0], eye[2], model.bounds), key)
   }
@@ -436,6 +442,27 @@ test('Der Schritt folgt der Strecke unabhängig von der Bildrate und verschiebt 
   assert.equal(enclosure(0, 1.67, -60), 1)
   assert.equal(enclosure(64, 1.67, -60), 0)
   assert.ok(enclosure(30, 1.67, -60) > 0.2 && enclosure(30, 1.67, -60) < 0.8)
+})
+test('Ein Hüpfer steigt unabhängig von der Bildrate, landet hörbar und verschiebt den Standort nicht', () => {
+  for (const hz of [20, 60, 144]) {
+    const gait = new Gait(), camera = new T.PerspectiveCamera(), feet = []
+    camera.position.set(3, 1.67, -20)
+    let top = 0, seconds = 0
+    assert.ok(gait.hop())
+    assert.ok(!gait.hop(), 'kein zweiter Sprung in der Luft')
+    while (gait.airborne) {
+      gait.advance(2 / hz, 1 / hz, (s) => feet.push(s))
+      gait.draw(camera, () => (top = Math.max(top, camera.position.y - 1.67)))
+      assert.equal(camera.position.y, 1.67)
+      seconds += 1 / hz
+    }
+    assert.ok(top > 0.37 && top < 0.42, `Höhe ${top}`)
+    assert.ok(seconds > 0.55 && seconds < 0.63, `Dauer ${seconds}`)
+    assert.equal(feet.length, 1)
+    for (let n = 0; n < hz; n++) gait.advance(0, 1 / hz, () => assert.fail())
+    gait.draw(camera, () => assert.equal(camera.position.y, 1.67))
+    assert.ok(gait.hop())
+  }
 })
 test('Das Portal enthält drei Blender-Baugruppen mit gültigen Dreiecken', () => {
   for (const part of ['Palm', 'Tortuga', 'Archivolt']) {
@@ -690,7 +717,8 @@ function validateSurface(g) {
 
 test('Durchgehende Straßen führen in allen vier Richtungen aus dem alten Kartenquadrat', () => {
   for (const sign of [-1, 1]) {
-    walkBackAndForth([sign * 156, -112], [sign * 1610, -112])
+    // On the carriageway. Cars stand in the parking strips beside it.
+    walkBackAndForth([sign * 156, -115], [sign * 1610, -115])
     walkBackAndForth([61.5, -45 + sign * 151], [61.5, -45 + sign * 1600])
   }
 })
@@ -893,7 +921,7 @@ test('Sky light is even below an even sky and strongest towards a bright zenith'
   assert.ok(Math.abs(light(half, [1, 0, 0]) - 0.5) < 0.04)
   assert.ok(Math.abs(light(half, [0, -1, 0])) < 0.04)
 })
-test('Simplified fronts keep every layer in its own plane', () => {
+test('Simplified reliefs keep every layer in its own plane', () => {
   // A wall of many panes with a second one 4 cm before it, each in its own colour.
   const wall = new T.PlaneGeometry(20, 20, 60, 60),
     n = wall.attributes.position.count
@@ -933,19 +961,6 @@ test('packed downloads restore the original geometry byte for byte', async () =>
   const body = (buffer) => new Uint8Array(buffer, 4 + new DataView(buffer).getUint32(0, true))
   assert.deepEqual(new Uint8Array(await packed('portal')), new Uint8Array(await contents(asset('portal'), 'portal')))
   assert.deepEqual(body(await packed('familia')), body(await contents(asset('familia'), 'familia')))
-  // Only the western part of the fronts is delivered. Compare what gets built.
-  const built = new Fabric()
-  ;(await fronts(await packed('fronts')))(built, palette)
-  const original = new Fabric()
-  porches(original, palette)
-  const shapes = (f) => [...f.groups.values()].flatMap((g) => [...g.keys()])
-  assert.equal(shapes(built).length, shapes(original).length)
-  shapes(original).forEach((shape, i) => {
-    const copy = shapes(built)[i]
-    assert.equal(copy.name, shape.name)
-    for (const key of ['position', 'color']) assert.deepEqual(copy.attributes[key].array, shape.attributes[key].array)
-    assert.deepEqual(copy.index.array, shape.index.array)
-  })
 })
 
 test('light downloads build the same places with coarser shapes', async () => {
@@ -953,12 +968,6 @@ test('light downloads build the same places with coarser shapes', async () => {
     unpack(await contents(new Response(readFileSync('public/pack/' + name + '.sgz')), name))
   const { near } = await familySculpture(await packed('familia-light'))
   assert.ok(!distantGeometry.get(near))
-  const light = new Fabric()
-  ;(await fronts(await packed('fronts-light')))(light, palette)
-  const full = new Fabric()
-  ;(await fronts(await packed('fronts')))(full, palette)
-  const names = (f) => [...f.groups.values()].flatMap((g) => [...g.keys()].map((s) => s.name)).sort()
-  assert.deepEqual(names(light), names(full))
 })
 
 test('loading progress only rises and ends at 100', () => {
@@ -978,4 +987,70 @@ test('loading progress only rises and ends at 100', () => {
   m.finish()
   assert.equal(seen.at(-1), 100)
   assert.ok(seen.every((v, i) => !i || v > seen[i - 1]))
+})
+
+test('built-in and old graphics cards start with the light setting', async () => {
+  const d3d = (name) => `ANGLE (Vendor, ${name} (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)`
+  for (const name of [
+    'Intel(R) UHD Graphics 620',
+    'Intel(R) Iris(R) Xe Graphics',
+    'Intel(R) HD Graphics 4000',
+    'Intel(R) Arc(TM) Graphics',
+    'AMD Radeon(TM) Graphics',
+    'AMD Radeon(TM) Vega 8 Graphics',
+    'NVIDIA GeForce MX150',
+    'NVIDIA GeForce GT 1030',
+    'NVIDIA GeForce GTX 750 Ti',
+    'NVIDIA GeForce 940M',
+    'Microsoft Basic Render Driver',
+  ])
+    assert.ok(modest(d3d(name)), name)
+  for (const name of [
+    'NVIDIA GeForce RTX 3080',
+    'NVIDIA GeForce GTX 1060 6GB',
+    'NVIDIA GeForce GTX 1650',
+    'NVIDIA RTX A2000',
+    'AMD Radeon RX 6700 XT',
+    'AMD Radeon RX 580 Series',
+    'AMD Radeon Pro W6600',
+    'Intel(R) Arc(TM) A770 Graphics',
+    'Apple M2 Pro',
+  ])
+    assert.ok(!modest(d3d(name)), name)
+  assert.ok(!modest(''))
+})
+
+test('the evening fades without a jump and the moon stands above the roofs', () => {
+  assert.deepEqual(nightfall(12), [0, 1])
+  assert.deepEqual(nightfall(18), [0, 1])
+  let [night, power] = nightfall(18)
+  for (let h = 18; h <= 23; h += 0.05) {
+    const [n, p] = nightfall(h)
+    assert.ok(n >= night && n - night < 0.06)
+    // The light changes from sun to moon only while neither shines.
+    if (sunDirection(h).distanceTo(sunDirection(h + 0.05)) > 0.3) assert.ok(p < 0.001)
+    assert.ok(Math.abs(p - power) < 0.12)
+    assert.ok(sunDirection(h).y > 0)
+    ;[night, power] = [n, p]
+  }
+  assert.ok(night === 1 && power < 0.05 && sunDirection(22).y > 0.4)
+})
+
+test('birds sing by day, crickets at night, and no voice clips', () => {
+  const random = seed(11)
+  for (const make of [chirps, song])
+    for (let k = 0; k < 6; k++) {
+      const notes = make(random),
+        voice = sing(notes)
+      for (let t = 0; t < lengthOf(notes); t += 1 / 22050) assert.ok(Math.abs(voice(t)) <= 1)
+      assert.equal(voice(lengthOf(notes)), 0)
+    }
+  // A loop of ten seconds holds whole beats and whole waves.
+  for (const [pitch, beat] of [[4210, 0.5], [4475, 0.4], [4330, 0.625]]) {
+    assert.ok(Math.abs(10 / beat - Math.round(10 / beat)) < 1e-9)
+    assert.ok(Math.abs(cricket(10 - 1 / 48000, pitch, beat)) < 0.01)
+  }
+  assert.equal(voices(12).crickets, 0)
+  assert.equal(voices(22).chirps, 0)
+  assert.ok(voices(7).song > 0.9 && voices(22).crickets === 1 && voices(22).song < 0.01)
 })
