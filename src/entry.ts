@@ -5,7 +5,7 @@ import { mouseLook } from './look'
 import { journey, tower, destinations, type Destination } from './directions'
 import { liftX, liftZ, stairTrack } from './ascent'
 import { acoustics } from './sound'
-import { Gait } from './footfall'
+import { Gait, enclosure } from './footfall'
 import { approach, firstLens, viewpoints } from './approach'
 import { walks, type Walk } from './walks'
 import * as T from 'three'
@@ -14,7 +14,7 @@ import { meter } from './meter'
 import { chosen, light, overstrained, tier, touch } from './quality'
 import { walkingPad } from './touch'
 import { engine, preparePrograms } from './engine/render'
-import { landing, upperStep } from './levels'
+import { bridge, floorBelow, gallery, landing, offRailing, upperStep } from './levels'
 import { elevation, onLand } from './land'
 import { atlas } from './atlas'
 import { lowerGoals, sites, lowerLanding, belowName, shafts, portalZ } from './below'
@@ -22,7 +22,7 @@ import { landingPoint, streetHeading } from './teleport'
 import type { Organist } from './organ/play'
 import { desk, seat } from './organ/layout'
 import { natural, widest } from './approach'
-import { route, beyond, free, slide, studies, cityStarts, minFov } from './route'
+import { route, beyond, free, leap, slide, studies, cityStarts, minFov } from './route'
 const ui = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
 const bar = ui('#progress')
 const status = ui('aside p')
@@ -143,16 +143,20 @@ async function open() {
       ui('#number').textContent = level < 0 ? 'Untergeschoss · ' + level + ' m' : 'Freie Erkundung'
     }
   }
-  const setFlight = (flight: boolean) => {
+  const setFlight = (flight: boolean, falling = false) => {
     landingHint.hidden = true
+    // Taking off in the middle of a fall starts from there.
+    if (flight && !fly) p.y += gait.lift
     gait.reset()
     fly = flight
     if (!fly) {
-      level = landing(p.x, p.z, p.y)
+      const height = p.y
+      level = falling ? floorBelow(p.x, p.z, p.y) : landing(p.x, p.z, p.y)
       p.y = level + 1.67 + elevation(p.x, p.z)
+      if (falling) gait.drop(height - p.y)
     }
     ui('#mode span').textContent = fly ? 'Fliegen' : 'Gehen'
-    ui('#mode').title = fly ? 'Leertaste steigt · Strg sinkt · F zum Landen' : 'Fliegen (F) · Leertaste hüpft'
+    ui('#mode').title = fly ? 'Leertaste steigt · Strg sinkt · F lässt dich fallen' : 'Fliegen (F) · Leertaste springt'
     ui('#mode').setAttribute('aria-label', 'Flugmodus')
     ui('#mode').setAttribute('aria-pressed', String(fly))
     pad?.flying(fly)
@@ -225,13 +229,36 @@ async function open() {
   let before: { at: XYZ; yaw: number; pitch: number; fov: number } | undefined
   const byOrgan = () =>
     !fly && !walk && !guided && !escort && level === 0 && !organ?.seated && Math.abs(p.x - desk.x) < 2.6 && Math.abs(p.z - desk.z - 1.2) < 2.1
-  function sit() {
-    const from = p.clone()
-    bench ??= import('./organ/play').then(({ organist }) => {
+  const player = () =>
+    (bench ??= import('./organ/play').then(({ organist }) => {
       organ = organist(canvas, camera, pipeline.organ, () => (dirty = true), (dx, dy) => rotate(dx * 0.0021, dy * 0.0021))
       organ.quit.onclick = () => rise()
-    })
-    void bench.then(
+    }))
+  // The toccata greets everybody who comes in, until somebody stops it.
+  let inside = false,
+    unwanted = false
+  function welcome() {
+    if (!curtain.hidden) return
+    const share = level < 0 ? 0 : enclosure(p.x, p.y + (fly ? 0 : gait.lift), p.z)
+    if (inside ? share > 0.05 : share < 0.7) return
+    inside = !inside
+    if (!inside || unwanted || organ?.playing || organ?.seated) return
+    void player().then(
+      () => {
+        if (inside && !organ!.seated) organ!.greet()
+        dirty = true
+      },
+      (error) => {
+        bench = undefined
+        console.warn(error)
+      },
+    )
+  }
+  function sit() {
+    const from = p.clone()
+    // At the keys the visitor plays.
+    if (organ?.greeting) organ.stop()
+    void player().then(
       () => {
         // Whoever has moved on while the sound was loading stays there.
         if (organ!.seated || p.distanceTo(from) > 2) return
@@ -354,7 +381,10 @@ async function open() {
   function action() {
     const id = shaftHere()
     if (!carriage && !escort && byOrgan()) return sit()
-    if (!carriage && !escort && organ?.playing && !nearby() && id < 0) organ.stop()
+    if (!carriage && !escort && organ?.playing && !nearby() && id < 0) {
+      unwanted = true
+      organ.stop()
+    }
     else if (carriage) carriage.paused = !carriage.paused
     else if (id >= 0 && !escort && !fly) {
       keys.clear()
@@ -573,15 +603,13 @@ async function open() {
     }
     halt()
     takeControl()
-    if (fly && !landing(p.x, p.z, p.y) && (!free(p.x, p.z, fabric.bounds) || upperStep(p.x, p.z, 0) !== 0)) {
-      landingHint.textContent = onLand(p.x, p.z)
-        ? 'Landung blockiert · Fliege über eine freie Fläche und drücke F.'
-        : 'Über dem Meer · Fliege zum Ufer und drücke F.'
+    if (fly && !onLand(p.x, p.z)) {
+      landingHint.textContent = 'Über dem Meer · Fliege zum Ufer und drücke F.'
       landingHint.hidden = false
       clearTimeout(landingTimer)
       landingTimer = window.setTimeout(() => (landingHint.hidden = true), 3200)
     } else {
-      setFlight(!fly)
+      setFlight(!fly, true)
     }
     canvas.focus()
   }
@@ -847,6 +875,15 @@ async function open() {
     wake()
   }
   const pressed = (...list: string[]) => Number(list.some((code) => keys.has(code)))
+  /** Feet back on the ground. Whoever comes down on a bench or a roof steps to the nearest free spot. */
+  function touchDown() {
+    if (level === gallery && upperStep(p.x, p.z, level) === null) [p.x, p.z] = offRailing(p.x, p.z)
+    else if (!level && (!free(p.x, p.z, fabric.bounds) || upperStep(p.x, p.z, 0) !== 0)) {
+      const spot = landingPoint(fabric.bounds, p.x, p.z)
+      if (spot) [p.x, p.z] = spot
+      p.y = 1.67 + elevation(p.x, p.z)
+    }
+  }
   function move(dt: number) {
     rotate(dt * (pressed('KeyJ') - pressed('KeyL')), dt * (pressed('KeyI') - pressed('KeyK')))
     const yaw = camera.rotation.y
@@ -866,7 +903,13 @@ async function open() {
       p.set(x, T.MathUtils.clamp(p.y + vertical * speed, elevation(x, z) + 1, 900), z)
     } else {
       const before = p.x
-      const [x, z, next] = slide(p.x, p.z, dx, dz, fabric.bounds, level)
+      // In the air railings can be cleared, and the open floor differs from walking.
+      const railed = level === gallery || level > bridge
+      const aloft = gait.airborne && (railed || (!level && gait.lift > 0.3))
+      const [x, z, next] = aloft
+        ? leap(p.x, p.z, dx, dz, fabric.bounds, level, gait.lift)
+        : slide(p.x, p.z, dx, dz, fabric.bounds, level)
+      if (railed && aloft && !next) gait.drop(level)
       p.set(x, next + 1.67 + elevation(x, z), z)
       const previous = level
       level = next
@@ -1016,6 +1059,8 @@ async function open() {
     const hopping = gait.airborne
     if (!fly && gait.advance(Math.hypot(p.x - x, p.z - z), dt, audio.step) && (hopping || !reducedMotion.matches))
       dirty = true
+    if (hopping && !gait.airborne) touchDown()
+    welcome()
     last = now
     if (pipeline.organ.advance(dt)) dirty = true
     if (dirty) organ?.follow()
@@ -1029,7 +1074,7 @@ async function open() {
       // Do not blend two places after a jump on the map or in the menus.
       if (seen.position.distanceTo(p) > 4) pipeline.cut()
       // Half a second without a step or a turn: time for every pixel.
-      const stopped = seen.position.distanceTo(p) < 0.002 && seen.turn.angleTo(camera.quaternion) < 0.0005
+      const stopped = !gait.airborne && seen.position.distanceTo(p) < 0.002 && seen.turn.angleTo(camera.quaternion) < 0.0005
       seen.rest = stopped && lapse === undefined ? seen.rest + dt : 0
       const resting = pipeline.rest(seen.rest > 0.5)
       seen.position.copy(p)

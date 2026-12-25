@@ -89,8 +89,25 @@ try {
   await page.keyboard.press('e')
   await pause(300)
   assert.equal(await hint(), '')
+
+  // The toccata greets whoever comes in. Stopped once, it stays silent.
+  const go = async (hash) => {
+    await page.evaluate((h) => (location.hash = h), hash)
+    await pause(1200)
+  }
+  await go('#karte/64/-60')
+  await go('#karte/0/-40')
+  assert.equal(await hint(), '')
+  await page.goto('about:blank')
+  await page.goto(server.resolvedUrls.local[0] + '?qualitaet=leicht', { timeout: 90000 })
+  await begin(page)
+  await pause(1200)
+  assert.equal(await hint(), '')
+  await go('#karte/0/-40')
+  await page.waitForFunction(() => /Toccata.*Stopp/.test(document.querySelector('#passage').textContent), { timeout: 20000, polling: 100 })
+  await page.waitForFunction(() => window.loud?.() > 0.001, { timeout: 20000, polling: 100 })
   assert.deepEqual(errors, [])
-  console.log('Organ: chord, slide, blur, score, walking away and stop OK')
+  console.log('Organ: greeting, chord, slide, blur, score, walking away and stop OK')
 } finally {
   await browser.close()
   await server.close()

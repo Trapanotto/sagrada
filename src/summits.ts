@@ -539,7 +539,7 @@ export function summits(f: Fabric, m: Palette) {
         ]
         const a = Math.atan2(s, t)
         const inner = y === 86 ? 7.4 : 5.7
-        const length = 11.2 - inner
+        const length = (y === 86 ? 11.1 : 11.85) - inner
         f.box(m.ivory, p(inner + length / 2, y), [1.5, 0.34, length], a)
         for (const o of [-0.7, 0.7]) {
           f.line(m.iron, p(inner, y + 1.25, o), p(inner + length, y + 1.25, o), 0.035)

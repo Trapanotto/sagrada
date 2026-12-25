@@ -9,6 +9,47 @@ import { Fabric, seed, vec } from './fabric'
 import type { Palette } from './atelier'
 
 import { foliage, grove, shore } from './garden'
+/** West, east, north and south edge. */
+type Plot = [number, number, number, number]
+const east: Plot = [56, 110, -106, -14],
+  west: Plot = [-92, -52, -96, -24]
+/** A flat slab with rectangular gaps, laid as a grid of boxes. */
+function cover(f: Fabric, material: T.Material, [x0, x1, z0, z1]: Plot, y: number, h: number, gaps: Plot[]) {
+  const lines = (from: number, to: number, cuts: number[]) =>
+    [...new Set([from, to, ...cuts.filter((c) => c > from && c < to)])].sort((a, b) => a - b)
+  const xs = lines(x0, x1, gaps.flatMap((g) => [g[0], g[1]])),
+    zs = lines(z0, z1, gaps.flatMap((g) => [g[2], g[3]]))
+  for (let i = 1; i < xs.length; i++)
+    for (let j = 1; j < zs.length; j++) {
+      const x = (xs[i - 1] + xs[i]) / 2,
+        z = (zs[j - 1] + zs[j]) / 2
+      if (gaps.some(([a, b, c, d]) => x > a && x < b && z > c && z < d)) continue
+      f.box(material, [x, y + h / 2, z], [xs[i] - xs[i - 1], h, zs[j] - zs[j - 1]])
+    }
+}
+/** Turf between the edge of a plot and the pond. */
+function bank([x0, x1, z0, z1]: Plot) {
+  const corners = [x0, x1].flatMap((x) => [z0, z1].map((z) => Math.atan2(z + 60, x - 82)))
+  const angles = [...corners, ...Array.from({ length: 72 }, (_, i) => (i / 36 - 1) * Math.PI)].sort((a, b) => a - b)
+  angles.push(angles[0] + 2 * Math.PI)
+  const xyz: number[] = [],
+    index: number[] = []
+  angles.forEach((a, i) => {
+    const c = Math.cos(a),
+      s = Math.sin(a)
+    const far = Math.min((c > 0 ? x1 - 82 : 82 - x0) / Math.abs(c), (s > 0 ? z1 + 60 : -60 - z0) / Math.abs(s))
+    xyz.push(82 + 11.7 * c, 0, -60 + 17.7 * s, 82 + far * c, 0, -60 + far * s)
+    if (i) index.push(2 * i - 2, 2 * i, 2 * i - 1, 2 * i, 2 * i + 1, 2 * i - 1)
+  })
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(xyz, 3))
+  g.setAttribute('normal', new T.Float32BufferAttribute(xyz.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3))
+  const uv = xyz.flatMap((v, i) => (i % 3 === 0 ? [v, xyz[i + 2]] : []))
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  g.setIndex(index)
+  g.name = 'Rasen am Ufer'
+  return g
+}
 export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
   reserveOpenings(f.bounds)
   const rng = seed(33)
@@ -18,8 +59,12 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
   forecourt(f, m, garden)
   approaches(f, m)
   f.box(m.pavers, [0, -0.15, -45], [88, 0.23, 128])
-  f.box(m.grass, [83, -0.12, -60], [54, 0.22, 92])
-  f.box(m.grass, [-72, -0.12, -60], [40, 0.22, 72])
+  // The turf leaves out the pond, the forecourt and the paths. From the towers, two surfaces
+  // a centimetre apart would flicker.
+  const pond: Plot = [69.5, 96, -80, -40]
+  cover(f, m.grass, east, -0.23, 0.22, [[30, 69.5, -76.9, -43.1], pond])
+  cover(f, m.grass, west, -0.23, 0.22, [[-92, -52, -65, -55], [-86.6, -81.4, -55, -48]])
+  f.add(m.grass, bank(pond), [0, -0.01, 0])
   // Low granite kerbs hold the turf along the streets and paths.
   const kerb = (x: number, z: number, w: number, d: number) => f.box(m.granite, [x, -0.03, z], [w, 0.17, d])
   for (const [x0, x1, half, gap] of [[56, 110, 46, 17.9], [-92, -52, 36, 5.9]]) {
@@ -93,7 +138,10 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
   }
   // Avenues, medians and aligned pavement on the two squares.
   for (const s of [-1, 1]) {
-    f.box(m.pavers, [s * 83, -0.134, -43], [56, 0.18, 116])
+    // No paving below the lawns.
+    const [x0, x1, z0, z1] = s > 0 ? east : west
+    const x = s * 83
+    cover(f, m.pavers, [x - 28, x + 28, -101, 15], -0.224, 0.18, [[x0 + 0.1, x1 - 0.1, z0 + 0.1, z1 - 0.1]])
     for (let i = -10; i <= 10; i++) {
       const z = -45 + 6 * i
       if (Math.abs(z + 60) > 4.7) paint.stripe(s * 113, z, 0.13, 2.65)

@@ -199,6 +199,7 @@ export function preparePrograms(canvas: HTMLCanvasElement) {
     smear: program(gl, screen, smearCode),
     finishPass: program(gl, screen, develop),
     temporal: program(gl, screen, (quality.moves ? '#define MOVES\n' : '') + resolve),
+    calm: program(gl, screen, resolve),
     output: program(gl, screen, present),
   }
   return {
@@ -283,7 +284,7 @@ export function engine(
   const tex = textures(gl),
     store = geometryStore(gl, () => changed())
   let changed = () => {}
-  const { surfaces, particles, beacon, sky, prefilter, shadow, solid, pierced, trace, air, gather, scatter, shade, reach, smear, finishPass, temporal, output } = programs
+  const { surfaces, particles, beacon, sky, prefilter, shadow, solid, pierced, trace, air, gather, scatter, shade, reach, smear, finishPass, temporal, calm, output } = programs
   const heaven = skylight(gl, prefilter, hdr)
   let shader = surfaces[0]
   uploadField(gl, field)
@@ -797,6 +798,8 @@ export function engine(
   }
   type Target = ReturnType<typeof framebuffer>
   let world: Target, developed: Target, mirror: Target, mist: Target, shades: Target, tiles: Target, moved: Target
+  // Mirror images gathered over time. The first one belongs to the current frame.
+  let floors: Target[] = []
   let glow: Target[] = []
   let past: Target, latest: Target
   const pace = pacemaker(quality, true)
@@ -808,18 +811,26 @@ export function engine(
   const share = () => native * (posing || resting ? 1 : pace.step.share)
   /** The part of the screen's resolution this device is meant to calculate. The filter adds the rest. */
   let native = 1
+  /** For how many frames in a row the mirror image has been gathered. */
+  let mirrorAge = 0
   let stale = true
   const target = (factor: number, mode: 'scene' | 'blur', levels = 1, moves = false) =>
     framebuffer(gl, Math.ceil(canvas.width * factor), Math.ceil(canvas.height * factor), mode, hdr, levels, moves)
   /** The pictures whose size follows the pace. The finished ones stay, so the change does not show. */
   function fit() {
-    for (const t of [world, developed, mirror, mist, shades]) t?.free()
+    for (const t of [world, developed, mist, shades]) t?.free()
     const size = share(),
       { soft } = gear()
     world = target(size, 'scene', 1, quality.moves)
     shades = target(size, 'blur')
     developed = target(size, 'blur')
-    mirror = target(quality.mirror * soft, 'scene', 6)
+    const small = quality.mirror * soft
+    if (mirror?.w !== Math.ceil(canvas.width * small) || mirror.h !== Math.ceil(canvas.height * small)) {
+      for (const t of [mirror, ...floors]) t?.free()
+      mirror = target(small, 'scene')
+      floors = [target(small, 'blur', 6), target(small, 'blur', 6)]
+      mirrorAge = 0
+    }
     mist = target(0.5 * soft, 'blur')
     dimmed = false
   }
@@ -867,7 +878,8 @@ export function engine(
   const offsets = Array.from({ length: 64 }, (_, i) => (i ? [halton(i, 2) - 0.5, halton(i, 3) - 0.5] : [0, 0]))
   let clock = 0,
     tick = 0
-  let priorView = new Matrix4()
+  let priorView = new Matrix4(),
+    priorMirror = new Matrix4()
   const priorEye = new Vector3(),
     priorTurn = new Quaternion()
   let priorFov = 0
@@ -888,9 +900,39 @@ export function engine(
   function dim() {
     if (dimmed) return
     dimmed = true
-    mirror.bind()
+    floors[0].bind()
     gl.clearBufferfv(gl.COLOR, 0, [0.1, 0.078, 0.055, 1])
-    mirror.soften()
+    floors[0].soften()
+    mirrorAge = 0
+  }
+  /**
+   * Gather the mirror image over several frames, following what it shows. The
+   * filter of the finished picture follows the floor instead and would let every
+   * bright window in it flicker as soon as somebody walks.
+   */
+  function calmed(steady: Matrix4, sample: number, moving: boolean) {
+    floors.reverse()
+    const [now, before] = floors
+    if (stale || (!moving && !sample)) mirrorAge = 0
+    now.bind()
+    calm.use()
+    calm.sampler('frame', 0, mirror.color!)
+    calm.sampler('depth', 1, mirror.depth!)
+    calm.sampler('history', 2, before.color!)
+    calm.mat('reproject', priorMirror.multiply(steady.clone().invert()).elements)
+    calm.v2('pixel', 1 / now.w, 1 / now.h)
+    calm.v2('offset', offsets[sample][0], offsets[sample][1])
+    calm.v2('screenSize', now.w, now.h)
+    calm.float('spacing', 1)
+    calm.int('deep', Number(hdr))
+    calm.float('nearClip', camera.near)
+    calm.float('farClip', camera.far)
+    calm.int('fresh', Number(!mirrorAge))
+    calm.int('still', Number(!moving))
+    calm.float('weight', moving ? Math.max(0.1, 1 / ++mirrorAge) : 1 / ++mirrorAge)
+    fullscreen()
+    now.soften()
+    priorMirror = steady
   }
   const corner = new Vector4()
   // Objects outside the outline of the water or the floor cannot appear in it.
@@ -1055,18 +1097,24 @@ export function engine(
       eye.y > 0 && floorInView && ((floorVisible && !away) || (!behind && frustum.intersectsBox(floorBounds[2])))
     if (away && !reflect) dim()
     else dimmed = false
-    if (reflect)
+    if (!reflect) mirrorAge = 0
+    else {
+      // Its pixels are larger, so their samples spread wider.
+      const wide = camera.projectionMatrix.clone()
+      wide.elements[8] += (2 * offsets[sample][0]) / mirror.w
+      wide.elements[9] += (2 * offsets[sample][1]) / mirror.h
       view(
         mirror,
-        vp.clone().multiply(plane),
+        wide.multiply(camera.matrixWorldInverse).multiply(plane),
         new Vector3(eye.x, 2 * level - eye.y, eye.z),
         true,
         tex(),
         clipWalls,
         moving,
       )
-    if (reflect) mirror.soften()
-    const inverse = view(world, vp, eye, false, mirror.color!, clipWalls, moving)
+      calmed(steady.clone().multiply(plane), sample, moving)
+    }
+    const inverse = view(world, vp, eye, false, floors[0].color!, clipWalls, moving)
     if (beacons && night > 0 && eye.y > 0) {
       beacon.use()
       beacon.mat('vp', vp.elements)
@@ -1215,7 +1263,7 @@ export function engine(
       const vp = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       camera.quaternion.copy(head)
       camera.updateMatrixWorld()
-      view(world, vp, camera.position, false, mirror.color!, true, false)
+      view(world, vp, camera.position, false, floors[0].color!, true, false)
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)
       gl.flush()
       yield i / steps

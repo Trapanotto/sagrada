@@ -29,7 +29,10 @@ export async function checkCity(page) {
   await page.keyboard.up('Space')
   await forward(() => readEye()[0] > 241)
   await key('f')
+  // The visitor falls, gives at the knees and stands upright again.
   await page.waitForFunction(() => readEye()[1] < 2)
+  await page.waitForFunction(() => Math.abs(readEye()[1] - 1.67) < 0.01)
+  await new Promise((r) => setTimeout(r, 700))
   const [x, y] = await location()
   assert.ok(x > 241 && Math.abs(y - 1.67) < 0.01)
   // Out here the map still shows the basilica, without a mark for the visitor.

@@ -42,6 +42,7 @@ export function organist(canvas: HTMLCanvasElement, camera: PerspectiveCamera, a
   let piece = 0
   let run: Run | undefined
   let automatic = false
+  let greeting = false
   let ids = 0
   let seconds = 0
   let seated = false
@@ -198,6 +199,7 @@ export function organist(canvas: HTMLCanvasElement, camera: PerspectiveCamera, a
     showTime()
   }
   function begin() {
+    greeting = false
     audio.unlock()
     index = -1
     automatic = true
@@ -521,6 +523,19 @@ export function organist(canvas: HTMLCanvasElement, camera: PerspectiveCamera, a
     },
     get title() {
       return works[piece].title[1]
+    },
+    /** The toccata plays by itself since somebody came in. */
+    get greeting() {
+      return !!run && greeting
+    },
+    greet() {
+      if (run) return
+      piece = 0
+      list.value = '0'
+      seconds = 0
+      begin()
+      greeting = true
+      this.follow()
     },
     stop,
     sit() {

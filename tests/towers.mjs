@@ -62,7 +62,8 @@ try {
   await page.keyboard.down('Shift')
   await page.waitForFunction(
     () =>
-      document.querySelector('#passage').hidden && document.querySelector('h1').textContent === 'Hochaltar',
+      // Once inside, the toccata plays and the hint offers to stop it.
+      /^$|♪/.test(document.querySelector('#passage:not([hidden])')?.textContent ?? '') && document.querySelector('h1').textContent === 'Hochaltar',
     { timeout: 140000 },
   )
   await page.keyboard.up('Shift')

@@ -67,7 +67,7 @@ Die [Basilika beschreibt den Besuch der Türme](https://sagradafamilia.org/en/fa
 
 ![Spieltisch der Orgel](docs/orgel.jpg)
 
-Im Altarraum steht links vom Hochaltar der Spieltisch. Tritt heran und drücke **E**, oder starte direkt mit [`/#orgel`](https://trapanotto.github.io/sagrada/#orgel). Du sitzt dann vor zwei Manualen und Pedal mit 26 Registern und drei Koppeln. Die Pfeifen stehen wie im Original in zwei spitz zulaufenden Gruppen beidseits der Sitze hinter dem Altar, ihre Maße sind nach Fotos geschätzt. Der Platz des Spieltischs ist frei gewählt.
+Beim Betreten der Basilika erklingt die Toccata. **E** oder ein Klick auf den Hinweis stoppt sie, danach bleibt sie still. Im Altarraum steht links vom Hochaltar der Spieltisch. Tritt heran und drücke **E**, oder starte direkt mit [`/#orgel`](https://trapanotto.github.io/sagrada/#orgel). Du sitzt dann vor zwei Manualen und Pedal mit 26 Registern und drei Koppeln. Die Pfeifen stehen wie im Original in zwei spitz zulaufenden Gruppen beidseits der Sitze hinter dem Altar, ihre Maße sind nach Fotos geschätzt. Der Platz des Spieltischs ist frei gewählt.
 
 * **Tasten:** auf die Tasten am Spieltisch klicken und mit gedrückter Maus gleiten, die Tastenleiste am unteren Rand benutzen oder mit **A W S E D F T G Z H U J K O L** spielen. Die Pfeiltasten wechseln die Oktave, **1**, **2** und **3** wählen Hauptwerk, Schwellwerk und Pedal.
 * **Register:** die beschrifteten Züge am Spieltisch anklicken oder mit **R** die Registertafel öffnen. Dort liegen auch der Schweller, der Tremulant und vier eigene Speicherplätze. Sechs fertige Mischungen reichen von den Grundstimmen bis zum vollen Werk.
@@ -134,11 +134,11 @@ npm ci
 npm run dev
 ```
 
-Ein Linksklick in die Szene fängt den Mauszeiger ein. Beweg die Maus zum Umsehen und nutze das Rad zum Zoomen. **WASD** oder die Pfeiltasten bewegen dich relativ zur Blickrichtung. **Umschalt** beschleunigt, die **Leertaste** lässt dich hüpfen. **Esc** gibt den Mauszeiger frei und zeigt die Bedienung. Auch die Menüs **C** (Stadtkarte), **M** (Orte), **G** (Rundgänge) und **B** (Fußwege) geben die Maus frei. Ein weiterer Klick ins Bild aktiviert die Ego-Ansicht erneut. Auf einem Touchscreen oder bei gesperrter Maussteuerung kannst du zum Umsehen ziehen. Mit der Tastatur geht es über **IJKL**.
+Ein Linksklick in die Szene fängt den Mauszeiger ein. Beweg die Maus zum Umsehen und nutze das Rad zum Zoomen. **WASD** oder die Pfeiltasten bewegen dich relativ zur Blickrichtung. **Umschalt** beschleunigt, die **Leertaste** lässt dich springen, hoch genug für das Geländer der Chorempore. **Esc** gibt den Mauszeiger frei und zeigt die Bedienung. Auch die Menüs **C** (Stadtkarte), **M** (Orte), **G** (Rundgänge) und **B** (Fußwege) geben die Maus frei. Ein weiterer Klick ins Bild aktiviert die Ego-Ansicht erneut. Auf einem Touchscreen oder bei gesperrter Maussteuerung kannst du zum Umsehen ziehen. Mit der Tastatur geht es über **IJKL**.
 
 **O** speichert ein Foto in hoher Auflösung ohne Bedienung.
 
-**F** schaltet den freien Flug ein. Halte die **Leertaste** zum Steigen oder **Strg (Ctrl)** zum Sinken. Alternativ funktionieren E und Q. **R** setzt die Ansicht zurück. **H** blendet die Bedienung aus. Der Zeitregler verändert das Licht. Die Sonne ist künstlerisch eingestellt.
+**F** schaltet den freien Flug ein. Beim Ausschalten fällst du an Ort und Stelle auf den nächsten Boden. Halte die **Leertaste** zum Steigen oder **Strg (Ctrl)** zum Sinken. Alternativ funktionieren E und Q. **R** setzt die Ansicht zurück. **H** blendet die Bedienung aus. Der Zeitregler verändert das Licht. Die Sonne ist künstlerisch eingestellt.
 
 ### Handy und Tablet
 

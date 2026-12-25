@@ -1,5 +1,6 @@
 import { piece } from './pieces'
 import * as T from 'three'
+import { walks } from './levels'
 import { circle, seed, vec, type Fabric, type XYZ } from './fabric'
 import type { Palette } from './atelier'
 import { Masonry, type RGB } from './masonry'
@@ -292,9 +293,11 @@ type Lattice = {
   fin: RGB
   turn: number
   tint: RGB
+  /** Footways that meet the tower at these heights, and the sides they come from. */
+  doors?: { heights: number[]; at: (side: number) => boolean }
 }
 /** A faceted central tower. Every storey is one tensioned stone panel per side. */
-export function latticeTower({ sides, radius, foot, top, fin, turn, tint }: Lattice, name: string) {
+export function latticeTower({ sides, radius, foot, top, fin, turn, tint, doors }: Lattice, name: string) {
   const wall = new Masonry(),
     trim = new Masonry(),
     dark = new Masonry()
@@ -308,6 +311,16 @@ export function latticeTower({ sides, radius, foot, top, fin, turn, tint }: Latt
     const width = 2 * radius(y) * sin(PI / sides)
     const h = T.MathUtils.clamp(width * 1.02, 1.6, 4.9)
     heights.push(y + h > top - 1 ? top : y + h)
+  }
+  // A storey begins on every footway and is tall enough for a door. Those below share the difference.
+  let last = 0
+  for (const floor of doors?.heights ?? []) {
+    const at = heights.reduce((best, y, i) => (Math.abs(y - floor) < Math.abs(heights[best] - floor) ? i : best), 0)
+    const from = heights[last],
+      ratio = (floor - from) / (heights[at] - from)
+    for (let i = last + 1; i <= at; i++) heights[i] = from + (heights[i] - from) * ratio
+    while (heights[at + 1] < floor + 2.75) heights.splice(at + 1, 1)
+    last = at
   }
   const step = circle / sides
   for (let k = 0; k + 1 < heights.length; k++) {
@@ -356,8 +369,19 @@ export function latticeTower({ sides, radius, foot, top, fin, turn, tint }: Latt
               ],
         )
       }
+      const door = !!doors?.at(i) && doors.heights.includes(y0)
+      if (door) holes.length = 0
+      // The doorway is an upright gable like the openings around it.
+      const jamb: [number, number][] = [
+        [-0.52, 0],
+        [-0.46, 1.95 / h],
+        [0, 2.5 / h],
+        [0.46, 1.95 / h],
+        [0.52, 0],
+      ]
       const outline = [
         new T.Vector2(-w0, 0),
+        ...(door ? jamb.map(([u, v]) => new T.Vector2(u, v * h)) : []),
         new T.Vector2(w0, 0),
         new T.Vector2(w1, h),
         new T.Vector2(-w1, h),
@@ -382,6 +406,31 @@ export function latticeTower({ sides, radius, foot, top, fin, turn, tint }: Latt
         back.forEach((p, j) => dark.vertex(p, hole[j][0], p[1]))
         dark.triangle(o, o + 1, o + 2)
       }
+      if (door) {
+        const deep = -1.7
+        for (let j = 0; j < 4; j++)
+          wall.quad(place(...jamb[j]), place(...jamb[j + 1]), place(...jamb[j + 1], deep), place(...jamb[j], deep), [
+            0.9, 0.9, 0.42, 0.42,
+          ])
+        wall.quad(place(...jamb[4], 0.2), place(...jamb[0], 0.2), place(...jamb[0], deep), place(...jamb[4], deep), 0.7)
+        // Stone surround, and a dark door at the end of the passage.
+        const rim: [number, number][] = [
+          [-0.76, 0],
+          [-0.69, 2.04 / h],
+          [0, 2.74 / h],
+          [0.69, 2.04 / h],
+          [0.76, 0],
+        ]
+        for (let j = 0; j < 4; j++) {
+          const [a, b, c, d] = [jamb[j], jamb[j + 1], rim[j + 1], rim[j]]
+          trim.quad(place(...a, 0.16), place(...b, 0.16), place(...c, 0.13), place(...d, 0.13), 0.95)
+          trim.quad(place(...d, 0.13), place(...c, 0.13), place(...c, -0.05), place(...d, -0.05), 0.8)
+          trim.quad(place(...a, 0.16), place(...b, 0.16), place(...b, -0.02), place(...a, -0.02), 0.7)
+        }
+        const o = dark.xyz.length / 3
+        jamb.forEach((q) => dark.vertex(place(...q, deep + 0.02), q[0], q[1] * h, 0.35))
+        for (const j of [1, 2, 3]) dark.triangle(o, o + j, o + j + 1)
+      }
       // Ledge above the panel.
       if (next > r1)
         wall.quad(
@@ -392,7 +441,7 @@ export function latticeTower({ sides, radius, foot, top, fin, turn, tint }: Latt
           0.55,
         )
       // Small pointed drips between the openings.
-      if (wide > 0.7)
+      if (wide > 0.7 && !door)
         for (const s of [-0.5, 0.5]) {
           const u = s * wide * 1.24
           trim.bar(place(u, 0.05, 0.02), place(u, 0.24, 0.11), wide * 0.035, 0.13, side, 0.72, 0.2)
@@ -444,6 +493,7 @@ const outlines: Record<string, Lattice> = {
     fin: lilac,
     turn: 0,
     tint: sandstone,
+    doors: { heights: walks, at: (i) => i % 3 === 1 },
   },
   'Turm der Jungfrau Maria': {
     sides: 12,
@@ -462,6 +512,7 @@ const outlines: Record<string, Lattice> = {
     fin: lilac,
     turn: PI / 8,
     tint: [0.98, 1, 1.02],
+    doors: { heights: walks, at: (i) => i === 0 },
   },
 }
 export const lattices = Object.keys(outlines)
@@ -476,9 +527,11 @@ export function latticeTowers(f: Fabric, m: Palette) {
         ? [[0, -81]]
         : [-1, 1].flatMap((s) => [-1, 1].map((t) => [10 * s, -60 + 10 * t]))
     for (const [x, z] of places) {
-      f.add(m.strata, wall, [x, 0, z])
-      f.add(m.granito, trim, [x, 0, z])
-      f.add(m.pane, dark, [x, 0, z])
+      // The door of each evangelist faces the tower of Jesus Christ.
+      const yaw = x ? Math.atan2(-x, -60 - z) - PI / 4 : 0
+      f.add(m.strata, wall, [x, 0, z], [1, 1, 1], yaw)
+      f.add(m.granito, trim, [x, 0, z], [1, 1, 1], yaw)
+      f.add(m.pane, dark, [x, 0, z], [1, 1, 1], yaw)
     }
   }
 }

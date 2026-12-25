@@ -15,8 +15,8 @@ const [
   { church },
   { skyline, peaks },
   { quarter },
-  { route, free, slide, studies, minFov, cityStarts },
-  { upperStep, landing },
+  { route, free, leap, slide, studies, minFov, cityStarts },
+  { upperStep, landing, leapStep, floorBelow, gallery },
   { walks },
   { sunDirection, nightfall },
 ] = await Promise.all(
@@ -50,6 +50,7 @@ const { streetDetail } = await load('streetDetail')
 const { streetFurniture } = await load('streetFurniture')
 const { parkedVehicles } = await load('parkedVehicles')
 const { streetTrees } = await load('streetTrees')
+const { lattice } = await load('towers')
 await vite.close()
 
 const model = new Fabric()
@@ -457,12 +458,60 @@ test('Ein Hüpfer steigt unabhängig von der Bildrate, landet hörbar und versch
       assert.equal(camera.position.y, 1.67)
       seconds += 1 / hz
     }
-    assert.ok(top > 0.37 && top < 0.42, `Höhe ${top}`)
-    assert.ok(seconds > 0.55 && seconds < 0.63, `Dauer ${seconds}`)
+    assert.ok(top > 1.5 && top < 1.62, `Höhe ${top}`)
+    assert.ok(seconds > 1.08 && seconds < 1.2, `Dauer ${seconds}`)
     assert.equal(feet.length, 1)
     for (let n = 0; n < hz; n++) gait.advance(0, 1 / hz, () => assert.fail())
     gait.draw(camera, () => assert.equal(camera.position.y, 1.67))
     assert.ok(gait.hop())
+  }
+})
+test('Ein Sprung trägt von der Empore über das Geländer, ein Schritt nicht', () => {
+  assert.equal(leapStep(15.4, -20, 0.8), null)
+  assert.equal(leapStep(15.4, -20, 1.4), gallery)
+  assert.equal(leapStep(21.2, -20, 1.4), null, 'nicht durch die Außenwand')
+  for (const hz of [20, 60, 144]) {
+    const gait = new Gait()
+    let [x, z, level] = [16.5, -20, gallery]
+    let seconds = 0
+    gait.hop()
+    while (gait.airborne) {
+      const before = level
+      ;[x, z, level] = leap(x, z, -2.4 / hz, 0, model.bounds, level, gait.lift)
+      if (before && !level) gait.drop(before)
+      gait.advance(0, 1 / hz, () => {})
+      seconds += 1 / hz
+    }
+    assert.equal(level, 0, 'unten im Schiff')
+    assert.ok(x < 15.25 && seconds > 1.9 && seconds < 2.7, x + ' ' + seconds)
+  }
+})
+test('Wer den Flug verlässt, fällt auf den nächsten Boden unter sich', () => {
+  assert.equal(floorBelow(0, -20, 40), 0)
+  assert.equal(floorBelow(18, -20, 30), gallery)
+  assert.equal(floorBelow(18, -20, 5), 0)
+  const at = 9.5 * Math.SQRT1_2
+  for (const s of [-1, 1])
+    for (const t of [-1, 1]) {
+      const [x, z] = [s * at, -60 + t * at]
+      assert.equal(floorBelow(x, z, 120), 101.17)
+      assert.equal(floorBelow(x, z, 95), 86.17)
+      assert.equal(floorBelow(x, z, 60), 0)
+      assert.equal(upperStep(x, z, 86.17), 86.17)
+      assert.equal(upperStep(x + s, z - t, 86.17), null)
+    }
+})
+test('An jedem Steg der Mitteltürme öffnet sich eine Tür', () => {
+  const ray = new T.Raycaster()
+  for (const [name, turn, radius] of [['Turm Jesu Christi', 0, 6], ['Turm eines Evangelisten', 0, 2]]) {
+    const { wall } = lattice(name)
+    const mesh = new T.Mesh(wall, new T.MeshBasicMaterial({ side: T.DoubleSide }))
+    const out = new T.Vector3(1, 0, 1).normalize()
+    for (const y of [86.17, 101.17]) {
+      ray.set(out.clone().multiplyScalar(14).setY(y + 1.2), out.clone().negate())
+      const [hit] = ray.intersectObject(mesh)
+      assert.ok(!hit || hit.point.setY(0).length() < radius + turn, name + ' ' + y)
+    }
   }
 })
 test('Das Portal enthält drei Blender-Baugruppen mit gültigen Dreiecken', () => {

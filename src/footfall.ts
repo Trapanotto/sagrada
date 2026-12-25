@@ -25,11 +25,19 @@ export class Gait {
   get airborne() {
     return this.height > 0 || this.rise > 0
   }
-  /** A standing hop of about 40 cm. There is no second one in the air. */
+  /** Height of the feet above the ground. */
+  get lift() {
+    return this.height
+  }
+  /** A leap of about 1.6 m, enough to clear the railing of the choir loft. There is no second one in the air. */
   hop() {
     if (this.airborne) return false
-    this.rise = 2.8
+    this.rise = 5.6
     return true
+  }
+  /** The ground now lies this much lower: the visitor falls from where he is. */
+  drop(depth: number) {
+    this.height += Math.max(0, depth)
   }
   reset() {
     this.height = this.rise = this.knees = 0
@@ -41,7 +49,8 @@ export class Gait {
     const settling = this.knees > 0
     if (this.airborne) {
       this.height += this.rise * dt - 4.905 * dt * dt
-      this.rise -= 9.81 * dt
+      // Air holds a falling body back.
+      this.rise = Math.max(-55, this.rise - 9.81 * dt)
       if (this.height <= 0) {
         this.height = this.rise = 0
         this.knees = 1
