@@ -562,8 +562,9 @@ export function organist(canvas: HTMLCanvasElement, camera: PerspectiveCamera, a
       if (!run && !seated) return
       const { x, y, z } = camera.position
       const inside = enclosure(x, y, z)
-      const d = Math.hypot(x - desk.x, (y - 5) * 0.6, z + 81)
-      const angle = Math.atan2(desk.x - x, -(-81 - z)) + camera.rotation.y
+      // The pipes stand in two groups on either side of the axis.
+      const d = Math.hypot(Math.max(0, Math.abs(x) - 4.3), (y - 5) * 0.6, z + 82)
+      const angle = Math.atan2(-x, 82 + z) + camera.rotation.y
       const near = 1 / (1 + Math.max(0, d - 5) / 26)
       audio.setPlace(near * (0.045 + 0.955 * inside), 480 + 17500 * inside ** 2 * (0.35 + 0.65 * near), seated ? 0 : 0.55 * Math.sin(angle) * Math.min(1, d / 14))
       room = seated ? 0.42 : Math.min(0.78, 0.42 + d * 0.0062)

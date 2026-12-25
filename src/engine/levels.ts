@@ -5,6 +5,7 @@ import {
   TorusGeometry,
   Uint32BufferAttribute,
   type BufferAttribute,
+  type Vector3,
 } from 'three'
 import { simplify, type Mesh, type Step } from './simplify'
 
@@ -35,6 +36,20 @@ function plain(a: BufferAttribute | undefined, size: number) {
   return out
 }
 
+/**
+ * How far a finished shape was moved after it was made from its parameters.
+ * Undefined if it was turned or stretched as well, as those no longer describe it.
+ */
+function shift(shape: BufferGeometry, fresh: BufferGeometry) {
+  if (!shape.boundingBox) shape.computeBoundingBox()
+  fresh.computeBoundingBox()
+  const a = shape.boundingBox!,
+    b = fresh.boundingBox!
+  const from = a.min.clone().sub(b.min),
+    to = a.max.clone().sub(b.max)
+  return from.distanceTo(to) < 1e-4 * b.min.distanceTo(b.max) ? from : undefined
+}
+
 /** Hands a shape to another thread. Its answer arrives between two frames. */
 export type Helper = {
   (describe: () => Mesh, done: (steps: Step[]) => void): void
@@ -48,14 +63,20 @@ export function levelsOf(shape: BufferGeometry, helper?: Helper): Shape {
   if (known) return known
   const result: Shape = { levels: [], rod: false }
   cache.set(shape, result)
+  let moved: Vector3 | undefined
   const add = (g: BufferGeometry, limit: number) => {
     g.name = shape.name
+    if (moved?.lengthSq()) g.translate(moved.x, moved.y, moved.z)
     result.levels.push({ shape: g, limit })
   }
   if (shape instanceof CylinderGeometry) {
     const c = shape.parameters
     // Lines and arches consist of unit cylinders stretched along Y.
-    if (c.radiusTop === c.radiusBottom && c.radialSegments > 6 && c.heightSegments === 1) {
+    moved = shift(
+      shape,
+      new CylinderGeometry(c.radiusTop, c.radiusBottom, c.height, c.radialSegments, c.heightSegments, c.openEnded, c.thetaStart, c.thetaLength),
+    )
+    if (moved && c.radiusTop === c.radiusBottom && c.radialSegments > 6 && c.heightSegments === 1) {
       result.rod = true
       for (const n of [6, 4])
         add(new CylinderGeometry(c.radiusTop, c.radiusBottom, c.height, n, 1, true), tolerance / sagitta(n))

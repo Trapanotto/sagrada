@@ -67,7 +67,7 @@ Die [Basilika beschreibt den Besuch der Türme](https://sagradafamilia.org/en/fa
 
 ![Spieltisch der Orgel](docs/orgel.jpg)
 
-Im Altarraum steht links vom Hochaltar der Spieltisch. Tritt heran und drücke **E**, oder starte direkt mit [`/#orgel`](https://trapanotto.github.io/sagrada/#orgel). Du sitzt dann vor zwei Manualen und Pedal mit 26 Registern und drei Koppeln.
+Im Altarraum steht links vom Hochaltar der Spieltisch. Tritt heran und drücke **E**, oder starte direkt mit [`/#orgel`](https://trapanotto.github.io/sagrada/#orgel). Du sitzt dann vor zwei Manualen und Pedal mit 26 Registern und drei Koppeln. Die Pfeifen stehen wie im Original in zwei spitz zulaufenden Gruppen beidseits der Sitze hinter dem Altar, ihre Maße sind nach Fotos geschätzt. Der Platz des Spieltischs ist frei gewählt.
 
 * **Tasten:** auf die Tasten am Spieltisch klicken und mit gedrückter Maus gleiten, die Tastenleiste am unteren Rand benutzen oder mit **A W S E D F T G Z H U J K O L** spielen. Die Pfeiltasten wechseln die Oktave, **1**, **2** und **3** wählen Hauptwerk, Schwellwerk und Pedal.
 * **Register:** die beschrifteten Züge am Spieltisch anklicken oder mit **R** die Registertafel öffnen. Dort liegen auch der Schweller, der Tremulant und vier eigene Speicherplätze. Sechs fertige Mischungen reichen von den Grundstimmen bis zum vollen Werk.

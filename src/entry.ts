@@ -1109,7 +1109,7 @@ async function open() {
       visit(3)
       takeControl()
       p.set(desk.x + 2.1, 1.67, desk.z + 1.7)
-      camera.lookAt(desk.x, 2.6, -81)
+      camera.lookAt(-4.3, 2.9, -82)
       tip.hidden = true
       sit()
       return

@@ -128,7 +128,9 @@ test('Alle Bodenstationen, der Chorumgang und die Zugänge im Querschiff sind ve
   walkBackAndForth(3, 2, [0, -6.3], 0, [0, -6.3], [0, 31], 6)
   walkBackAndForth(2, [18, -55], [18, -25], [13.65, -25], 1)
   for (const side of [-1, 1]) {
-    walkBackAndForth(3, [0, -70], [side * 3, -70], [side * 3, -76], 4, [0, -76], [0, -84])
+    walkBackAndForth(3, [0, -70], [side * 3, -70], [side * 3, -76], 4, [0, -76], [0, -81])
+    // Around the organ into the ambulatory. The middle belongs to the seats.
+    walkBackAndForth(3, [side * 3, -70], [side * 3, -76], [side * 5.6, -76.9], [side * 5.6, -80], [side * 7.9, -80], [side * 7.9, -84.6], [0, -84.6])
     walkBackAndForth(3, [side * 25.75, -58.6], [side * 24.34, -61.4], [side * 24.34, -64.4])
   }
   walkBackAndForth(7, [36.647, -60], '#palme')
@@ -1052,4 +1054,16 @@ test('birds sing by day, crickets at night, and no voice clips', () => {
   assert.equal(voices(12).crickets, 0)
   assert.equal(voices(22).chirps, 0)
   assert.ok(voices(7).song > 0.9 && voices(22).crickets === 1 && voices(22).song < 0.01)
+})
+
+test('Vereinfachte Zylinder bleiben an ihrem Platz', () => {
+  // The pipes of the organ once sank to half their height in the distance.
+  const pipe = new T.CylinderGeometry(1, 1, 1, 18, 1, true).translate(0, 0.5, 0)
+  const { levels } = levelsOf(pipe)
+  assert.equal(levels.length, 2)
+  for (const { shape } of levels) {
+    shape.computeBoundingBox()
+    assert.ok(Math.abs(shape.boundingBox.min.y) < 1e-6 && Math.abs(shape.boundingBox.max.y - 1) < 1e-6)
+  }
+  assert.equal(levelsOf(new T.CylinderGeometry(1, 1, 5, 18).rotateZ(1)).levels.length, 0)
 })

@@ -7,7 +7,8 @@ import { consoleCase } from './organ/console'
 
 const { sin, cos, PI, abs, max } = Math
 const middle = -72
-const tin = new T.MeshStandardMaterial({ name: 'tin', color: 0xd3cfc6, metalness: 0.86, roughness: 0.3 })
+const tin = new T.MeshStandardMaterial({ name: 'tin', color: 0xb9b8b6, metalness: 0.86, roughness: 0.32 })
+const walnut = new T.MeshStandardMaterial({ color: 0x2b1a12, roughness: 0.55 })
 const mouth = new T.MeshStandardMaterial({ color: 0x15120f, roughness: 0.9 })
 const parchment = new T.MeshStandardMaterial({ color: 0xc9ab7c, emissive: 0x2a1b0c, side: T.DoubleSide, roughness: 0.62 })
 const straw = new T.MeshStandardMaterial({ color: 0xc99a45, metalness: 0.35, roughness: 0.46 })
@@ -149,41 +150,90 @@ function baldachin(f: Fabric, m: Palette) {
   f.line(m.gold, [0, Y + 0.72, middle], [0, 5.9, middle], 0.014)
 }
 
-/** Tin pipes in three bays on either side of the presbytery, tallest at the edges of a bay. */
+/**
+ * The organ of 2010 by Blancafort: two groups of pipes, one on either side of
+ * the seats behind the altar. Each swells towards the nave and rises to a point.
+ * Sizes are taken from photographs, measured against the columns of the choir.
+ */
 function organ(f: Fabric, m: Palette) {
-  const body = new T.CylinderGeometry(1, 1, 1, 18, 1).translate(0, 0.5, 0)
+  const body = new T.CylinderGeometry(1, 1, 1, 18, 1, true).translate(0, 0.5, 0)
   const foot = new T.CylinderGeometry(1, 0.32, 1, 18, 1, true).translate(0, 0.5, 0)
-  const roll = new T.TorusGeometry(1, 0.05, 5, 18).rotateX(PI / 2)
+  const collar = new T.CylinderGeometry(1, 1, 1, 18, 1).translate(0, 0.5, 0)
   const lip = new T.Shape()
   lip.moveTo(-1, 0)
   lip.lineTo(1, 0)
   lip.lineTo(0, 3.4)
   lip.closePath()
   const upper = new T.ShapeGeometry(lip)
+  const back = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), PI)
+  const half = 2.1, floor = 1.12, depth = -82.1
+  const front = (u: number) => depth + 0.72 * (1 - u * u)
+  const rear = (u: number) => depth - 0.42 * (1 - u * u) - 0.42
   for (const s of [-1, 1]) {
-    f.box(m.timber, [s * 7.5, 0.55, -81], [6.15, 1.1, 0.72], 0, true)
-    f.box(m.gold, [s * 7.5, 1.115, -80.63], [6.15, 0.03, 0.02])
-    for (let bay = 0; bay < 3; bay++) {
-      const centre = s * (5.45 + 2.05 * bay)
-      const tall = [9.6, 11.4, 8.2][bay]
-      for (const side of [-1, 1]) f.box(m.timber, [centre + side * 1.0, 1.1 + tall * 0.29, -81.03], [0.05, tall * 0.58, 0.42])
-      const count = 13
-      for (let i = 0; i < count; i++) {
-        const u = i / (count - 1) * 2 - 1
-        const k = abs(u)
-        const r = 0.052 + 0.024 * k
-        const h = tall * (0.42 + 0.58 * k ** 1.25)
-        const x = centre + u * 0.9
-        const z = -80.98 + 0.12 * (1 - u * u)
-        const base = 1.1 + 0.62 + 0.42 * (1 - k)
-        f.add(tin, foot, [x, 1.1, z], [r, base - 1.1, r])
-        f.add(tin, body, [x, base, z], [r, h, r])
-        f.add(tin, roll, [x, base + h, z], [r, r, r])
-        f.box(mouth, [x, base + 0.03, z + r * 0.93], [r * 1.35, r * 0.62, r * 0.3])
-        f.add(tin, upper, [x, base + 0.03 + r * 0.31, z + r * 1.01], [r * 0.7, r * 0.7, 1])
-      }
+    const middle = 4.3 * s
+    const pipe = (u: number, z: number, h: number, r: number, side = 1) => {
+      const x = middle + u * half
+      const base = floor + 0.16 + 2.6 * r
+      f.add(tin, foot, [x, floor, z], [r, base - floor, r])
+      f.add(tin, body, [x, base, z], [r, h, r])
+      // The open ends are dark.
+      f.add(mouth, collar, [x, base + h - 0.15, z], [r * 1.05, 0.16, r * 1.05])
+      if (!side) return
+      f.box(mouth, [x, base + 0.03, z + side * r * 0.93], [r * 1.35, r * 0.62, r * 0.3])
+      f.add(tin, upper, [x, base + 0.03 + r * 0.31, z + side * r * 1.01], [r * 0.7, r * 0.7, 1], side > 0 ? 0 : back)
     }
+    const point = (u: number) => (1 - abs(u)) ** 0.92
+    const count = 27
+    for (let i = 0; i < count; i++) {
+      const u = (i / (count - 1)) * 2 - 1
+      pipe(u, front(u), 1.75 + 3.85 * point(u), 0.062 + 0.017 * point(u))
+      // The far side shows shorter pipes to the ambulatory.
+      if (i % 2 === 0) pipe(u, rear(u), 1.5 + 2.2 * point(u), 0.05 + 0.03 * point(u), -1)
+    }
+    // Longer ones stand behind the outer slope and look over it unevenly.
+    for (let i = 0; i < 9; i++) {
+      const v = 0.14 + i * 0.09
+      pipe(v * s, front(v) - 0.42, 1.75 + 3.85 * point(v) + [0.1, 0.42, 0.2, 0.75, 0.55, 1.05, 0.5, 0.8, 0.3][i], 0.066, 0)
+    }
+    // Ranks inside, seen between the others.
+    for (let row = 0; row < 2; row++)
+      for (let i = 0; i < 15; i++) {
+        const u = (i / 14) * 1.7 - 0.85
+        pipe(u, depth - 0.05 - 0.26 * row, 0.7 + (1.5 - 0.5 * row) * point(u), 0.036, 0)
+      }
+    // A wind chest with a rounded front, and the rail that holds the pipes.
+    const edge = (u: number, out: number, y: number): XYZ => [middle + u * (half + out), y, front(u) + out]
+    const plan = new T.Shape()
+    const n = 20
+    for (let i = 0; i <= n; i++) {
+      const u = (i / n) * 2 - 1
+      plan[i ? 'lineTo' : 'moveTo'](u * (half + 0.13), -(front(u) + 0.13 - depth))
+    }
+    for (let i = n; i >= 0; i--) {
+      const u = (i / n) * 2 - 1
+      plan.lineTo(u * (half + 0.13), -(rear(u) - 0.13 - depth))
+    }
+    plan.closePath()
+    const chest = new T.ExtrudeGeometry(plan, { depth: 1, bevelEnabled: false }).rotateX(-PI / 2)
+    chest.name = 'Orgel / Windlade'
+    f.add(m.timber, chest, [middle, 0, depth], [1, floor - 0.05, 1])
+    f.add(walnut, chest, [middle, floor - 0.05, depth], [1.012, 0.05, 1.02])
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [(i / n) * 2 - 1, ((i + 1) / n) * 2 - 1]
+      f.line(walnut, edge(a, 0.085, floor + 1.02), edge(b, 0.085, floor + 1.02), 0.022)
+    }
+    f.solid(middle, depth - 0.06, 2 * half + 0.3, 1.8)
   }
+  // Three seats for the celebrants, the one in the middle with the tallest back.
+  for (const i of [-1, 0, 1]) {
+    const x = 0.8 * i, w = i ? 0.72 : 0.86, h = i ? 1.95 : 2.6
+    f.box(walnut, [x, h / 2 + 0.1, -83.3], [w, h, 0.07])
+    f.box(walnut, [x, 0.5, -82.98], [w - 0.08, 0.09, 0.56])
+    f.box(m.porphyry, [x, 0.565, -82.97], [w - 0.18, 0.05, 0.48])
+    for (const e of [-1, 1]) f.box(walnut, [x + (e * (w - 0.07)) / 2, 0.45, -83.0], [0.06, 0.72, 0.6])
+  }
+  f.box(m.bone, [0, 0.05, -83.0], [2.7, 0.1, 1.1])
+  f.solid(0, -83.05, 2.5, 0.8)
 }
 /** Seats of the clergy on both sides, the ambo and the tall candle of Easter. */
 function presbytery(f: Fabric, m: Palette) {
