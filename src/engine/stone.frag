@@ -1,14 +1,10 @@
 in vec3 point,N0,albedo;
 in vec2 uv;
+in vec3 card;
 flat in vec3 pivot;
 // The fourth channel holds the share of direct sunlight. Contact shadows act on
 // that share only, ambient shading on the rest. Negative: shines by itself.
 layout(location=0) out vec4 outColor;
-#ifdef MOVES
-// Where the object itself has moved since the last frame, in picture widths.
-layout(location=1) out vec2 motion;
-in vec2 drift;
-#endif
 uniform sampler2D surface,relief,roughnessMap,environment,mirror,portraits;
 uniform highp sampler2DShadow entranceDepth,districtDepth,nicheDepth,skylineDepth,roofDepth;
 uniform mat4 entranceVP,districtVP,nicheVP,skylineVP,roofVP;
@@ -150,9 +146,6 @@ vec3 trowelled(vec3 n,inout float r){
     return normalize(n-near*.42*(along*slope.x+up*slope.y));
 }
 void main(){
-#ifdef MOVES
-    motion=drift;
-#endif
     if(streetLevel && uv.y < -767. && distance(point.xz,eye.xz)<(uv.y < -769. ? 105. : 239.))discard;
     if(reflected&&point.y<.024)discard;
     vec3 V=normalize(eye-point);
@@ -166,6 +159,18 @@ void main(){
     if(finish==LAMP){outColor=vec4(base+emission,-1.);return;}
     // Opposite normals can cancel out inside a coarse triangle.
     vec3 n=N0/max(length(N0),.00001);
+    vec4 leafage=vec4(1.);
+    if(finish==LEAF&&card.z>0.){
+        // A distant tree. The lower half of the sheet tells where its leaves face.
+        leafage=texture(surface,card.xy);
+        if(leafage.a<.45)discard;
+        leafage.rgb/=leafage.a;
+        leafage.rgb*=leafage.rgb;
+        vec4 facing=texture(surface,card.xy+vec2(0.,.5));
+        vec3 f=facing.rgb/max(facing.a,.01)*2.-1.;
+        vec2 to=normalize(eye.xz-pivot.xz);
+        n=normalize(vec3(to.y,0.,-to.x)*f.x+vec3(0.,f.y,0.)+vec3(to.x,0.,to.y)*max(f.z,.05));
+    }
     if(dot(n,V)<0.)n=-n;
     if(finish==CABIN){
         vec3 p=point-pivot;
@@ -200,6 +205,7 @@ void main(){
     if(texel.a<cut)discard;
     vec3 pigment=texel.rgb;
     if(finish==SHOPS)pigment=vec3(1.);
+    if(finish==LEAF&&card.z>0.)pigment=leafage.rgb;
     // A reflection is sampled through a broad roughness lobe. Resolve
     // the silhouettes, stained light and shadow, skipping subpixel relief.
     if(reflected){
@@ -896,9 +902,6 @@ void main(){
         sunShare*=1.-share;
         // Ripples live although the surface stays where it is, see resolve.frag.
         if(water)sunShare=0.;
-#ifdef MOVES
-        if(water)motion=vec2(1.e-6);
-#endif
     }
     float d=length(point-eye);
     if(film+pool>0.){

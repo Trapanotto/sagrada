@@ -8,6 +8,16 @@ type Part = { d: Field; k: number; carve: boolean }
 /** Cells along the edge of a block that shares one list of nearby parts. */
 const block = 6
 type V = [number, number, number]
+/** The twelve edges of a cell: both corners and the axis between them. */
+const edges = Array.from({ length: 12 }, (_, e) => {
+  const axis = e >> 2,
+    u = e & 1,
+    v = (e >> 1) & 1
+  const a = axis === 0 ? [0, u, v] : axis === 1 ? [u, 0, v] : [u, v, 0]
+  const b = a.slice()
+  b[axis] = 1
+  return { a, b, axis }
+})
 
 /** Rounded solids as distance fields, joined with soft seams like wet clay. */
 export class Clay {
@@ -116,30 +126,32 @@ export class Clay {
       uv: number[] = [],
       index: number[] = []
     const id = new Int32Array(grid.length).fill(-1)
+    const steps = edges.map(({ a, b }) => [at(a[0], a[1], a[2]), at(b[0], b[1], b[2])])
+    const corners = Array.from({ length: 8 }, (_, c) => at(c & 1, (c >> 1) & 1, c >> 2))
+    const p = [0, 0, 0]
     for (let k = 0; k < nz - 1; k++)
       for (let j = 0; j < ny - 1; j++)
         for (let i = 0; i < nx - 1; i++) {
+          // Hardly any cell holds a piece of the surface. Pass the others quickly.
+          const here = at(i, j, k)
+          let full = 0
+          for (let c = 0; c < 8; c++) if (grid[here + corners[c]] < 0) full++
+          if (full === 0 || full === 8) continue
           let hits = 0
-          const p = [0, 0, 0]
+          p[0] = p[1] = p[2] = 0
           for (let e = 0; e < 12; e++) {
-            const axis = e >> 2,
-              u = e & 1,
-              v = (e >> 1) & 1
-            const a = axis === 0 ? [0, u, v] : axis === 1 ? [u, 0, v] : [u, v, 0]
-            const b = a.slice()
-            b[axis] = 1
-            const da = grid[at(i + a[0], j + a[1], k + a[2])],
-              db = grid[at(i + b[0], j + b[1], k + b[2])]
+            const da = grid[here + steps[e][0]],
+              db = grid[here + steps[e][1]]
             if (da < 0 === db < 0) continue
+            const { a, b } = edges[e]
             const t = da / (da - db)
             hits++
             for (let q = 0; q < 3; q++) p[q] += a[q] + (b[q] - a[q]) * t
           }
-          if (!hits) continue
           const x = lo.x + (i + p[0] / hits) * cell,
             y = lo.y + (j + p[1] / hits) * cell,
             z = lo.z + (k + p[2] / hits) * cell
-          id[at(i, j, k)] = pos.length / 3
+          id[here] = pos.length / 3
           near = listAt(i, j, k) ?? this.parts
           pos.push(x, y, z)
           const e = cell * 0.5

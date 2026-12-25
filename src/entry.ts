@@ -11,7 +11,7 @@ import { walks, type Walk } from './walks'
 import * as T from 'three'
 import { site, breathe } from './site'
 import { meter } from './meter'
-import { light, quality, touch } from './quality'
+import { chosen, light, overstrained, tier, touch } from './quality'
 import { walkingPad } from './touch'
 import { engine, preparePrograms } from './engine/render'
 import { landing, upperStep } from './levels'
@@ -605,6 +605,35 @@ async function open() {
   ui('#menu').onclick = () => panel()
   ui('#open-atlas').onclick = ui('#show-city').onclick = () => panel('atlas')
   ui('#guide').onclick = () => panel('instructions')
+  // Sharp first unless the visitor has chosen otherwise. The browser may refuse to remember.
+  const picture = [...document.querySelectorAll<HTMLButtonElement>('#picture button')]
+  const choosePicture = (sharp: boolean) => {
+    pipeline.prefer(sharp)
+    seen.time = seen.count = seen.pauses = 0
+    dirty = true
+    for (const b of picture) b.setAttribute('aria-pressed', String((b.value === 'sharp') === sharp))
+  }
+  for (const b of picture)
+    b.onclick = () => {
+      choosePicture(b.value === 'sharp')
+      try {
+        localStorage.setItem('bild', b.value)
+      } catch {}
+    }
+  const tierChoice = ui<HTMLSelectElement>('#tier')
+  tierChoice.options[0].text = chosen() ? 'Automatisch' : 'Automatisch (' + tier + ')'
+  tierChoice.value = chosen() ?? ''
+  tierChoice.onchange = () => {
+    try {
+      if (tierChoice.value) localStorage.setItem('stufe', tierChoice.value)
+      else localStorage.removeItem('stufe')
+    } catch {}
+    // Textures, shapes and shaders all depend on it. Come back to the same place.
+    const page = new URL(location.href)
+    page.searchParams.delete('qualitaet')
+    history.replaceState(null, '', page)
+    location.reload()
+  }
   ui('#walks').onclick = () => panel('selection')
   ui('#all-places').onclick = () => panel()
   ui('#leave').onclick = leave
@@ -889,8 +918,9 @@ async function open() {
   }
   // Frames left until a picture without wind and water has settled.
   let settling = 0
-  const seen = { position: new T.Vector3(), time: 0, count: 0, pauses: 0 }
+  const seen = { position: new T.Vector3(), turn: new T.Quaternion(), rest: 0, time: 0, count: 0, pauses: 0 }
   let last = performance.now()
+  let strain = 0
   // Judge the speed over a second of undisturbed frames.
   function pace(dt: number) {
     if (dt > 0.069) {
@@ -904,6 +934,8 @@ async function open() {
     seen.time += dt
     if (++seen.count < 60) return
     if (pipeline.adapt((1000 * seen.time) / seen.count)) dirty = true
+    // Two minutes of making do say more than any test.
+    if (pipeline.strained && ++strain === 60) overstrained()
     seen.time = seen.count = seen.pauses = 0
   }
   // A photograph: twice as fine as the screen, saved as a file.
@@ -949,6 +981,11 @@ async function open() {
   function frame(now: number) {
     if (posing) {
       last = now
+      requestAnimationFrame(frame)
+      return
+    }
+    // Two of three pictures would come late. Every second one, evenly, looks calmer.
+    if (pipeline.even && now - last < 26) {
       requestAnimationFrame(frame)
       return
     }
@@ -1001,18 +1038,24 @@ async function open() {
     if (dirty) settling = 40
     if (dirty || !still || settling > 0) {
       if (dirty) {
-        fabric.updateDetails(p, camera.fov, canvas.height * quality.detail)
+        fabric.updateDetails(p, camera.fov, pipeline.detail)
         audio.follow()
       }
       // Do not blend two places after a jump on the map or in the menus.
       if (seen.position.distanceTo(p) > 4) pipeline.cut()
+      // Half a second without a step or a turn: time for every pixel.
+      const stopped = seen.position.distanceTo(p) < 0.002 && seen.turn.angleTo(camera.quaternion) < 0.0005
+      seen.rest = stopped && lapse === undefined ? seen.rest + dt : 0
+      const resting = pipeline.rest(seen.rest > 0.5)
       seen.position.copy(p)
+      seen.turn.copy(camera.quaternion)
       const draw = () => pipeline.live(still ? 0 : now / 1000)
       if (fly || (still && !gait.airborne)) draw()
       else gait.draw(camera, draw)
       dirty = false
       settling--
-      pace(dt)
+      if (resting) seen.time = seen.count = seen.pauses = 0
+      else pace(dt)
     }
     requestAnimationFrame(frame)
   }
@@ -1023,6 +1066,9 @@ async function open() {
   }
   addEventListener('resize', resize)
   resize()
+  try {
+    if (localStorage.getItem('bild') === 'fluid') choosePicture(false)
+  } catch {}
   function startInCity(hash: string) {
     const [name, x, z, target, hour] = cityStarts[hash]
     setHour(hour)
@@ -1166,7 +1212,6 @@ async function open() {
   await programs.ready()
   loading.built(0.85)
   await breathe()
-  await pipeline.warm()
   let lit = 0
   for (const _ of pipeline.relight()) {
     loading.built(0.85 + 0.03 * ++lit)

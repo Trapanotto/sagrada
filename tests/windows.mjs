@@ -1,3 +1,4 @@
+import { freeMouse } from './mouse.mjs'
 import { createServer } from 'vite'
 import puppeteer from 'puppeteer-core'
 import { existsSync, writeFileSync } from 'node:fs'
@@ -28,6 +29,7 @@ try {
     ].find((p) => p && existsSync(p)),
   })
   const page = await browser.newPage()
+  await freeMouse(page)
   await page.goto(server.resolvedUrls.local[0] + 'glass.html')
   const { ranges, pictures, deltas } = await page.evaluate(async () =>
     (await import('/tests/window-camera.ts')).sweepWindows(),

@@ -376,5 +376,8 @@ function altar(f: Fabric, m: Palette) {
   sanctum(f, m)
   f.box(m.timber, [0, 4.95, -72], [0.15, 3.5, 0.12])
   f.box(m.timber, [0, 6.02, -72], [2.5, 0.15, 0.12])
+}
+/** Comes from the workshop, so it waits for the other sculptures. */
+export function crucifix(f: Fabric, m: Palette) {
   f.add(m.corpus, piece('corpus/', corpus), [0, 0, 0])
 }

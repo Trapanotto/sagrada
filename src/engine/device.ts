@@ -84,24 +84,6 @@ export function program(gl: GL, vertex: string, fragment: string) {
     },
     v4s: (k: string, v: Float32Array) => gl.uniform4fv(uniform(k), v),
     mat: (k: string, v: Float32List) => gl.uniformMatrix4fv(uniform(k), false, v),
-    /**
-     * Points every kind of texture at an empty place of its own for one trial
-     * draw. Kinds that share a place, or meet a picture of another kind, make it
-     * invalid. The returned call puts all of them back.
-     */
-    spread: () => {
-      const kinds: number[] = [gl.SAMPLER_2D, gl.SAMPLER_2D_SHADOW, gl.SAMPLER_CUBE, gl.SAMPLER_3D, gl.SAMPLER_2D_ARRAY]
-      const moved: string[] = []
-      for (let i = 0; i < gl.getProgramParameter(id, gl.ACTIVE_UNIFORMS); i++) {
-        const { name, type } = gl.getActiveUniform(id, i)!
-        if (!kinds.includes(type)) continue
-        gl.uniform1i(uniform(name), 20 + kinds.indexOf(type))
-        moved.push(name)
-      }
-      return () => {
-        for (const name of moved) gl.uniform1i(uniform(name), values.get(name)?.[0] ?? 0)
-      }
-    },
     sampler: (name: string, unit: number, t: WebGLTexture) => {
       if (bound[unit] !== t) {
         if (active !== unit) gl.activeTexture(gl.TEXTURE0 + unit)
@@ -748,8 +730,6 @@ export function framebuffer(gl: GL, w: number, h: number, mode: 'shadow' | 'scen
     gl.texStorage2D(gl.TEXTURE_2D, 1, hdr ? gl.RG16F : gl.RG8, w, h)
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST)
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE)
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, motion, 0)
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1])
   }
   const depth = mode !== 'blur' ? attach(true) : null
   if (!color) {
@@ -758,6 +738,14 @@ export function framebuffer(gl: GL, w: number, h: number, mode: 'shadow' | 'scen
   }
   if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
     throw Error('Framebuffer ' + mode + ' ' + w + '×' + h)
+  // The movement has a target of its own that shares the depth.
+  const track = moves ? gl.createFramebuffer() : null
+  if (track) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, track)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, motion, 0)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+  }
   return {
     color,
     depth,
@@ -779,6 +767,8 @@ export function framebuffer(gl: GL, w: number, h: number, mode: 'shadow' | 'scen
       gl.deleteTexture(depth)
       gl.deleteTexture(motion)
       gl.deleteFramebuffer(fbo)
+      gl.deleteFramebuffer(track)
     },
+    track: () => gl.bindFramebuffer(gl.FRAMEBUFFER, track),
   }
 }

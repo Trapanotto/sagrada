@@ -5,7 +5,11 @@ out vec4 result;
 uniform sampler2D frame,depth,history,drift;
 uniform mat4 reproject;
 uniform vec2 pixel,offset,screenSize;
-uniform float weight;
+uniform float weight,nearClip,farClip;
+// How many points of the picture share one sample, along one edge. 1: every point has its own.
+uniform float spacing;
+// Whether the fourth channel of the history can hold a distance.
+uniform bool deep;
 uniform bool fresh,still;
 vec3 toOpponent(vec3 c){
     return vec3(dot(c,vec3(.25,.5,.25)),.5*(c.r-c.b),dot(c,vec3(-.25,.5,-.25)));
@@ -13,6 +17,15 @@ vec3 toOpponent(vec3 c){
 vec3 toDisplay(vec3 c){
     float t=c.x-c.z;
     return vec3(t+c.y,c.x+c.z,t-c.y);
+}
+float metres(float z){
+    return nearClip/(1.-z*(1.-nearClip/farClip));
+}
+float lanczos(vec2 d){
+    // Two lobes, from the square of the distance alone.
+    float x=min(dot(d,d),4.);
+    float a=.4*x-1.,b=.25*x-1.;
+    return (1.5625*a*a-.5625)*b*b;
 }
 vec3 past(vec2 uv){
     // Catmull-Rom in five fetches. Bilinear history would blur while walking.
@@ -31,13 +44,19 @@ void main(){
     vec2 at=st/pixel;
     vec2 base=floor(at)+.5;
     vec3 color=vec3(0.),mean=vec3(0.),square=vec3(0.),low=vec3(9.),high=vec3(-9.);
-    float total=0.,near=1.;
+    // The softer mean of the same samples, for places without a memory.
+    vec3 soft=vec3(0.);
+    float total=0.,all=0.,near=1.,closest=9.;
+    bool wide=spacing>1.01;
     ivec2 nearest=ivec2(base);
     for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
         vec2 q=base+vec2(x,y);
         vec3 c=toOpponent(textureLod(frame,q*pixel,0.).rgb);
         vec2 d=q+offset-at;
-        float w=exp(-2.29*dot(d,d));
+        float g=exp(-2.29*dot(d,d)),w=wide?lanczos(d):g;
+        soft+=g*c;
+        all+=g;
+        closest=min(closest,dot(d,d));
         color+=w*c;
         total+=w;
         mean+=c;
@@ -48,8 +67,12 @@ void main(){
         if(z<near){near=z;nearest=ivec2(q);}
     }
     color/=total;
-    if(fresh){result=vec4(toDisplay(color),1.);return;}
-    if(still){result=vec4(mix(textureLod(history,st,0.).rgb,toDisplay(color),weight),1.);return;}
+    soft/=all;
+    // The negative lobes may overshoot at an edge.
+    if(wide)color=clamp(color,low,high);
+    float away=deep?metres(near):1.;
+    if(fresh){result=vec4(toDisplay(color),away);return;}
+    if(still){result=vec4(mix(textureLod(history,st,0.).rgb,toDisplay(color),weight),away);return;}
     vec4 before=reproject*vec4(st*2.-1.,near*2.-1.,1.);
     vec2 uv=before.xy/before.w*.5+.5;
 #ifdef MOVES
@@ -58,7 +81,7 @@ void main(){
     const vec2 own=vec2(0.);
 #endif
     uv+=own;
-    if(before.w<=0.||any(greaterThan(abs(uv-.5),vec2(.5)))){result=vec4(toDisplay(color),1.);return;}
+    if(before.w<=0.||any(greaterThan(abs(uv-.5),vec2(.5)))){result=vec4(toDisplay(soft),away);return;}
     vec3 old=toOpponent(past(uv));
     mean/=9.;
     float travel=length((uv-st)*screenSize);
@@ -73,5 +96,21 @@ void main(){
     // Clouds drift, the sky never rests.
     float rest=own==vec2(0.)&&near<1.?1.-smoothstep(.01,.12,travel):0.;
     if(excess>1.)old=mix(center+delta/excess,old,.86*rest);
-    result=vec4(toDisplay(mix(old,color,weight)),1.);
+    float share=weight;
+    if(wide){
+        // A sample tells much about the point it falls on and little about the
+        // neighbours. Those wait for their own, instead of blurring in its colour.
+        float hit=exp(-2.*closest*spacing*spacing);
+        float moved=min(1.,travel*.2);
+        share*=mix(mix(.5,1.,hit),1.,.7*moved);
+        color=mix(color,soft,.35+.4*moved);
+        // What stood in front a moment ago has left nothing to remember here.
+        if(deep&&travel>.5){
+            float before_=textureLod(history,uv,0.).a;
+            float bare=smoothstep(.08,.2,(before.w-before_)/max(before.w,.01));
+            share=mix(share,.3,bare);
+            color=mix(color,soft,bare);
+        }
+    }
+    result=vec4(toDisplay(mix(old,color,share)),away);
 }

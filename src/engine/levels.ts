@@ -114,10 +114,20 @@ export function levelsOf(shape: BufferGeometry, helper?: Helper): Shape {
   return result
 }
 
-/** A few threads that simplify shapes while the visit already runs. */
-export function helpers(changed: () => void): Helper | undefined {
+let staff: Helper | undefined
+let tell = () => {}
+/** The threads that simplify shapes. `changed` hears of every shape that got its coarser versions. */
+export function helpers(changed: () => void) {
+  tell = changed
+  return (staff ??= recruit())
+}
+/** Have the coarser versions of a finished shape made while the building still goes up. */
+export const ahead = (shape: BufferGeometry) => void levelsOf(shape, (staff ??= recruit()))
+
+function recruit(): Helper | undefined {
   if (typeof Worker === 'undefined') return
-  const count = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1))
+  const cores = navigator.hardwareConcurrency || 2
+  const count = Math.max(1, Math.min(6, cores > 8 ? cores / 2 : 4, cores - 1))
   type Job = { describe: () => Mesh; done: (steps: Step[]) => void }
   const waiting: (() => void)[] = []
   const queue: Job[] = []
@@ -145,7 +155,7 @@ export function helpers(changed: () => void): Helper | undefined {
       running.get(data.id)?.done(data.steps)
       running.delete(data.id)
       idle.push(worker)
-      if (data.steps.length) changed()
+      if (data.steps.length) tell()
       hand()
       if (!running.size) {
         for (const done of waiting.splice(0)) done()

@@ -221,6 +221,19 @@
           Eine künstlerische Interpretation der vollendeten Basilika. Die Lichtstimmungen, Skulpturen und
           Straßenzüge sind frei gestaltet.
         </p>
+        <div id="picture" role="group" aria-label="Bild auf langsamen Geräten">
+          <button value="sharp" aria-pressed="true"><b>Scharf</b>Volle Auflösung, bei Bedarf ruhige 30 Bilder pro Sekunde</button>
+          <button value="fluid" aria-pressed="false"><b>Flüssig</b>Möglichst 60 Bilder pro Sekunde, bei Bedarf weicher</button>
+        </div>
+        <label id="tiers">Grafikstufe
+          <select id="tier">
+            <option value="">Automatisch</option>
+            <option value="leicht">Leicht</option>
+            <option value="mittel">Mittel</option>
+            <option value="hoch">Hoch</option>
+            <option value="ultra">Ultra</option>
+          </select>
+        </label>
         <dl class="for-touch">
           <dt>Umsehen</dt>
           <dd>Mit einem Finger ziehen</dd>

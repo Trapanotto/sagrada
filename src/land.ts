@@ -53,29 +53,43 @@ export function vertexHeight(x: number, z: number) {
   return max(street, terrain(x, z))
 }
 
+// Thousands of lamps, kerbs and cars ask for the same few corners of the mesh.
+const across = 2 * Math.ceil(extent / step) + 2
+const heights = new Float64Array(across * (rows + 1)).fill(NaN)
+const depths = new Float64Array(across).fill(NaN)
+/** Length of one cell towards the sea, in the column of vertices `col`. */
+function cellDepth(col: number) {
+  const i = col + across / 2
+  return isNaN(depths[i]) ? (depths[i] = (north + beach(col * step)) / rows) : depths[i]
+}
+function cornerHeight(col: number, row: number) {
+  const i = (col + across / 2) * (rows + 1) + row
+  if (isNaN(heights[i])) heights[i] = vertexHeight(col * step, -north + row * cellDepth(col))
+  return heights[i]
+}
+
 // Evaluate the actual tessellated terrain. Sampling the analytic height at
 // parcel scale would miss the ridge silhouette between two contour lines.
 export function surface(x: number, z: number) {
   if (abs(x) >= extent || z <= -north || z >= coast(x)) return sea
-  const west = Math.floor(x / step) * step
-  const east = west + step
-  const column = (u: number) => (north + beach(u)) / rows
-  const a = (x - west) / step
-  const dz = column(west) * (1 - a) + column(east) * a
+  const col = Math.floor(x / step)
+  const west = cellDepth(col),
+    east = cellDepth(col + 1)
+  const a = x / step - col
+  const dz = west * (1 - a) + east * a
   const row = Math.min(rows - 1, Math.floor((z + north) / dz))
-  const start = (u: number) => -north + row * column(u)
-  const left = start(west),
-    right = start(east)
+  const left = -north + row * west,
+    right = -north + row * east
   // Both triangles share the SW-NE diagonal of the mesh.
-  const diagonal = left + (right + column(east) - left) * a
-  const p = vertexHeight(west, left),
-    q = vertexHeight(east, right + column(east))
+  const diagonal = left + (right + east - left) * a
+  const p = cornerHeight(col, row),
+    q = cornerHeight(col + 1, row + 1)
   if (z > diagonal) {
-    const b = (z - diagonal) / column(west)
-    return p * (1 - a - b) + q * a + b * vertexHeight(west, left + column(west))
+    const b = (z - diagonal) / west
+    return p * (1 - a - b) + q * a + b * cornerHeight(col, row + 1)
   }
-  const b = (diagonal - z) / column(east)
-  return p * (1 - a) + q * (a - b) + b * vertexHeight(east, right)
+  const b = (diagonal - z) / east
+  return p * (1 - a) + q * (a - b) + b * cornerHeight(col + 1, row)
 }
 
 // A single level quay joins the beach to the sail-shaped hotel.

@@ -4,7 +4,7 @@ import { readField } from './engine/indirect'
 import { Scene } from 'three'
 import { Fabric } from './fabric'
 import { atelier } from './atelier'
-import { church } from './church'
+import { church, crucifix } from './church'
 import { raise } from './skyline'
 import { stoneworks } from './stoneworks'
 import { quarter } from './quarter'
@@ -51,16 +51,19 @@ export async function site(meter: Meter) {
   const fabric = new Fabric()
   church(fabric, palette)
   await step(0.02)
+  // The neighbourhood needs no file and none of the sculptures. It fills the wait for them.
+  quarter(fabric, palette)
+  await step(0.05)
   const entrance = await stoneworks(await orders.portal, await orders.family)
   await step(0.12)
   const busts = await readBusts(await orders.busts)
   await sculptures
+  crucifix(fabric, palette)
   const parts = raise(fabric, palette, entrance, busts)
   while (!parts.next().done) await breathe()
   await step(0.12)
   westfront(fabric, palette)
-  quarter(fabric, palette)
-  await step(0.1)
+  await step(0.05)
   fabric.mount(scene)
   const field = await readField(await orders.field)
   await ready

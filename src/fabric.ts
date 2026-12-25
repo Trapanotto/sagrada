@@ -50,19 +50,21 @@ export function sweep(
     columns.push(k)
     if (crease && k % crease === 0 && k % sides) columns.push(k)
   }
+  const angles = columns.map((k) => (k / sides) * circle)
+  const across = angles.map(Math.cos),
+    along = angles.map(Math.sin)
   for (let j = 0; j <= segments; j++) {
     const v = j / segments,
       center = path.getPointAt(v)
-    for (const [c, k] of columns.entries()) {
-      const u = k / sides,
-        a = u * circle,
-        r = radius(v, a)
-      const p = center
-        .clone()
-        .addScaledVector(normals[j], r * Math.cos(a))
-        .addScaledVector(binormals[j], r * Math.sin(a))
-      xyz.push(...p.toArray())
-      uv.push(u * perimeter, v * length)
+    const n = normals[j],
+      b = binormals[j]
+    for (let c = 0; c < columns.length; c++) {
+      const k = columns[c],
+        r = radius(v, angles[c])
+      const s = r * across[c],
+        t = r * along[c]
+      xyz.push(center.x + n.x * s + b.x * t, center.y + n.y * s + b.y * t, center.z + n.z * s + b.z * t)
+      uv.push((k / sides) * perimeter, v * length)
       if (k === sides || columns[c + 1] === k || j === segments || cut?.(j, k)) continue
       const i = j * columns.length + c,
         q = i + columns.length

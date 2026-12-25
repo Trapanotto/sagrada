@@ -1,3 +1,4 @@
+import { freeMouse } from './mouse.mjs'
 import puppeteer from 'puppeteer-core'
 import { preview } from 'vite'
 import { existsSync } from 'node:fs'
@@ -13,6 +14,7 @@ const browser = await puppeteer.launch({
 const server = await preview({ preview: { port: 0, host: '127.0.0.1' } })
 try {
   const page = await browser.newPage()
+  await freeMouse(page)
   const errors = []
   page.on('pageerror', (e) => {
     errors.push(e.message)

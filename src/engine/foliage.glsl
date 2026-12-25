@@ -10,6 +10,8 @@ void bladeSurface(vec2 coords, inout vec3 albedoLeaf,inout vec3 normalLeaf,inout
     vec2 q=vec2(coords.x-3.*group,coords.y);
     float x=abs(q.x),v=clamp(q.y,0.,1.);
     float aa=clamp(length(fwidth(q)),.0008,.52);
+    // On the card of a distant tree every leaf is far below a pixel.
+    if(card.z>0.)aa=.52;
     float crisp=1.-smoothstep(.064,.28,aa);
     float seed=lotNoise(floor(16.*pivot.xz));
     float stain=field2(q*vec2(4.,7.)+pivot.xz);
@@ -27,7 +29,7 @@ void bladeSurface(vec2 coords, inout vec3 albedoLeaf,inout vec3 normalLeaf,inout
         // the serrations. Distances are in fractions of the leaf length.
         vec2 p=vec2(x/1.93,q.y);
         bool underside=dot(N0,normalLeaf)<0.;
-        float pixel=max(.00017,length(fwidth(p))*.67);
+        float pixel=card.z>0.?.2:max(.00017,length(fwidth(p))*.67);
         float speck=field2(point.xz*2.57+point.y*.581);
         float age=clamp(seed*.28+.72*speck,0.,1.);
         vec2 a=vec2(.444,.745),b=vec2(.513,.32);

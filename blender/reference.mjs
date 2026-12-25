@@ -1,3 +1,4 @@
+import { freeMouse } from '../tests/mouse.mjs'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { appendFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
@@ -53,6 +54,7 @@ try {
     ].find((p) => p && existsSync(p)),
   })
   const page = await browser.newPage()
+  await freeMouse(page)
   page.on('console', (msg) => {
     if (msg.type() === 'error') console.error(msg.text())
   })

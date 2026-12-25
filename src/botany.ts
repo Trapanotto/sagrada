@@ -2,7 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { circle, sweep, seed, vec, distantGeometry, type Fabric, type XYZ } from './fabric'
 import type { Palette } from './atelier'
-import { light } from './quality'
+import { light, quality } from './quality'
 
 const { sin, cos, PI } = Math
 const up = vec(0, 1, 0)
@@ -53,27 +53,43 @@ export class Blades {
     this.triangles.push(a, b, c, b, d, c)
     this.simple.push(a, b, c, b, d, c)
   }
-  /** For phones: every second leaf stays and grows, so that the crown keeps its body. */
-  private thin(far: T.BufferGeometry) {
+  /** One leaf of the distant shape. It may be left out from further away. */
+  leaf(...faces: number[]) {
+    this.leaves.push([this.simple.length, faces.length])
+    this.simple.push(...faces)
+  }
+  private leaves: [number, number][] = []
+  /** One leaf in `keep` stays and grows, so that the crown keeps its body with fewer triangles. */
+  private thin(keep: number) {
+    const far = this.distant()
     const kept: number[] = [],
       place = this.xyz.slice()
-    let leaf = 0
-    for (let i = 0; i < this.simple.length; i += 6) {
-      const quad = this.simple.slice(i, i + 6)
-      if (quad.every((v) => !this.uv[v * 2])) {
-        kept.push(...quad)
-        continue
-      }
-      if (leaf++ % 2) continue
-      kept.push(...quad)
-      const corners = [...new Set(quad)]
+    const grow = Math.sqrt(keep)
+    let end = 0
+    this.leaves.forEach(([from, size], i) => {
+      kept.push(...this.simple.slice(end, from))
+      end = from + size
+      if (i % keep) return
+      const leaf = this.simple.slice(from, end)
+      kept.push(...leaf)
+      const corners = [...new Set(leaf)]
       for (let k = 0; k < 3; k++) {
         const mid = corners.reduce((sum, v) => sum + this.xyz[v * 3 + k], 0) / corners.length
-        for (const v of corners) place[v * 3 + k] = mid + 1.42 * (this.xyz[v * 3 + k] - mid)
+        for (const v of corners) place[v * 3 + k] = mid + grow * (this.xyz[v * 3 + k] - mid)
       }
-    }
+    })
+    kept.push(...this.simple.slice(end))
     far.setAttribute('position', new T.Float32BufferAttribute(place, 3))
     far.setIndex(kept)
+    return far
+  }
+  private distant() {
+    const far = new T.BufferGeometry()
+    far.setAttribute('position', new T.Float32BufferAttribute(this.xyz, 3))
+    far.setAttribute('color', new T.Float32BufferAttribute(this.tint, 3))
+    if (this.uv.some((u) => u !== 0)) far.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2))
+    far.setIndex(this.simple)
+    return far
   }
   geometry(name: string, detail = 52, cell?: number) {
     const g = new T.BufferGeometry()
@@ -85,13 +101,20 @@ export class Blades {
     g.name = name
     g.userData.detail = detail
     if (cell) g.userData.cell = cell
-    const far = new T.BufferGeometry()
-    for (const [key, attr] of Object.entries(g.attributes)) if (key !== 'normal') far.setAttribute(key, attr)
-    far.setIndex(this.simple)
-    if (light && name.startsWith('Krone')) this.thin(far)
-    far.computeVertexNormals()
-    far.name = name
+    const far = light && name.startsWith('Krone') ? this.thin(2) : this.distant()
     distantGeometry.set(g, far)
+    const shapes = [far]
+    if (this.leaves.length) {
+      // From across the square a leaf is a few pixels. Half as many, larger ones look the same.
+      const last = this.thin(light && name.startsWith('Krone') ? 4 : 2)
+      far.userData.detail = (light ? 38 : 27) * quality.detail
+      distantGeometry.set(far, last)
+      shapes.push(last)
+    }
+    for (const shape of shapes) {
+      shape.computeVertexNormals()
+      shape.name = name
+    }
     return g
   }
 }
@@ -252,6 +275,7 @@ function planeBlade(
       return add(s * v * p[0], v * p[1], fold, 0.967 + 0.142 * v, tired && i === 4)
     })
   const axis = rib(peak, 1)
+  const outline: number[] = []
   for (const s of [-1, 1]) {
     const basal = rib(lower, s),
       lateral = rib(upper, s)
@@ -301,13 +325,14 @@ function planeBlade(
     }
     // Retain the notches between lobes in silhouette even at middle distance.
     const boundary = [basal[4], valley1, lateral[4], valley2, axis[4]]
-    for (let k = 0; k < 4; k++) {
-      const a = boundary[k],
-        b = boundary[k + 1]
-      if (s > 0) leaves.simple.push(stalk, a, b)
-      else leaves.simple.push(stalk, b, a)
+    for (let k = 1; k < boundary.length; k++) {
+      const a = boundary[k - 1],
+        b = boundary[k]
+      if (s > 0) outline.push(stalk, a, b)
+      else outline.push(stalk, b, a)
     }
   }
+  leaves.leaf(...outline)
 }
 
 // Plane shoots are built with gravity along -Y. A shoot is yawed towards a

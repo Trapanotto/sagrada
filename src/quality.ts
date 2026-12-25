@@ -1,20 +1,80 @@
-import { cardName, modest } from './card'
+import { cardName, modest, strength } from './card'
 
 /**
- * Two settings. Phones, tablets and computers with little memory or a graphics
- * unit built into the processor get the light one: the same building and light, with fewer pixels, samples and triangles.
- * `?qualitaet=leicht` or `?qualitaet=hoch` overrides the choice.
+ * Four settings of the same building and light, from phone to large graphics card.
+ * `?qualitaet=leicht`, `mittel`, `hoch` or `ultra` overrides the choice.
  */
-const page = typeof location === 'undefined' ? '' : location.search
-const wish = new URLSearchParams(page).get('qualitaet')
+export const tiers = ['leicht', 'mittel', 'hoch', 'ultra'] as const
+export type Tier = (typeof tiers)[number]
+/** What the device tells about itself. Speed 1 is an RTX 3080, NaN is unknown. */
+export type Device = { name: string; speed: number; memory: number; touch: boolean }
+/** The best setting that should hold sixty pictures a second. */
+export function advise({ name, speed, memory, touch }: Device): Tier {
+  if (memory < 4) return 'leicht'
+  if (Number.isNaN(speed)) return touch || modest(name) ? 'leicht' : 'hoch'
+  // A phone gets warm and slows down. It has to show more than it needs at first.
+  if (touch) return speed < 0.06 ? 'leicht' : 'mittel'
+  if (speed < 0.045) return 'leicht'
+  // Units built into the processor share its memory, which this test does not see.
+  if (speed < 0.12 || modest(name)) return 'mittel'
+  return speed < 0.75 ? 'hoch' : 'ultra'
+}
+
+const wish = new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('qualitaet')
 const memory = typeof navigator === 'undefined' ? 8 : ((navigator as { deviceMemory?: number }).deviceMemory ?? 8)
 /** Fingers are the main way to point. A laptop with a touch screen keeps the mouse. */
 export const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
-export const light = wish === 'leicht' || (wish !== 'hoch' && (touch || memory < 4 || modest(cardName())))
+
+type Memory = { card?: string; speed?: number; tooMuch?: Tier; when?: number }
+function recall(): Memory {
+  try {
+    return JSON.parse(localStorage.getItem('leistung') ?? '{}') ?? {}
+  } catch {
+    return {}
+  }
+}
+function keep(value: Memory) {
+  try {
+    localStorage.setItem('leistung', JSON.stringify(value))
+  } catch {}
+}
+const known = (value: unknown): Tier | undefined => tiers.find((t) => t === value)
+/** What the visitor has chosen for this browser, if anything. */
+export function chosen() {
+  try {
+    return known(localStorage.getItem('stufe'))
+  } catch {
+    return
+  }
+}
+const month = 30 * 24 * 3600e3
+function measure(): Tier {
+  if (typeof document === 'undefined') return 'hoch'
+  const name = cardName()
+  const old = recall()
+  const same = old.card === name ? old : {}
+  // A busy computer measures too low. The best result of all visits counts.
+  const speed = Math.max(strength(), same.speed ?? 0)
+  const fresh = same.when && Date.now() - same.when < month
+  keep({ card: name, speed, ...(fresh && { tooMuch: same.tooMuch, when: same.when }) })
+  const best = advise({ name, speed, memory, touch })
+  const limit = fresh ? tiers.indexOf(same.tooMuch!) - 1 : Infinity
+  return tiers[Math.max(0, Math.min(tiers.indexOf(best), limit))]
+}
+const own = known(wish) ?? chosen()
+export const tier: Tier = own ?? measure()
+/** This setting has turned out to be too much. The next visit begins one lower. */
+export function overstrained() {
+  if (!own && tier !== tiers[0]) keep({ ...recall(), tooMuch: tier, when: Date.now() })
+}
+/** Smaller textures and simpler trees. */
+export const light = tier === 'leicht' || tier === 'mittel'
 
 const high = {
   /** Most pixels of the finished picture. */
   pixels: 8300000,
+  /** Leave out what a phone or a weak laptop can do without. */
+  thrifty: false,
   shadow: 4096,
   anisotropy: 8,
   /** Relative size at which shapes change to a coarser version. */
@@ -22,6 +82,8 @@ const high = {
   mirror: 0.54,
   mirrorDetail: 0.6,
   dust: 57000,
+  /** Where the trees along the streets turn into pictures of trees, in metres. */
+  trees: 90,
   /** How far blades of grass stand around the visitor, in metres. */
   turf: 12,
   /** How far the eye may move, in metres and radians, before objects are chosen anew. */
@@ -30,31 +92,72 @@ const high = {
   /** Leaves, water and lifts record their own movement for a sharper picture. */
   moves: true,
   motionBlur: true,
-  /** Sizes of the scene picture to fall back to, as shares of the finished one. */
-  shares: [1, 0.84, 0.7, 0.58],
-  /** Average frame time in milliseconds that calls for a smaller picture. */
+  /** What gives way when the graphics card cannot keep up, see pace.ts. */
+  steps: [
+    { share: 1, soft: 1, detail: 1, contact: 90 },
+    { share: 1, soft: 0.8, detail: 0.72, contact: 45 },
+    { share: 1, soft: 0.65, detail: 0.5, contact: 25 },
+    { share: 0.92, soft: 0.6, detail: 0.45, contact: 20 },
+    { share: 0.85, soft: 0.6, detail: 0.4, contact: 15 },
+    { share: 0.7, soft: 0.5, detail: 0.4, contact: 15 },
+  ],
+  /** Average frame time in milliseconds that calls for the next step. */
   slow: 17.6,
   roomy: 13,
   /** Settings of the shaders. */
   defines: { LAMPS: 24, SLICES: 2, STEPS: 4, CONTACT: 10, MARCH: 26 },
 }
-export const quality: typeof high = light
-  ? {
-      pixels: 1500000,
-      shadow: 2048,
-      anisotropy: 4,
-      detail: 0.2,
-      mirror: 0.4,
-      mirrorDetail: 0.25,
-      dust: 16000,
-      turf: 0,
-      stride: 0.8,
-      turn: 0.12,
-      moves: false,
-      motionBlur: false,
-      shares: [1, 0.85, 0.72, 0.6, 0.5],
-      slow: 21,
-      roomy: 15,
-      defines: { LAMPS: 8, SLICES: 1, STEPS: 3, CONTACT: 6, MARCH: 14 },
-    }
-  : high
+const low: typeof high = {
+  // Full HD on a laptop, and more than the eye resolves on a phone.
+  pixels: touch ? 2600000 : 3200000,
+  thrifty: true,
+  shadow: 2048,
+  anisotropy: 4,
+  detail: 0.2,
+  mirror: 0.34,
+  mirrorDetail: 0.25,
+  dust: 16000,
+  trees: 60,
+  turf: 0,
+  stride: 0.8,
+  turn: 0.12,
+  moves: true,
+  motionBlur: false,
+  steps: [
+    { share: 1, soft: 1, detail: 1, contact: 60 },
+    { share: 1, soft: 0.8, detail: 0.85, contact: 25 },
+    { share: 1, soft: 0.65, detail: 0.72, contact: 0 },
+    { share: 0.92, soft: 0.6, detail: 0.68, contact: 0 },
+    { share: 0.85, soft: 0.6, detail: 0.65, contact: 0 },
+    { share: 0.7, soft: 0.6, detail: 0.65, contact: 0 },
+  ],
+  slow: 21,
+  roomy: 15,
+  defines: { LAMPS: 8, SLICES: 1, STEPS: 3, CONTACT: 6, MARCH: 14 },
+}
+/** A laptop with a small graphics card, or a fast phone. */
+const middle: typeof high = {
+  ...low,
+  shadow: 3072,
+  anisotropy: 8,
+  detail: 0.4,
+  mirror: 0.42,
+  mirrorDetail: 0.4,
+  dust: 30000,
+  trees: 72,
+  turf: 6,
+  slow: 19,
+  roomy: 14,
+  defines: { LAMPS: 14, SLICES: 1, STEPS: 4, CONTACT: 8, MARCH: 18 },
+}
+const ultra: typeof high = {
+  ...high,
+  anisotropy: 16,
+  detail: 1.4,
+  mirror: 0.72,
+  mirrorDetail: 0.8,
+  trees: 118,
+  turf: 16,
+  defines: { LAMPS: 32, SLICES: 3, STEPS: 6, CONTACT: 14, MARCH: 38 },
+}
+export const quality = { leicht: low, mittel: middle, hoch: high, ultra }[tier]

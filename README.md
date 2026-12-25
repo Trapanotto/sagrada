@@ -162,7 +162,7 @@ Ein Linksklick in die Szene fängt den Mauszeiger ein. Beweg die Maus zum Umsehe
 
 Der Kreis unten links bewegt dich, ein zweiter Finger dreht den Blick. Mit zwei Fingern auf dem Bild zoomst du. Im Flug erscheinen rechts Tasten zum Steigen und Sinken.
 
-Touchgeräte, Rechner mit wenig Speicher und solche mit einer im Prozessor eingebauten Grafikeinheit starten in einer leichten Stufe mit weniger Bildpunkten, gröberen Formen und halb so großen Texturen. `?qualitaet=hoch` oder `?qualitaet=leicht` vor dem `#` der Adresse legt die Stufe selbst fest.
+Beim Start misst ein kurzer Test die Grafikkarte und wählt eine von vier Stufen: Leicht, Mittel, Hoch oder Ultra. Ist ein Gerät zu langsam, geben zuerst Spiegelungen, ferne Formen und feine Schatten nach, dann läuft das Bild gleichmäßig mit 30 Bildern pro Sekunde. War eine Stufe längere Zeit zu viel, beginnt der nächste Besuch eine tiefer. Unter „?“ lässt sich die Stufe selbst festlegen und statt „Scharf“ auch „Flüssig“ wählen. `?qualitaet=leicht`, `mittel`, `hoch` oder `ultra` vor dem `#` der Adresse gilt nur für diesen Aufruf.
 
 ## Prüfen
 

@@ -5,7 +5,8 @@ import { distantGeometry, seed, vec, circle, type Fabric } from './fabric'
 import type { Ground, Point } from './ground'
 import type { Palette } from './atelier'
 import { elevation, quay } from './land'
-import { light } from './quality'
+import { light, quality } from './quality'
+import type { Sitter } from './engine/cards'
 
 const { sin, cos, PI, min, max } = Math
 const up = vec(0, 1, 0)
@@ -690,6 +691,42 @@ export function streetTrees(ground: Ground, palette: Palette) {
       }
     })
   })
+  // Beyond the last shadow a tree is one card with its picture.
+  const material = leafMaterial.clone()
+  const size: [number, number] = light ? [96, 128] : [128, 160]
+  const grove = { material, views: light ? 16 : 24, size, sitters: [] as Sitter[] }
+  const cards = Array.from({ length: 4 }, (_, id) => {
+    const { bark, crown } = model(id)[1]
+    let half = 0,
+      low = 0,
+      high = 0
+    for (const { array } of [bark.attributes.position, crown.attributes.position])
+      for (let i = 0; i < array.length; i += 3) {
+        half = max(half, Math.hypot(array[i], array[i + 2]))
+        low = min(low, array[i + 1])
+        high = max(high, array[i + 1])
+      }
+    // A margin keeps the neighbours on the sheet apart.
+    half *= 1.05
+    high += 0.04 * (high - low)
+    grove.sitters.push({ parts: [
+        // The photographed bark, averaged. The leaves lose the blue of a sky they mostly do not see.
+        { shape: bark, stain: [0.2, 0.14, 0.08] },
+        { shape: crown, stain: [1.12, 1, 0.74] },
+      ],
+      half, low, high })
+    const g = new T.BufferGeometry()
+    g.name = 'Allee / Ansicht ' + id
+    const top = (id + 1) / 8,
+      foot = id / 8
+    const at = (values: number[], n: number) => new T.Float32BufferAttribute(values, n)
+    g.setAttribute('position', at([-half, low, 0, half, low, 0, half, high, 0, -half, high, 0], 3))
+    g.setAttribute('normal', at([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3))
+    g.setAttribute('uv', at([0, foot, 1, foot, 1, top, 0, top], 2))
+    g.setAttribute('color', at(Array(12).fill(1), 3))
+    g.setIndex([0, 1, 2, 0, 2, 3])
+    return pool(g, material, 512)
+  })
   const bed = treePit()
   const soil = pool(bed.soil, palette.litter, 256)
   const rings = pool(bed.ring, palette.granite, 256)
@@ -719,14 +756,16 @@ export function streetTrees(ground: Ground, palette: Palette) {
   // Stable order and level selection are functions of world position. A
   // return journey reuses the same silhouette regardless of the camera path.
   let lastX = Infinity,
-    lastZ = Infinity
+    lastZ = Infinity,
+    lastHeight = 0
   const yaw = new T.Matrix4(),
     scale = vec(1, 1, 1)
   function place(mesh: T.InstancedMesh) {
     if (mesh.count < mesh.instanceMatrix.count) mesh.setMatrixAt(mesh.count++, yaw)
   }
-  function update(x: number, z: number) {
-    if (Math.hypot(x - lastX, z - lastZ) < 1.85) return
+  function update(x: number, z: number, height: number) {
+    if (Math.hypot(x - lastX, z - lastZ, height - lastHeight) < 1.85) return
+    lastHeight = height
     lastX = x
     lastZ = z
     const treesInRange = []
@@ -757,8 +796,12 @@ export function streetTrees(ground: Ground, palette: Palette) {
         .makeRotationY(phase)
         .scale(scale.set(width, h, width * (0.895 + 0.21 * rand())))
         .setPosition(u, y, v)
-      place(variant.wood)
-      place(variant.leaves)
+      // From high above the crown would show its side. There the shapes stay.
+      if (distance > quality.trees && height < 0.42 * distance) place(cards[id])
+      else {
+        place(variant.wood)
+        place(variant.leaves)
+      }
       if (
         distance < 99 &&
         Math.abs(elevation(u + 0.79, v) - elevation(u - 0.79, v)) < 0.15 &&
@@ -790,5 +833,5 @@ export function streetTrees(ground: Ground, palette: Palette) {
       mesh.computeBoundingSphere()
     }
   }
-  return { meshes, update }
+  return { meshes, update, grove }
 }

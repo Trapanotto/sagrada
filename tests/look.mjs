@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 // Begin at the east forecourt with reduced motion so the view is independent
-// of footsteps. Use native Chrome input for the lock and mouse deltas.
+// of footsteps. Mouse deltas are native, the lock is the stand-in of mouse.mjs.
 export async function checkMouseLook(page) {
   const { width, height } = page.viewport()
   const x = Math.floor(width / 2),

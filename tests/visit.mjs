@@ -1,6 +1,7 @@
 import puppeteer from 'puppeteer-core'
 import { watchCamera, checkFlight } from './flight.mjs'
 import { checkMouseLook } from './look.mjs'
+import { freeMouse } from './mouse.mjs'
 import { checkCity } from './city.mjs'
 import { preview } from 'vite'
 import { mkdirSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -32,6 +33,7 @@ const server = await preview({ preview: { port: 0, host: '127.0.0.1' } })
 try {
   const page = await browser.newPage(),
     issues = []
+  await freeMouse(page)
   await page.evaluateOnNewDocument(watchCamera)
   page.on('request', (req) => {
     if (model.test(req.url()) || req.url().includes('/models/')) issues.push(req.url())

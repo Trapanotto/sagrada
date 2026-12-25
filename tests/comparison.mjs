@@ -1,3 +1,4 @@
+import { freeMouse } from './mouse.mjs'
 import puppeteer from 'puppeteer-core'
 import { existsSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -12,6 +13,7 @@ const browser = await puppeteer.launch({
 })
 try {
   const page = await browser.newPage()
+  await freeMouse(page)
   await page.setViewport({ width: 1180, height: 900 })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))

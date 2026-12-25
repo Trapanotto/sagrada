@@ -67,7 +67,7 @@ function blade(
   if (light > (broad ? 0.696 : 0.667)) {
     const left = mesh.vertex(point(0.366, broad ? -1.133 : -1.074, -0.093), c, light * 0.797, 5, 0.366)
     const right = mesh.vertex(point(0.496, broad ? 1.126 : 1.067, -0.134), c, light * 0.911, 7, 0.496)
-    mesh.simple.push(r, left, right, right, left, tip)
+    mesh.leaf(r, left, right, right, left, tip)
   }
   for (const s of [-1, 1]) {
     const w = s * (0.934 + s * bend * 0.249)

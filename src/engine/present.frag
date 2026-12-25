@@ -2,6 +2,7 @@
 in vec2 st;
 out vec4 result;
 uniform sampler2D frame;
+uniform float crisp;
 void main(){
     ivec2 p=ivec2(gl_FragCoord.xy),top=textureSize(frame,0)-1;
     vec3 c=texelFetch(frame,p,0).rgb;
@@ -11,7 +12,7 @@ void main(){
     vec3 e=texelFetch(frame,clamp(p-ivec2(0,1),ivec2(0),top),0).rgb;
     vec3 low=min(c,min(min(a,b),min(d,e))),high=max(c,max(max(a,b),max(d,e)));
     vec3 room=sqrt(clamp(min(low,1.-high)/max(high,.001),0.,1.));
-    vec3 k=-.13*room;
+    vec3 k=-crisp*room;
     vec3 sharp=(c+k*(a+b+d+e))/(1.+4.*k);
     float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
     result=vec4(clamp(sharp,low,high)+grain*.009,1.);

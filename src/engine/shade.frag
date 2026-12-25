@@ -6,7 +6,7 @@ out vec4 result;
 uniform sampler2D frame,depth;
 uniform vec2 pixel,extent;
 uniform vec3 sunView;
-uniform float nearClip,farClip,turn;
+uniform float nearClip,farClip,turn,reach;
 float metres(float d){
     return nearClip/(1.-d*(1.-nearClip/farClip));
 }
@@ -76,7 +76,7 @@ void main(){
     // A short walk towards the sun closes the gap that shadow maps leave
     // under mouldings, railings and leaves.
     float blocked=0.;
-    if(share>.02&&p.z<90.){
+    if(share>.02&&p.z<reach){
         float length_=clamp(p.z*.022,.09,.75);
         vec3 start=p+n*(.0025+p.z*.0011);
         const int steps=CONTACT;
@@ -94,7 +94,7 @@ void main(){
                 break;
             }
         }
-        blocked*=1.-smoothstep(60.,90.,p.z);
+        blocked*=1.-smoothstep(reach*.67,reach,p.z);
     }
     result=vec4(mix(1.,open,fade),1.-blocked,0.,1.);
 }

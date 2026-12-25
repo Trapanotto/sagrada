@@ -203,6 +203,44 @@ dialog {
   padding: 34px;
   max-height: 90vh;
 }
+#picture {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 18px 0;
+}
+#picture button {
+  display: block;
+  height: auto;
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.4;
+  border: var(--line);
+  border-radius: 12px;
+}
+#tiers {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+#tier {
+  color: inherit;
+  background: #2c2822;
+  border: var(--line);
+  border-radius: 12px;
+  padding: 9px 12px;
+  font: inherit;
+}
+#picture b {
+  display: block;
+  font-size: 15px;
+}
+#picture button[aria-pressed='true'] {
+  color: var(--gold);
+  background: #ffe8bd25;
+}
 dialog:has(#instructions:not([hidden])) {
   width: min(94vw, 530px);
 }

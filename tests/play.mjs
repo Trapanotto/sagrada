@@ -1,3 +1,4 @@
+import { freeMouse } from './mouse.mjs'
 // Sits down at the organ and plays it with keys, pointer and score.
 import puppeteer from 'puppeteer-core'
 import { preview } from 'vite'
@@ -15,6 +16,7 @@ const server = await preview({ preview: { port: 0, host: '127.0.0.1' } })
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
 try {
   const page = await browser.newPage()
+  await freeMouse(page)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.setViewport({ width: 1280, height: 720 })

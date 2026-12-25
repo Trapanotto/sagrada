@@ -16,7 +16,10 @@ uniform highp sampler2D shelf;
 uniform bool shelved;
 uniform mat4 vp;
 // Seconds since the visit began, and whether this material bends in the wind.
+// Less than 0: a card that shows a distant tree, from as many sides as the number says.
 uniform float clock,sway;
+uniform vec3 eye;
+out vec3 card;
 invariant gl_Position;
 out vec3 point,N0,albedo;
 out vec2 uv;
@@ -46,9 +49,19 @@ void main(){
     N0=normalize(basis*(normal/max(scale2,vec3(1.e-10))));
     vec3 rest=world.xyz;
     if(sway>0.)world.xyz+=breeze(rest,model[3].xyz,tex.x,clock);
+    card=vec3(0.);
+    if(sway<0.){
+        // Turn the card to the eye and take the picture made from this side of the tree.
+        vec2 to=normalize(eye.xz-model[3].xz+vec2(1.e-4,0.));
+        float a=atan(dot(to,normalize(model[2].xz)),dot(to,normalize(model[0].xz)))/6.2831853;
+        float side=mod(floor(a*-sway+.5),-sway);
+        world.xyz=model[3].xyz+vec3(to.y,0.,-to.x)*position.x*sqrt(scale2.x)+vec3(0.,position.y*sqrt(scale2.y),0.);
+        card=vec3((side+tex.x)/-sway,tex.y,1.);
+    }
     point=world.xyz;
     pivot=model[3].xyz;
-    uv=tex;
+    // One place on a leaf stands for all of them.
+    uv=sway<0.?vec2(18.7,.5):tex;
     albedo=pigment;
     gl_Position=vp*world;
     drift=vec2(0.);

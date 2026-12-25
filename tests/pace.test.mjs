@@ -1,0 +1,73 @@
+import { createServer } from 'vite'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+const vite = await createServer({
+  optimizeDeps: { noDiscovery: true, include: [] },
+  server: { middlewareMode: true, hmr: false },
+  appType: 'custom',
+})
+const { pacemaker } = await vite.ssrLoadModule('/src/pace.ts')
+const { quality, advise } = await vite.ssrLoadModule('/src/quality.ts')
+await vite.close()
+
+/** A device whose full picture takes `cost` ms, seen for some seconds on a display with 60 beats. */
+function watch(pace, cost, seconds) {
+  const seen = []
+  for (let i = 0; i < seconds; i++) {
+    const at = quality.steps.indexOf(pace.step)
+    const work = cost(i) * pace.step.share ** 2 * (1 - 0.08 * Math.min(at, 2))
+    const time = Math.max(work, pace.even ? 33.4 : 16.7)
+    pace.judge(time, 1)
+    seen.push({ share: pace.step.share, even: pace.even, at: quality.steps.indexOf(pace.step) })
+  }
+  return seen
+}
+
+test('a fast device keeps everything', () => {
+  const seen = watch(pacemaker(quality, true), () => 9, 120)
+  assert.ok(seen.every((s) => s.at === 0 && !s.even))
+})
+test('a sharp picture stays whole at thirty pictures a second', () => {
+  const seen = watch(pacemaker(quality, true), () => 30, 300)
+  assert.ok(seen.every((s) => s.share === 1))
+  assert.ok(seen.filter((s) => s.even).length > 240)
+})
+test('a sharp picture never loses more than fifteen percent of its width', () => {
+  const seen = watch(pacemaker(quality, true), () => 200, 600)
+  assert.ok(Math.min(...seen.map((s) => s.share)) >= 0.85)
+})
+test('a fluid picture may shrink and does not wait for every second beat', () => {
+  const seen = watch(pacemaker(quality, false), () => 30, 120)
+  assert.ok(seen.every((s) => !s.even))
+  assert.ok(seen.at(-1).share < 0.85)
+})
+test('after a short jam the picture recovers', () => {
+  for (const sharp of [true, false]) {
+    const seen = watch(pacemaker(quality, sharp), (i) => (i < 6 ? 90 : 9), 400)
+    assert.equal(seen.at(-1).at, 0)
+    assert.equal(seen.at(-1).even, false)
+  }
+})
+test('changing to a sharp picture brings all pixels back at once', () => {
+  const pace = pacemaker(quality, false)
+  watch(pace, () => 40, 60)
+  pace.prefer(true)
+  assert.equal(pace.step.share, 1)
+})
+
+test('every device gets a setting that suits it', () => {
+  const device = (name, speed, more = {}) => advise({ name, speed, memory: 8, touch: false, ...more })
+  assert.equal(device('NVIDIA GeForce RTX 3080', 1), 'ultra')
+  assert.equal(device('NVIDIA GeForce GTX 1060', 0.15), 'hoch')
+  assert.equal(device('Intel(R) Iris(R) Xe Graphics', 0.07), 'mittel')
+  assert.equal(device('Intel(R) UHD Graphics 620', 0.014), 'leicht')
+  // The processor's own graphics never get the large textures, however fast they calculate.
+  assert.equal(device('Intel(R) Arc(TM) Graphics', 0.2), 'mittel')
+  assert.equal(device('Adreno (TM) 750', 0.12, { touch: true }), 'mittel')
+  assert.equal(device('Mali-G57', 0.02, { touch: true }), 'leicht')
+  assert.equal(device('NVIDIA GeForce RTX 3080', 1, { memory: 2 }), 'leicht')
+  // Without a measurement the name decides, as before.
+  assert.equal(device('Mali-G57', NaN, { touch: true }), 'leicht')
+  assert.equal(device('NVIDIA GeForce RTX 3080', NaN), 'hoch')
+})
