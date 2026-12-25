@@ -106,6 +106,7 @@
       <div id="tip"><span class="for-mouse">Ins Bild klicken zum Umsehen &nbsp; · &nbsp; WASD zum Gehen</span><span class="for-touch">Ziehen zum Umsehen &nbsp; · &nbsp; Kreis zum Gehen</span></div>
       <div id="look-tip">WASD bewegen &nbsp; · &nbsp; C Karte &nbsp; · &nbsp; Esc Maus freigeben</div>
     </main>
+    <button id="minimap" hidden tabindex="-1" aria-label="Kleine Karte, öffnet die große" title="Karte öffnen (C) · ausblenden (V)"></button>
     <div id="landing-hint" role="status" hidden></div>
     <dialog aria-label="Besuch planen">
       <button id="close" aria-label="Schließen">×</button>
@@ -120,7 +121,7 @@
           <button data-h="-18">Metro &amp; Kanal</button>
         </div>
         <div class="map-frame">
-          <svg id="plan" aria-hidden="true"></svg>
+          <svg id="plan" class="plan" aria-hidden="true"></svg>
           <div id="map-destinations" role="group" aria-label="Direkt zu einem Ort"></div>
           <div id="map-note" role="status" hidden></div>
         </div>
@@ -221,6 +222,8 @@
           <dd>Oben auf den Hinweis tippen</dd>
         </dl>
         <dl class="for-mouse">
+          <dt>Kleine Karte ein und aus</dt>
+          <dd>V</dd>
           <dt>Details vergrößern</dt>
           <dd>Mausrad</dd>
           <dt>Frei umsehen</dt>

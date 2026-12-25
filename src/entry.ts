@@ -16,7 +16,7 @@ import { walkingPad } from './touch'
 import { engine, preparePrograms } from './engine/render'
 import { bridge, floorBelow, gallery, landing, offRailing, upperStep } from './levels'
 import { elevation, onLand } from './land'
-import { atlas } from './atlas'
+import { atlas, minimap } from './atlas'
 import { lowerGoals, sites, lowerLanding, belowName, shafts, portalZ } from './below'
 import { landingPoint, streetHeading } from './teleport'
 import type { Organist } from './organ/play'
@@ -570,6 +570,7 @@ async function open() {
   }
   start.onclick = arrive
   const showCity = atlas(fabric.bounds, jumpTo)
+  const nearbyPlan = minimap(() => panel('atlas'))
   const panel = (section: 'places' | 'instructions' | 'selection' | 'foot' | 'atlas' = 'places') => {
     look.release()
     if (guided) takeControl()
@@ -833,6 +834,10 @@ async function open() {
     if (e.code === 'KeyM') panel()
     if (e.code === 'KeyC') return panel('atlas')
     if (e.code === 'KeyG') panel('selection')
+    if (e.code === 'KeyV') {
+      nearbyPlan.toggle()
+      dirty = true
+    }
     if (e.key.toLowerCase() === 'z') runDay(lapse === undefined)
     if (e.code === 'KeyP') step(-1)
     if (e.code === 'KeyN') step(1)
@@ -1063,7 +1068,10 @@ async function open() {
     welcome()
     last = now
     if (pipeline.organ.advance(dt)) dirty = true
-    if (dirty) organ?.follow()
+    if (dirty) {
+      organ?.follow()
+      nearbyPlan.follow(p.x, p.z, camera.rotation.y, level)
+    }
     const still = reducedMotion.matches
     if (dirty) settling = 40
     if (dirty || !still || settling > 0) {

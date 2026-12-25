@@ -87,6 +87,54 @@ const plans: Plan[] = [
   },
 ]
 
+const deckAt = (level: number) => (level >= 0 ? 0 : level < -14 ? -18 : -10)
+
+/** A small round plan that keeps the visitor in the middle. North stays up, as on the large one. */
+export function minimap(open: () => void) {
+  const frame = document.getElementById('minimap') as HTMLButtonElement
+  frame.innerHTML = `<svg class="plan" aria-hidden="true"></svg>
+    <svg class="pointer" viewBox="-84 -84 168 168" aria-hidden="true"><path d="M0 0L-17-31Q0-42 17-31Z"/><circle r="6"/></svg>`
+  const [drawing, pointer] = frame.querySelectorAll('svg')
+  frame.onclick = open
+  let shown: Plan | undefined,
+    wanted = true,
+    before = ''
+  try {
+    wanted = localStorage.getItem('karte') !== 'aus'
+  } catch {}
+  return {
+    toggle() {
+      wanted = !wanted
+      before = ''
+      if (!wanted) frame.hidden = true
+      try {
+        localStorage.setItem('karte', wanted ? 'an' : 'aus')
+      } catch {}
+    },
+    follow(x: number, z: number, yaw: number, level: number) {
+      if (!wanted) return
+      const now = [x.toFixed(1), z.toFixed(1), yaw.toFixed(2), deckAt(level)].join()
+      if (now === before) return
+      before = now
+      const plan = plans.find((p) => p.h === deckAt(level))!
+      const [left, top, w, d] = plan.box
+      // Far from the basilica there is nothing to show.
+      frame.hidden = x < left || x > left + w || z < top || z > top + d
+      if (frame.hidden) return
+      const scale = plan.h ? 2 : 1.5
+      if (plan !== shown) {
+        shown = plan
+        drawing.setAttribute('viewBox', plan.box.join(' '))
+        drawing.style.width = w * scale + 'px'
+        drawing.style.height = d * scale + 'px'
+        drawing.innerHTML = plan.art
+      }
+      drawing.style.transform = `translate(${((left - x) * scale).toFixed(1)}px, ${((top - z) * scale).toFixed(1)}px)`
+      pointer.style.transform = `rotate(${-yaw}rad)`
+    },
+  }
+}
+
 export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
   const byId = (id: string) => document.getElementById(id)!
   const map = byId('plan') as unknown as SVGSVGElement
@@ -137,7 +185,7 @@ export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
     }
   }
   return (x: number, z: number, yaw: number, level = 0) => {
-    visitor = { x, z, yaw, h: level >= 0 ? 0 : level < -14 ? -18 : -10 }
+    visitor = { x, z, yaw, h: deckAt(level) }
     show(visitor.h)
   }
 }

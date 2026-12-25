@@ -136,6 +136,8 @@ npm run dev
 
 Ein Linksklick in die Szene fängt den Mauszeiger ein. Beweg die Maus zum Umsehen und nutze das Rad zum Zoomen. **WASD** oder die Pfeiltasten bewegen dich relativ zur Blickrichtung. **Umschalt** beschleunigt, die **Leertaste** lässt dich springen, hoch genug für das Geländer der Chorempore. **Esc** gibt den Mauszeiger frei und zeigt die Bedienung. Auch die Menüs **C** (Stadtkarte), **M** (Orte), **G** (Rundgänge) und **B** (Fußwege) geben die Maus frei. Ein weiterer Klick ins Bild aktiviert die Ego-Ansicht erneut. Auf einem Touchscreen oder bei gesperrter Maussteuerung kannst du zum Umsehen ziehen. Mit der Tastatur geht es über **IJKL**.
 
+Oben rechts zeigt eine kleine runde Karte deinen Standort und deine Blickrichtung. **V** blendet sie aus und wieder ein.
+
 **O** speichert ein Foto in hoher Auflösung ohne Bedienung.
 
 **F** schaltet den freien Flug ein. Beim Ausschalten fällst du an Ort und Stelle auf den nächsten Boden. Halte die **Leertaste** zum Steigen oder **Strg (Ctrl)** zum Sinken. Alternativ funktionieren E und Q. **R** setzt die Ansicht zurück. **H** blendet die Bedienung aus. Der Zeitregler verändert das Licht. Die Sonne ist künstlerisch eingestellt.
