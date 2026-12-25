@@ -20,20 +20,18 @@ export type Tower = { x: number; z: number; foot: number; top: number }
  * spiral lights, a ring of tall arches, and above it twelve ribs with rows of
  * sloping slabs that throw the sound of the bells down to the street.
  */
-export function bellTower(top: number, gap?: [number, number], foot = 26) {
+export function bellTower(top: number, gap?: [number, number], foot = 26, [arcade, belfry] = [43.5, 54.8]) {
   const wall = new Masonry(),
     dark = new Masonry()
   const radius = (y: number) => {
     const t = Math.max(0, (y - foot) / (top - foot))
-    return 4.04 * (1 - 0.055 * t - 0.665 * pow(t, 2.45))
+    return 4.2 * (1 - 0.04 * t - 0.42 * pow(t, 2.3))
   }
   const point = (a: number, y: number, out = 0): XYZ => {
     const r = radius(y) + out
     return [r * sin(a), y, r * cos(a)]
   }
   const open = (y: number) => !!gap && y > gap[0] - 0.01 && y < gap[1] + 0.01
-  const arcade = 45,
-    belfry = 55.5
   const bay = circle / 12
 
   // A moulding finishes the foot, where the drum leaves the roof.
@@ -121,7 +119,8 @@ export function bellTower(top: number, gap?: [number, number], foot = 26) {
     for (let k = 0; k < sections; k++) {
       const p = y0 + ((y1 - y0) * k) / sections,
         q = y0 + ((y1 - y0) * (k + 1)) / sections
-      if (open((p + q) / 2)) continue
+      // Ribs also stand before the open chamber, except where the bridge enters.
+      if (open((p + q) / 2) && (y0 < belfry || cos(a + bay / 2) > 0.6)) continue
       for (let i = 0; i + 1 < profile.length; i++) {
         const [u, d] = profile[i],
           [v, e] = profile[i + 1]
@@ -260,7 +259,7 @@ export function towerFoot(from: number) {
 export function towerCorbel(top: number) {
   const c = new Masonry()
   const n = 28
-  const line: [number, number][] = [[top + 0.1, 4.2], [top - 0.3, 4.2], [top - 0.42, 3.95], [top - 0.95, 3.55], [top - 1.05, 3.62], [top - 1.3, 3.55], [top - 1.4, 3.2], [top - 1.95, 2.65], [top - 2.05, 2.72], [top - 2.3, 2.62], [top - 2.75, 1.7]]
+  const line: [number, number][] = [[top + 0.1, 4.34], [top - 0.3, 4.34], [top - 0.42, 4.05], [top - 0.95, 3.55], [top - 1.05, 3.62], [top - 1.3, 3.55], [top - 1.4, 3.2], [top - 1.95, 2.65], [top - 2.05, 2.72], [top - 2.3, 2.62], [top - 2.75, 1.7]]
   const at = (i: number, j: number): XYZ => {
     const a = (i / n - 0.5) * PI
     return [line[j][1] * sin(a), line[j][0], line[j][1] * cos(a)]

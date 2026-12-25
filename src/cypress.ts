@@ -371,5 +371,5 @@ export function cypress(f: Fabric, m: Palette, p: (x: number, y: number, d: numb
   const near = ceramic(true)
   near.userData.detail = 25
   distantGeometry.set(near, ceramic(false))
-  f.add(m.ceramic, near, p(0, 0, 3.5), [1, 1, 1], PI / 2)
+  f.add(m.ceramic, near, p(0, 0, 3.5), [0.95, 0.76, 0.95], PI / 2)
 }

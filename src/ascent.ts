@@ -4,12 +4,12 @@ import type { Palette } from './atelier'
 
 // The two transepts are mirror images. Use a positive transverse coordinate
 // for the plans, and change its sign only in the world-space placement.
-export const towerHeight = 65
+export const towerHeight = 60
 export const stairX = 25.69,
-  stairZ = -64.4,
-  stairTurns = 16.5
+  stairZ = -67.5,
+  stairTurns = 15.5
 export const liftX = 25.75,
-  liftZ = -55.6
+  liftZ = -52.5
 const pitch = towerHeight / (stairTurns * circle)
 const perTurn = 24,
   steps = perTurn * stairTurns
@@ -30,14 +30,14 @@ function threshold(u: number, v: number) {
   return v >= -1e-6 && u >= inner && u <= outer
 }
 const shaftHalfWidth = 1.56,
-  shaftFront = -57.01,
-  shaftBack = -54.19
+  shaftFront = -53.91,
+  shaftBack = -51.09
 function inShaft(x: number, z: number) {
   return abs(abs(x) - liftX) < shaftHalfWidth && z > shaftFront && z < shaftBack
 }
 export function onBridge(x: number, z: number) {
   const X = abs(x)
-  if (X <= 24.15 || X >= 28.15 || z <= -66.82 || z >= -53.18) return false
+  if (X <= 24.15 || X >= 28.15 || z <= -69.92 || z >= -50.08) return false
   if (inShaft(x, z)) return false
   const u = X - stairX,
     v = z - stairZ
@@ -75,7 +75,7 @@ export function towerStep(x: number, z: number, previous: number): number | null
 function slab(roof: boolean, side: number) {
   const shape = new T.Shape()
   const w = roof ? 3.75 : 2.605
-  const d = roof ? 15 : 7.4
+  const d = roof ? 15 : 10.5
   shape.moveTo(-w, -d)
   shape.lineTo(-w, d)
   shape.lineTo(w, d)
@@ -121,15 +121,16 @@ const opal = new T.MeshStandardMaterial({
 })
 function shaft(f: Fabric, m: Palette, side: number) {
   const x = liftX * side
-  const z = liftZ
+  const z = liftZ,
+    head = towerHeight + 2.9
   f.bounds.wall([x - shaftHalfWidth, x + shaftHalfWidth, shaftFront, shaftBack])
   for (const a of [-1, 1]) {
     for (const b of [-1, 1]) {
-      f.box(m.iron, [x + 1.21 * a, 33.98, z + 1.21 * b], [0.112, 67.96, 0.112])
-      f.line(m.brass, [x + 1.241 * a, 0.03, z + 1.26 * b], [x + 1.241 * a, 67.86, z + 1.26 * b], 0.024)
+      f.box(m.iron, [x + 1.21 * a, head / 2 + 0.03, z + 1.21 * b], [0.112, head + 0.06, 0.112])
+      f.line(m.brass, [x + 1.241 * a, 0.03, z + 1.26 * b], [x + 1.241 * a, head - 0.04, z + 1.26 * b], 0.024)
     }
-    f.box(m.copper, [x + 1.192 * a, 33.95, z], [0.048, 67.9, 0.141])
-    f.line(m.iron, [x + 0.624 * a, 0, z + 1.178], [x + 0.624 * a, 67.9, z + 1.178], 0.022)
+    f.box(m.copper, [x + 1.192 * a, head / 2, z], [0.048, head, 0.141])
+    f.line(m.iron, [x + 0.624 * a, 0, z + 1.178], [x + 0.624 * a, head, z + 1.178], 0.022)
   }
   for (let j = 0; j < 4; j++) {
     const angle = (j * PI) / 2
@@ -140,7 +141,7 @@ function shaft(f: Fabric, m: Palette, side: number) {
     ]
     for (let i = 0; i < 21; i++) {
       const lower = (i * towerHeight) / 20
-      const upper = i === 20 ? 67.92 : ((i + 1) * towerHeight) / 20
+      const upper = i === 20 ? head + 0.02 : ((i + 1) * towerHeight) / 20
       const door = j === 0 && (i === 0 || i === 20)
       if (door) {
         for (const s of [-1, 1]) {
@@ -163,11 +164,11 @@ function shaft(f: Fabric, m: Palette, side: number) {
       f.jewel(m.brass, point(1.17 * sign, upper - 0.047), [0.081, 0.081, 0.081])
     }
   }
-  f.box(m.iron, [x, 67.916, z], [2.612, 0.145, 2.613])
-  f.box(m.copper, [x, 68.015, z], [2.684, 0.06, 2.684])
+  f.box(m.iron, [x, head + 0.016, z], [2.612, 0.145, 2.613])
+  f.box(m.copper, [x, head + 0.115, z], [2.684, 0.06, 2.684])
   for (const u of [-0.671, 0.671]) {
-    f.box(m.timber, [x + u, 68.246, z], [0.214, 0.43, 2.293])
-    f.line(m.iron, [x + u, 68.426, z - 0.34], [x + u, 68.426, z + 0.34], 0.254)
+    f.box(m.timber, [x + u, head + 0.346, z], [0.214, 0.43, 2.293])
+    f.line(m.iron, [x + u, head + 0.526, z - 0.34], [x + u, head + 0.526, z + 0.34], 0.254)
   }
 }
 
@@ -175,7 +176,7 @@ export function ascent(f: Fabric, m: Palette) {
   const step = wedge()
   for (const side of [-1, 1]) {
     f.add(m.ivory, slab(true, side), [26.25 * side, 30.085, -60])
-    f.add(m.blocks, slab(false, side), [26 * side, 64.4, -60])
+    f.add(m.blocks, slab(false, side), [26 * side, towerHeight - 0.6, -60])
     shaft(f, m, side)
     spiral(f, m, side, step)
   }
@@ -207,7 +208,7 @@ function spiral(f: Fabric, m: Palette, side: number, step: T.BufferGeometry) {
     const a = PI + (n * circle) / perTurn
     return [side * (stairX + r * cos(a)), rise * n + dy, stairZ + r * sin(a)]
   }
-  f.line(m.granite, [axis, 0, stairZ], [axis, 66.07, stairZ], 0.532)
+  f.line(m.granite, [axis, 0, stairZ], [axis, towerHeight + 1.07, stairZ], 0.532)
   f.solid(axis, stairZ, 0.98, 3.44)
   // A low stone return and brass handrail along the edge of the open well.
   for (let i = 0; i < steps; i++) {

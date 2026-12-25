@@ -217,9 +217,9 @@ type Cascade = 'skyline' | 'roof' | 'city' | 'basilica' | 'windows' | 'entrance'
 const porches = [new Vector3(34, 9, -60), new Vector3(-36, 15, -60), new Vector3(0, 12, 5)]
 const niches = [
   new Vector3(33.9, 15.25, -60),
-  new Vector3(34, 15.1, -50.5),
-  new Vector3(34, 15.1, -69.5),
-  ...[-13.4, -5.6, -3.9, 3.9, 5.6, 13.4].map((z) => new Vector3(34, 9.96, -60 + z)),
+  new Vector3(34, 15.1, -48),
+  new Vector3(34, 15.1, -72),
+  ...[-14.7, -8.6, -6.2, 6.2, 8.6, 14.7].map((z) => new Vector3(34, Math.abs(z) > 10 ? 7.6 : 9.96, -60 + z)),
   // The scenes of the Passion, from the pavement to the crucifixion.
   ...[-17, -7.5, 0, 7.5, 17].map((u) => new Vector3(-34, 3.7, -60 + u)),
   ...[-12.2, 0, 12.2].map((u) => new Vector3(-32.7, u ? 12.4 : 14.6, -60 + u)),

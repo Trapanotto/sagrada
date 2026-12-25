@@ -132,7 +132,7 @@ test('Alle Bodenstationen, der Chorumgang und die Zugänge im Querschiff sind ve
     walkBackAndForth(3, [0, -70], [side * 3, -70], [side * 3, -76], 4, [0, -76], [0, -81])
     // Around the organ into the ambulatory. The middle belongs to the seats.
     walkBackAndForth(3, [side * 3, -70], [side * 3, -76], [side * 5.6, -76.9], [side * 5.6, -80], [side * 7.9, -80], [side * 7.9, -84.6], [0, -84.6])
-    walkBackAndForth(3, [side * 25.75, -58.6], [side * 24.34, -61.4], [side * 24.34, -64.4])
+    walkBackAndForth(3, [side * 25.75, -58.6], [side * 24.34, -61.4], [side * 24.34, -67.5])
   }
   walkBackAndForth(7, [36.647, -60], '#palme')
   walkBackAndForth(5, [-84, -60], '#passion')
@@ -311,7 +311,7 @@ test('Die drei Reliefs besetzen die richtigen Nischen und haben gültige Oberfl�
     assert.equal(mesh.count, 1)
     const land = new T.Box3().setFromObject(mesh)
     const center = land.getCenter(new T.Vector3())
-    assert.ok(Math.abs(center.z + 60 + 9.5 * (i - 1)) < 0.15, name)
+    assert.ok(Math.abs(center.z + 60 + 12 * (i - 1)) < 0.15, name)
     assert.ok(land.min.x > 30 && land.max.x < 36 && land.min.y > 11 && land.max.y < 20, name)
     for (const attr of Object.values(mesh.geometry.attributes)) {
       assert.equal(attr.count, mesh.geometry.attributes.position.count)
@@ -346,9 +346,9 @@ test('Spirale lässt sich bis auf die Empore und zurück gehen', () => {
 })
 test('Erhöhte Wege erlauben kein Durchqueren des Geländers', () => {
   assert.equal(landing(17, -20, 17), 15.33)
-  assert.equal(landing(27, -60, 66.67), 65)
+  assert.equal(landing(27, -60, 61.67), 60)
   assert.equal(upperStep(15.4, -20, 15.33), null)
-  assert.equal(upperStep(29, -60, 65), null)
+  assert.equal(upperStep(29, -60, 60), null)
 })
 
 test('Drei Rundgänge erschließen jeden Ort der Basilika', () => {
@@ -617,10 +617,10 @@ test('Alle 342 gerichteten Verbindungen zwischen den 19 Fußzielen sind ohne Flu
     for (const leg of legs) {
       if (leg.kind === 'lift') {
         assert.equal(h, 0)
-        assert.equal(leg.h, 65)
+        assert.equal(leg.h, towerHeight)
         assert.equal(x, leg.x)
         assert.equal(z, leg.z)
-        h = 65
+        h = towerHeight
       } else {
         const next = slide(x, z, leg.x - x, leg.z - z, model.bounds, h)
         assert.ok(
@@ -639,11 +639,11 @@ test('Alle 342 gerichteten Verbindungen zwischen den 19 Fußzielen sind ohne Flu
 test('Aufzug bewegt sich nur mit geschlossenen Türen und hält an beiden Schwellen', () => {
   for (let i = 0; i <= rideTime * 60; i++) {
     const { z, height, open } = ride(i / 60)
-    if (height > 0 && height < 65) assert.equal(open, 0)
-    if (Math.abs(z + 56.8) < 0.42) assert.equal(open, 1)
+    if (height > 0 && height < towerHeight) assert.equal(open, 0)
+    if (Math.abs(z + 53.7) < 0.42) assert.equal(open, 1)
   }
   assert.equal(ride(0).height, 0)
-  assert.equal(ride(rideTime).height, 65)
+  assert.equal(ride(rideTime).height, towerHeight)
 })
 test('Kopfstudien lehnen fehlende und unvollständige Daten ab', async () => {
   await assert.rejects(() => readBusts(new Response(null, { status: 404 })), /fehlen/)
@@ -657,10 +657,10 @@ test('Auf beiden Glockenbrücken liegt zwischen letzter Stufe und Aufzug massive
   const ray = new T.Raycaster()
   for (const side of [-1, 1]) {
     const above = (x, z) => {
-      ray.set(new T.Vector3(side * x, 65.6, z), new T.Vector3(0, -1, 0))
+      ray.set(new T.Vector3(side * x, towerHeight + 0.6, z), new T.Vector3(0, -1, 0))
       return ray.intersectObjects(bridges).some((hit) => Math.abs(hit.point.y - towerHeight) < 0.002)
     }
-    for (let z = -66.81; z < -53.18; z += 0.29)
+    for (let z = -69.91; z < -50.08; z += 0.29)
       for (let x = 24.16; x < 28.15; x += 0.285) {
         if (onBridge(side * x, z)) assert.ok(above(x, z), String([side * x, z]))
       }
@@ -739,9 +739,9 @@ test('Geschlossene Schachttüren und die Geländer vor der Treppenöffnung sperr
     for (const h of [0, towerHeight]) {
       const x = side * liftX
       assert.equal(upperStep(x, liftZ, h), null)
-      assert.equal(upperStep(x, -57.01, h), h)
-      const [, stop, end] = slide(x, -59, 0, 6, model.bounds, h)
-      assert.ok(stop <= -57.01 && stop >= -57.12)
+      assert.equal(upperStep(x, -53.91, h), h)
+      const [, stop, end] = slide(x, -56, 0, 6, model.bounds, h)
+      assert.ok(stop <= -53.91 && stop >= -54.02)
       assert.equal(end, h)
       assert.equal(upperStep(side * stairX, stairZ, h), null)
       assert.equal(upperStep(side * stairX, stairZ + 1.25, h), null)

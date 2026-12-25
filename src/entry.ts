@@ -3,6 +3,7 @@ import type { XYZ } from './fabric'
 import { directory } from './directory'
 import { mouseLook } from './look'
 import { journey, tower, destinations, type Destination } from './directions'
+import { porch } from './crust'
 import { liftX, liftZ, stairTrack } from './ascent'
 import { acoustics } from './sound'
 import { Gait, enclosure } from './footfall'
@@ -333,8 +334,8 @@ async function open() {
         : offer
           ? (Math.abs(p.x) > 23 && level > 0
               ? 'Abstieg ins Querschiff'
-              : offer.height === 65
-                ? 'Aufzug ↑ 65 m'
+              : offer.height === bridge
+                ? 'Aufzug ↑ 60 m'
                 : offer.name) + '  ·  E'
           : '')
     if (passage.hidden !== !label) passage.hidden = !label
@@ -455,7 +456,7 @@ async function open() {
       const focus = new T.Vector3(
         34.1,
         detail === 1 ? 15.282 : [15.71, 15.216, 15.767][group],
-        -60 - 9.5 * (group - 1) + (detail === 2 && group === 0 ? 0.48 : 0),
+        -60 - porch * (group - 1) + (detail === 2 && group === 0 ? 0.48 : 0),
       )
       const wanted = detail === 1 ? 36 : [73, 83, 64][group]
       const shown = Math.min(wanted, 58)
@@ -1188,10 +1189,10 @@ async function open() {
     if (cityStarts[location.hash]) startInCity(location.hash)
     else if (location.hash === '#stufen' || location.hash === '#weststufen') {
       const side = location.hash === '#stufen' ? 1 : -1
-      const [x, z] = stairTrack(64.65, side)
+      const [x, z] = stairTrack(bridge - 0.35, side)
       visit(13)
-      p.set(x, 64.65 + 1.67, z)
-      camera.lookAt(side * 26.41, 64.87, -60.31)
+      p.set(x, bridge + 1.32, z)
+      camera.lookAt(side * 26.41, bridge - 0.13, -60.31)
       setFlight(false)
       markLocation('Glockenbrücke · Treppenaustritt')
     } else if (location.hash === '#turm' || location.hash === '#westturm') {

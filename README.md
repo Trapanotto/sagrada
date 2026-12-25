@@ -58,8 +58,8 @@ Der Zeitregler reicht von 7 bis 23 Uhr. Nach Sonnenuntergang leuchten Laternen, 
 **Zu Fuß** oder **B** öffnet die [Wegwahl](docs/weg.jpg) mit 14 Zielen. Wähle einen Turm, den Chor, die Empore, einen Vorplatz oder eines der beiden Teichufer. Die Führung beginnt am aktuellen Standort. **Umschalt** beschleunigt sie. **Esc** oder eine Bewegungstaste gibt dir auf einem Fußweg die Kontrolle zurück. Im Flugmodus zuerst mit **F** auf einer freien Fläche landen. **Orte** und **Rundgänge** behalten den direkten Kamerasprung.
 
 * Zum selbstständigen Erkunden im Querschiff neben dem Ost- oder Westportal an den [Aufzug](docs/lift.jpg) treten und **E** drücken. Alternativ direkt vor den Türen bei `/#turm` oder `/#westturm` starten.
-* Die [Kabine](docs/kabine.jpg) fährt im Modell 65 m nach oben. Die Fahrt dauert einschließlich Ein- und Ausstieg 23 Sekunden. **Esc** pausiert sie, **E** setzt sie fort.
-* Über den [östlichen](docs/steg.jpg) oder [westlichen Steg](docs/weststeg.jpg) zur [Treppe](docs/abstieg.jpg) gehen. **E** führt von der Brücke über 396 Stufen bis in die Kirche. Der kürzere Aufstieg auf die Chorempore verläuft über eine eigene Wendeltreppe.
+* Die [Kabine](docs/kabine.jpg) fährt im Modell 60 m nach oben. Die Fahrt dauert einschließlich Ein- und Ausstieg 23 Sekunden. **Esc** pausiert sie, **E** setzt sie fort.
+* Über den [östlichen](docs/steg.jpg) oder [westlichen Steg](docs/weststeg.jpg) zur [Treppe](docs/abstieg.jpg) gehen. **E** führt von der Brücke über 372 Stufen bis in die Kirche. Der kürzere Aufstieg auf die Chorempore verläuft über eine eigene Wendeltreppe.
 
 Die [Basilika beschreibt den Besuch der Türme](https://sagradafamilia.org/en/faqs) mit dem Aufzug nach oben und dem Abstieg zu Fuß. Besucher können zwischen [Geburts- und Passionsfassade](https://sagradafamilia.org/en/sagrada-familia-and-tower) wählen. Schachtpositionen, Höhen, Stufenzahl und Stege sind für dieses Modell entworfen. Die Turmspitzen und der zentrale Christusturm bleiben Außenansichten. Die Darstellung ist kein realer Orientierungsplan.
 

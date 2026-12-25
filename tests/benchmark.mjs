@@ -119,9 +119,12 @@ try {
           input('lostpointercapture', 900)
           canvas.setPointerCapture = old
         }
+        // Under load the app deliberately draws every second picture. Judge only those it drew.
+        const drawn = times.filter((t) => t.draws)
         const percentile = (key, p) =>
-          times.map((t) => t[key]).sort((a, b) => a - b)[Math.ceil(times.length * p) - 1]
+          drawn.map((t) => t[key]).sort((a, b) => a - b)[Math.ceil(drawn.length * p) - 1]
         return {
+          drawn: drawn.length,
           ms50: +percentile('ms', 0.5).toFixed(1),
           ms95: +percentile('ms', 0.95).toFixed(1),
           draws: percentile('draws', 0.5),
@@ -129,7 +132,7 @@ try {
           jsHeapMiB: Math.round(performance.memory.usedJSHeapSize / 1048576),
         }
       })
-      assert.ok(result.draws > 0)
+      assert.ok(result.drawn >= 20, title + ': ' + result.drawn + ' of 48 pictures drawn')
       console.log(title, result)
     }
     await page.goto(server.resolvedUrls.local[0] + '#platz')

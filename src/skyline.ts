@@ -1,7 +1,7 @@
 import { piece } from './pieces'
 import type { Busts } from './busts'
 import { cypress } from './cypress'
-import { pinnacle } from './pinnacles'
+import { pinnacle, spire } from './pinnacles'
 import { flanks } from './flanks'
 import { attendant } from './attendants'
 import type { Stoneworks } from './stoneworks'
@@ -10,7 +10,7 @@ import { sidePortal } from './portals'
 import { nativity } from './nativity'
 import { Masonry } from './masonry'
 import { gates } from './ornament'
-import { crust } from './crust'
+import { crust, porch } from './crust'
 import { chevet, nave, shoulders } from './nave'
 import { works } from './works'
 import { bellTower, latticeTowers, towerCorbel, towerCurtain, towerFoot } from './towers'
@@ -24,8 +24,9 @@ export const peaks: XYZ[] = [
   [0, 138, -81],
 ]
 for (const s of [-1, 1]) for (const t of [-1, 1]) peaks.push([10 * s, 135, -60 + 10 * t])
-for (const u of [-13.2, -4.4, 4.4, 13.2]) {
-  const h = Math.abs(u) < 6 ? 107 : 98.5
+// Two pairs on the 7.5 m grid of the church, measured in photographs of the front.
+for (const u of [-15, -7.5, 7.5, 15]) {
+  const h = Math.abs(u) < 10 ? 107 : 98.5
   peaks.push([-26, h + 5, -60 + u], [26, h, -60 + u])
 }
 export function skyline(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts) {
@@ -74,17 +75,22 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
     if (i < 6) return
     // The inner pair of each front opens onto the bridge between the bells.
     const gap: [number, number] | undefined =
-      Math.abs(z + 60) < 5 ? (x > 0 ? [60.95, 70.03] : [63.22, 73]) : undefined
+      Math.abs(z + 60) < 10 ? (x > 0 ? [55.95, 65.03] : [58.22, 68]) : undefined
     const key = H + '/' + gap
     // The outer towers stand on the corner of the walls, above the last window.
     const corner = Math.abs(z + 60) > 10
-    const shell = shells.get(key) ?? bellTower(H - 9, gap, corner ? 30.3 : 26)
+    const shell = shells.get(key) ?? bellTower(H - spire, gap, corner ? 30.3 : 26, corner ? [40, 51] : [43.5, 54.8])
     shells.set(key, shell)
-    const a = Math.PI / 12
+    // The open side of the bell chamber faces the bridge.
+    const a = Math.PI / 12 + (z > -60 ? Math.PI : 0)
     f.add(m.quarry, shell.wall, [x, 0, z], [1, 1, 1], a)
     f.add(m.shade, shell.dark, [x, 0, z], [1, 1, 1], a)
     if (corner) f.add(m.quarry, corbel, [x, 0, z], [1, 1, 1], z > -60 ? 0 : Math.PI)
-    pinnacle(f, m, x, H - 9, z, H, i)
+    pinnacle(f, m, x, H - spire, z, H, i)
+    // Short bridges tie each pair together.
+    if (corner)
+      for (const [y, w] of [[62.6, 2.1], [72.6, 1.7]])
+        f.box(m.quarry, [x, y, z + (z > -60 ? -3.75 : 3.75)], [w, 1.1, 4.4])
   })
   const finial = sweep(
     new T.LineCurve3(vec(0, 0, 0), vec(0, 11, 0)),
@@ -152,30 +158,26 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
     f.add(m.quarry, towerCurtain(), p(0, 0, 0), [1, 1, 1], a)
     const high = towerFoot(14),
       low = towerFoot(0)
-    for (const u of [-13.2, -4.4, 4.4, 13.2]) f.add(m.quarry, Math.abs(u) < 5 ? high : low, p(u, 0, -4), [1, 1, 1], a)
+    for (const u of [-15, -7.5, 7.5, 15]) f.add(m.quarry, Math.abs(u) < 10 ? high : low, p(u, 0, -4), [1, 1, 1], a)
     for (const s of [-1, 1]) {
       const [x, , z] = p(3.8 * s, 0, 5)
       f.solid(x, z, 1.74, 1.74)
       // The crust reaches the pavement between the porches and at both corners.
       for (const [from, to] of [
-        [4.4, 6.9],
-        [12.1, 15.6],
+        [4.4, porch - 1.5],
+        [porch + 1.5, 16.5],
       ]) {
         const c = p((s * (from + to)) / 2, 0, 2.3)
         f.solid(c[0], c[2], 4.4, to - from)
       }
     }
-    for (const x of [-9.5, 0, 9.5]) {
-      if (x) f.box(m.iron, p(x, 4, 0.75), [4.5, 8, 0.33], a)
-      for (const s of [-1, 1]) {
-        const k = 2 * (1 + x / 9.5) + (s === 1 ? 1 : 0)
-        f.add(m.carved, figures[k], p(x + s * 3.9, 8.3, 3.94), [1, 1, 1], a - s * 0.239)
-      }
+    for (const x of [-porch, 0, porch]) {
+      if (x) f.box(m.iron, p(x, 2.8, 0.75), [3.2, 5.6, 0.33], a)
       f.add(m.carved, x === 0
           ? piece('nativity', nativity)
           : piece(x < 0 ? 'flight' : 'visitation', () => sidePortal(x < 0, busts)), p(x, 13.46, 3.5), [1, 1, 1], a)
     }
-    cypress(f, m, (x, y, d) => p(x, y + 27, d - 1.6))
+    cypress(f, m, (x, y, d) => p(x, y + 29.3, d - 1.6))
   }
   flanks(f, m)
 }

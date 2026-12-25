@@ -1,3 +1,4 @@
+import { porch } from './crust'
 import { thicket } from './doors'
 import { piece } from './pieces'
 import * as T from 'three'
@@ -109,13 +110,13 @@ export function sanctuary(f: Fabric, m: Palette) {
 /** Coffered bronze doors of the two side porches. */
 export function gates(f: Fabric, m: Palette, p: (x: number, y: number, z: number) => XYZ) {
   const a = Math.PI / 2
-  for (const u of [-9.5, 9.5])
+  for (const u of [-porch, porch])
     for (const wing of [-1, 1]) {
-      const x = u + 1.1 * wing
-      f.box(m.castBronze, p(x, 3.98, 0.93), [2.16, 7.8, 0.05], a)
-      f.add(m.doorBronze, piece('gate/' + (u < 0 ? 'hope' : 'faith') + wing, () => thicket(u < 0, wing)), p(x, 0.12, 0.965), [1, 1, 1], a)
-      for (const s of [-1, 1]) f.box(m.castBronze, p(x + s * 1.055, 3.98, 0.99), [0.05, 7.8, 0.1], a)
-      for (const y of [0.11, 7.85]) f.box(m.castBronze, p(x, y, 0.99), [2.16, 0.07, 0.1], a)
+      const x = u + 0.73 * wing
+      f.box(m.castBronze, p(x, 2.69, 0.93), [1.42, 5.26, 0.05], a)
+      f.add(m.doorBronze, piece('gate/' + (u < 0 ? 'hope' : 'faith') + wing, () => thicket(u < 0, wing)), p(x, 0.12, 0.965), [0.66, 0.675, 1], a)
+      for (const s of [-1, 1]) f.box(m.castBronze, p(x + s * 0.7, 2.69, 0.99), [0.05, 5.26, 0.1], a)
+      for (const y of [0.11, 5.29]) f.box(m.castBronze, p(x, y, 0.99), [1.42, 0.07, 0.1], a)
       f.line(m.gold, p(u + 0.17 * wing, 1.02, 1.15), p(u + 0.17 * wing, 1.62, 1.15), 0.02)
       for (const y of [1.05, 1.59]) f.line(m.gold, p(u + 0.17 * wing, y, 0.98), p(u + 0.17 * wing, y, 1.15), 0.014)
     }

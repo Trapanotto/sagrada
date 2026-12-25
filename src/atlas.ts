@@ -26,7 +26,7 @@ const surface = () => {
     '<path class="aisle" d="M0-2V-88M-29-60H29"/>' +
     columns.join('') +
     // Four bell towers at each finished front, six more over the crossing and the apse.
-    mirror((s) => [-13.5, -4.7, 4.7, 13.5].map((z) => dot(s * 28, z - 60, 3.1, 'tower')).join('')) +
+    mirror((s) => [-15, -7.5, 7.5, 15].map((z) => dot(s * 28, z - 60, 3.1, 'tower')).join('')) +
     mirror((s) => dot(s * 9, -69, 3, 'tower') + dot(s * 9, -51, 3, 'tower')) +
     dot(0, -60, 4.6, 'tower') +
     dot(0, -79, 3.6, 'tower') +

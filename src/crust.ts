@@ -43,60 +43,72 @@ function clumps(x: number, y: number) {
 // --- Composition -----------------------------------------------------------------
 // x runs along the front, y upwards and depth out of the wall, all in metres.
 // Hope, Charity and Faith: three steep gables over three deep porches.
-type Gable = { x: number; half: number; top: number; low: number; high: number; deep: number }
+// Below them the whole front is one mass of stone. Widths and heights follow photographs.
+type Gable = { x: number; top: number; low: number; high: number; deep: number; line: [number, number][] }
+/** Distance of the side porches from the axis. */
+export const porch = 12
+const side: [number, number][] = [[0, 4.5], [10, 4.3], [16, 3.7], [20, 2.9], [24, 2.1], [28, 1.4], [32, 0.5]]
 const gables: Gable[] = [
-  { x: 0, half: 7.1, top: 51, low: 4.9, high: 2.9, deep: 2.7 },
-  { x: -10.7, half: 5.3, top: 36.5, low: 4.2, high: 2.3, deep: 2 },
-  { x: 10.7, half: 5.3, top: 36.5, low: 4.2, high: 2.3, deep: 2 },
+  { x: 0, top: 47, low: 4.9, high: 2.9, deep: 1.7, line: [[0, 7.6], [14, 7.2], [19, 5.9], [24, 4.5], [30, 3.4], [37, 2.7], [43, 1.8], [47, 0.5]] },
+  { x: -porch, top: 32, low: 4.2, high: 2.6, deep: 1.4, line: side },
+  { x: porch, top: 32, low: 4.2, high: 2.6, deep: 1.4, line: side },
 ]
+/** Top of the stone that fills the front between the gables. */
+const massif = (x: number) => 17.2 + 2.2 * (noise(x * 0.8 + 5, 2) - 0.5) - 3.2 * smoothstep(abs(x), 14.2, 16.6)
 type Opening = { x: number; foot: number; half: number; head: number }
 const doors: Opening[] = [
   { x: 0, foot: -1, half: 2.95, head: 12.6 },
-  { x: -9.5, foot: -1, half: 2.3, head: 9 },
-  { x: 9.5, foot: -1, half: 2.3, head: 9 },
+  { x: -porch, foot: -1, half: 1.5, head: 5.4 },
+  { x: porch, foot: -1, half: 1.5, head: 5.4 },
 ]
 /** Recesses hold the sculpture and the windows. `back` is their depth in the wall. */
 type Niche = { x: number; y: number; rx: number; ry: number; back: number; power?: number }
 const niches: Niche[] = [
   { x: 0, y: 15.9, rx: 2.75, ry: 2.75, back: 1.5 },
-  { x: -9.5, y: 15.6, rx: 2.55, ry: 2.9, back: 1.5 },
-  { x: 9.5, y: 15.6, rx: 2.55, ry: 2.9, back: 1.5 },
+  { x: -porch, y: 15.6, rx: 2.55, ry: 2.9, back: 1.5 },
+  { x: porch, y: 15.6, rx: 2.55, ry: 2.9, back: 1.5 },
   // Coronation of the Virgin below the point of the central gable.
-  { x: 0, y: 36.4, rx: 1.75, ry: 3.4, back: 0.9 },
-  { x: -10.7, y: 26, rx: 1.15, ry: 2.3, back: 0.9 },
-  { x: 10.7, y: 26, rx: 1.15, ry: 2.3, back: 0.9 },
+  { x: 0, y: 27.2, rx: 2.05, ry: 3.3, back: 0.9 },
+  { x: -porch, y: 22.4, rx: 1.15, ry: 2.2, back: 0.9 },
+  { x: porch, y: 22.4, rx: 1.15, ry: 2.2, back: 0.9 },
   // Paired windows above the Holy Family and one light over each side door.
-  { x: -1.35, y: 23.9, rx: 0.98, ry: 3.2, back: 0.95, power: 3 },
-  { x: 1.35, y: 23.9, rx: 0.98, ry: 3.2, back: 0.95, power: 3 },
-  { x: 0, y: 28.6, rx: 0.98, ry: 0.98, back: 0.95 },
+  { x: -1.35, y: 21.2, rx: 0.98, ry: 2.2, back: 0.95, power: 3 },
+  { x: 1.35, y: 21.2, rx: 0.98, ry: 2.2, back: 0.95, power: 3 },
+  { x: 0, y: 33.4, rx: 0.98, ry: 0.98, back: 0.95 },
 ]
 const stands: { x: number; y: number; size: number; figure: number; turn: number }[] = []
 for (const s of [-1, 1]) {
   const k = s > 0 ? 1 : 0
   stands.push(
-    { x: 4.35 * s, y: 17.6, size: 0.92, figure: 2 + k, turn: -0.3 * s },
-    { x: 3.6 * s, y: 21.6, size: 0.86, figure: k, turn: -0.35 * s },
-    { x: 3.15 * s, y: 26.2, size: 0.86, figure: 4 + k, turn: -0.35 * s },
+    { x: 4.6 * s, y: 17.4, size: 0.92, figure: 2 + k, turn: -0.3 * s },
+    { x: 3.9 * s, y: 21.6, size: 0.86, figure: k, turn: -0.35 * s },
+    { x: 3.3 * s, y: 25.4, size: 0.86, figure: 4 + k, turn: -0.35 * s },
     { x: 2.35 * s, y: 31.1, size: 0.8, figure: 1 - k, turn: -0.2 * s },
-    { x: 13.1 * s, y: 9.5, size: 0.92, figure: 5 - k, turn: 0.1 * s },
-    { x: 12.7 * s, y: 19.6, size: 0.84, figure: 3 - k, turn: 0 },
-    { x: 8.55 * s, y: 20.6, size: 0.8, figure: k, turn: 0.1 * s },
+    { x: 14.7 * s, y: 10.4, size: 0.92, figure: 5 - k, turn: 0.1 * s },
+    { x: 14.1 * s, y: 18.4, size: 0.84, figure: 3 - k, turn: 0 },
+    { x: 7.9 * s, y: 13.2, size: 0.8, figure: k, turn: 0.1 * s },
+    // Large musicians and angels beside the doors, clear of the palm columns.
+    { x: 6.2 * s, y: 8.3, size: 1, figure: 2 + k, turn: -0.24 * s },
+    { x: 8.6 * s, y: 8.3, size: 1, figure: s > 0 ? 4 : 1, turn: 0.24 * s },
+    { x: 14.7 * s, y: 6, size: 1, figure: s > 0 ? 5 : 0, turn: -0.24 * s },
   )
 }
 
 stands.push(
   // The Coronation: Mary in the middle, one step lower, Christ and Joseph turn towards her.
-  { x: -0.9, y: 34.65, size: 1.1, figure: 6, turn: 0.72 },
-  { x: 0.02, y: 34.1, size: 1, figure: 4, turn: -0.12 },
-  { x: 1.0, y: 34.7, size: 1.12, figure: 7, turn: -0.62 },
-  { x: -10.7, y: 24.5, size: 0.9, figure: 5, turn: 0.1 },
-  { x: 10.7, y: 24.5, size: 0.9, figure: 1, turn: -0.1 },
+  { x: -0.9, y: 25.45, size: 1.1, figure: 6, turn: 0.72 },
+  { x: 0.02, y: 24.9, size: 1, figure: 4, turn: -0.12 },
+  { x: 1.0, y: 25.5, size: 1.12, figure: 7, turn: -0.62 },
+  { x: -porch, y: 20.8, size: 0.9, figure: 5, turn: 0.1 },
+  { x: porch, y: 20.8, size: 0.9, figure: 1, turn: -0.1 },
 )
 
 const outline = (g: Gable, y: number) => {
-  const t = y / g.top
-  // Concave flanks: broad at the street, drawn out to a thin point.
-  return t >= 1 ? -(t - 1) * g.top * 0.5 : g.half * (0.13 + 0.87 * pow(1 - t, 0.92)) * (1 - 0.1 * sin(PI * t))
+  if (y >= g.top) return -(y - g.top) * 0.5
+  const i = Math.max(1, g.line.findIndex(([h]) => h > y))
+  const [a, u] = g.line[i - 1],
+    [b, v] = g.line[i]
+  return u + ((v - u) * (y - a)) / (b - a)
 }
 /** Positive inside a gable, roughly the distance to its edge. */
 const inside = (g: Gable, x: number, y: number) => (outline(g, y) - abs(x - g.x)) * 0.985
@@ -108,11 +120,13 @@ function opening(o: Opening, x: number, y: number) {
 function field(x: number, y: number) {
   let f = -Infinity
   for (const g of gables) f = max(f, inside(g, x, y))
+  f = max(f, min(massif(x) - y, 16.5 - abs(x)))
   for (const o of doors) f = min(f, -opening(o, x, y))
   return f
 }
 function depth(x: number, y: number) {
-  let h = 0.5
+  // The mass steps back a little towards its upper edge.
+  let h = y < massif(x) + 0.6 ? 2.5 - 0.05 * y - 1.3 * smoothstep(y, massif(x) - 1.6, massif(x) + 0.5) : 0.5
   const lump = noise(x * 0.62 + 7, y * 0.31) - 0.5
   for (const g of gables) {
     const e = inside(g, x, y)
@@ -130,7 +144,10 @@ function depth(x: number, y: number) {
     const rim = front - 0.3 + 0.55 * pow(max(0, arch), 0.62) + 0.42 * block - 0.5 * facet
     const hollow =
       g.deep * smoothstep(e, width * 0.9, width + 2.1) * (1 - 0.55 * smoothstep(y, g.top * 0.62, g.top * 0.9))
-    let v = e < width ? rim : front - 0.42 - hollow
+    const loose = smoothstep(y, 9, 20)
+    const plain = front - 0.42 - hollow
+    // Only the free gable shows its rim. Lower down it sinks into the rock.
+    let v = e < width ? plain + (rim - plain) * (0.35 + 0.65 * loose) : plain
     // Cloth-like folds and dripping stone below the rim.
     const drip = pow(noise(x * 2.3 + g.x, y * 0.23), 2)
     v += 0.62 * drip * smoothstep(e, width * 0.4, width * 1.2) * (1 - smoothstep(e, width + 0.8, width + 2.6))
@@ -178,9 +195,9 @@ function depth(x: number, y: number) {
 
 export function skin() {
   const cell = 0.08
-  const x0 = -16.4,
-    columns = Math.round(32.8 / cell),
-    rows = Math.round(51.8 / cell)
+  const x0 = -17,
+    columns = Math.round(34 / cell),
+    rows = Math.round(47.6 / cell)
   const stride = columns + 1
   const count = stride * (rows + 1)
   const px = new Float32Array(count),
@@ -352,12 +369,12 @@ export function windows() {
     if (n.ry > 2) {
       stone.bar([n.x, n.y - n.ry * 0.93, z + 0.06], [n.x, n.y + n.ry * 0.35, z + 0.06], 0.11, 0.2, side)
       for (let k = 0; k < 4; k++) {
-        const y = n.y - n.ry * 0.8 + k * 1.24
+        const y = n.y - n.ry * (0.8 - 0.39 * k)
         for (const s of [-1, 1])
           for (let i = 0; i < 9; i++) {
             const c = (i / 9) * 2 * PI,
               d = ((i + 1) / 9) * 2 * PI
-            const r = 0.3
+            const r = 0.09 * n.ry + 0.02
             stone.bar(
               [n.x + s * 0.43 + r * cos(c), y + r * 1.5 * sin(c), z + 0.05],
               [n.x + s * 0.43 + r * cos(d), y + r * 1.5 * sin(d), z + 0.05],
@@ -389,7 +406,7 @@ export function windows() {
 function flanks(c: Masonry) {
   for (const g of gables)
     for (const s of [-1, 1]) {
-      const from = g.x ? (s === Math.sign(g.x) ? 0 : 24) : 22
+      const from = g.x && s === Math.sign(g.x) ? 0 : 15
       const rows = Math.round((g.top - 1 - from) / 0.24),
         columns = 14
       const at = (i: number, j: number): XYZ => {
@@ -504,7 +521,7 @@ export function ornament() {
   foliage(c, rand)
   flanks(c)
   // Star of Bethlehem with its tail, over the windows.
-  const star: XYZ = [0, 31.6, 2.7]
+  const star: XYZ = [0, 19.2, depth(0, 19.2) + 0.3]
   for (let k = 0; k < 8; k++) {
     const a = (k * PI) / 4
     const r = k % 2 ? 0.8 : 1.3
@@ -513,16 +530,12 @@ export function ornament() {
   for (const g of gables) {
     // Crockets climb both edges. They lean outwards, never at even intervals.
     for (const s of [-1, 1]) {
-      let y = 6 + 2 * rand()
+      let y = 15 + 2 * rand()
       while (y < g.top - 2.5) {
         const w = outline(g, y)
         const t = y / g.top
         const z = g.low + (g.high - g.low) * t
         const x = g.x + s * (w - 0.15)
-        if (g.x !== 0 && s === -Math.sign(g.x) && y < 13) {
-          y += 1.5
-          continue
-        }
         const r = 0.12 + 0.24 * rand() ** 2
         c.bar([x - s * 0.3, y - 0.2, z - 0.3], [x + s * 0.42, y + 0.36, z + 0.12], 0.26, 0.4, vec(0, 0, 1), 0.78, 0.6)
         knob([x + s * 0.5, y + 0.5, z + 0.15], r, 0.9 + 0.9 * rand(), 0.86)
@@ -534,12 +547,12 @@ export function ornament() {
     // Slender pinnacle on the side gables: stacked drums, a bud, a small cross.
     let y = g.top - 1.6
     for (const [r, h] of [
-      [0.95, 1.5],
-      [0.7, 1.9],
-      [0.82, 0.5],
-      [0.5, 1.8],
-      [0.62, 0.4],
-      [0.32, 1.5],
+      [0.8, 1.1],
+      [0.62, 1.2],
+      [0.72, 0.4],
+      [0.44, 1.1],
+      [0.52, 0.3],
+      [0.28, 0.9],
     ]) {
       const n = 10
       const at = (i: number, v: number, k: number): XYZ => {
@@ -572,7 +585,6 @@ export function crust(f: Fabric, m: Palette, p: (x: number, y: number, d: number
     const z = depth(s.x, s.y - 0.25) - 0.42
     f.add(m.carved, figures[s.figure], p(s.x, s.y, z), [s.size, s.size, s.size], yaw + s.turn)
   }
-  return depth
 }
 /** Outermost surface of the front at a point, for placing sculpture on it. */
 export { depth as frontDepth }

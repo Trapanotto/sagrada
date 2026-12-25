@@ -4,7 +4,7 @@ import { Fabric, circle, distantGeometry, seed, vec, type XYZ } from './fabric'
 
 type Surface = (a: number, t: number) => T.Vector3
 type Tint = (a: number, t: number) => number
-const { cos, sin, PI, pow, abs } = Math
+const { cos, sin, PI, pow, abs, min, floor } = Math
 const porcelain = 0xfff3d9,
   brass = 0xffbb36,
   vermilion = 0xd34922,
@@ -173,138 +173,113 @@ class Mosaic {
   }
 }
 
-// Follows the three episcopal attributes of the apostle towers, with an
-// independent silhouette, colour order and hand-set glass for each spire.
-// All heights below are relative to the end of the bell shell, H - 9 m.
+/** Length of the spires above the bell shell, measured in photographs of the front. */
+export const spire = 22.5
+// A pleated stone cone, a coloured shaft with round openings that stands for
+// the crosier and the ring, and on top the flower-shaped cross with its pearls.
+// All heights below are relative to the end of the bell shell.
 export function pinnacle(f: Fabric, m: Palette, x: number, y: number, z: number, H: number, index: number) {
   const nth = index - 6
-  const [field, accent, inlay, shadow] = schemes[nth]
+  const [, accent] = schemes[nth]
   const rng = seed(62918 + index * 121)
   const ceramic = new Mosaic(rng),
     metal = new Mosaic(rng)
   const pos: XYZ = [x, y, z]
-  const turn = (x === 26 ? PI / 2 : x === -26 ? -PI / 2 : 0) + (rng() - 0.5) * 0.49
-  const side = nth < 6 ? -1 : 1,
-    skew = side * (0.24 + 0.33 * rng())
-  const count = [5, 6, 4][nth % 3]
-  const size = 0.89 + 0.161 * rng()
-  const crest = 0.83 + 0.29 * rng()
-  const wave = side * (0.11 + 0.19 * rng())
-  const saddle = (a: number) => cos(2 * a)
-  const bell: Surface = (a, t) => {
-    const r = 1.17 + 0.935 * pow(sin(PI * t), 0.97) + 0.115 * t + 0.094 * sin(8 * a + 2 * t) * sin(PI * t)
-    return vec(r * sin(a), -4.12 + 2.969 * t + 0.127 * cos(a * 4) * sin(PI * t), r * cos(a))
+  const turn = (x > 0 ? PI / 2 : -PI / 2) + (rng() - 0.5) * 0.5
+  const height = H - y
+  const cement = 0x8f887c,
+    dusk = 0x6b655c,
+    red = 0x8e3322,
+    gold = 0xc08a1e
+  // Cone of six pleats. Its folds lean a little and the letters climb the ridges.
+  const foot = 0.15,
+    neck = 9.6,
+    lean = (nth % 2 ? 1 : -1) * 0.22
+  const ridge = (a: number) => pow(0.5 + 0.5 * cos(6 * a), 1.6)
+  const cone: Surface = (a, t) => {
+    const r = (2.52 - 1.36 * t - 0.3 * sin(PI * t)) * (0.9 + 0.17 * ridge(a))
+    const angle = a + lean * t
+    return vec(r * sin(angle), foot + (neck - foot) * t, r * cos(angle))
   }
-  ceramic.trencadis(bell, 28, 7, (a, t) => {
-    const scallop = t + 0.113 * cos(count * a)
-    if (scallop > 0.737) return accent
-    if (scallop < 0.267) return inlay
-    return abs(cos(4 * a)) > 0.812 ? porcelain : field
+  ceramic.surface(cone, 48, 30, (a, t) => {
+    const course = abs((t * 15) % 1) < 0.09
+    return ridge(a) < 0.1 || course ? dusk : cement
   })
-  ceramic.surface(
-    (a, t) => vec(sin(a) * (0.86 + 0.31 * t), -4.32 + 0.2 * t, cos(a) * (0.86 + 0.31 * t)),
-    28,
-    1,
-    () => shadow,
-  )
-  const mitre: Surface = (a, t) => {
-    const r = (1.276 + 0.794 * sin(PI * t) - 0.573 * t) * size * (1 + 0.078 * cos(4 * a - 5 * t))
-    const angle = a + wave * t
-    const top = 6.713 + crest * (1.317 * saddle(a) - 0.22 * cos(a)) + 0.33 * side * sin(a)
-    return vec(
-      skew * t * t + sin(angle) * r * (1 + 0.244 * sin(PI * t)),
-      -1.238 + t * (6.411 + (top - 6.411) * t * t),
-      cos(angle) * r * (0.801 + 0.268 * t),
-    )
+  for (let k = 0; k < 6; k++) {
+    const a = (k * circle) / 6
+    // White glass letters, one below the other, as raised tablets.
+    for (let j = 0; j < 8; j++) {
+      const t = 0.17 + j * 0.092
+      const c = cone(a, t),
+        r = 0.27 - 0.012 * j
+      const out = vec(c.x, 0, c.z).normalize(),
+        side = vec(-out.z, 0, out.x)
+      const at = (u: number, v: number) => c.clone().addScaledVector(side, u * r).addScaledVector(out, 0.05).add(vec(0, v * r * 1.25, 0))
+      const shapes = [
+        [at(-0.8, -1), at(-0.8, 1), at(0.8, 1)],
+        [at(-0.7, -1), at(0, 1), at(0.7, -1)],
+        [at(0.8, 1), at(-0.8, 0.8), at(0.7, -0.4), at(-0.8, -1)],
+        [at(-0.8, 0.9), at(-0.8, -0.9), at(0.8, -0.9), at(0.8, 0.9)],
+      ]
+      ceramic.rod(shapes[(k + j * 3 + nth) % 4], 6, () => 0.062, porcelain)
+    }
+    ceramic.globe(cone(a, 0).setLength(2.62).setY(0.1), 0.4, porcelain)
+    ceramic.globe(cone(a + circle / 12, 0).setLength(2.5).setY(0.05), 0.3, cement, true)
   }
-  ceramic.trencadis(mitre, 32, 20, (a, t) => {
-    const braid = cos(count * a + sin(PI * t) * side * 1.64)
-    const level = t + 0.102 * braid
-    if (t > 0.918 || t < 0.048) return porcelain
-    if (level < 0.171 || level > 0.839) return inlay
-    if (abs(t - 0.5) < 0.039 || abs(sin(a + wave * t)) < 0.098) return porcelain
-    if (abs(braid) < 0.23) return brass
-    if (abs(braid) > 0.918) return shadow
-    return braid < 0 ? accent : field
+  // The shaft leans on the cone, swells around the openings and tapers again.
+  const low = neck - 0.15,
+    high = height - 3.3
+  const shaft: Surface = (a, t) => {
+    const r = 1.13 - 0.42 * t + 0.34 * pow(sin(PI * min(1, t * 1.35)), 3)
+    const flat = 1 + 0.09 * cos(4 * a)
+    return vec(r * flat * sin(a), low + (high - low) * t, r * flat * cos(a))
+  }
+  ceramic.trencadis(shaft, 24, 18, (a, t) => {
+    const zig = t * 6 + 0.42 * abs((((a / circle) * 8) % 1) - 0.5)
+    const band = floor(zig)
+    if (zig - band < 0.13) return porcelain
+    return [red, porcelain, gold, gold, red, gold][band % 6]
   })
-  // Inward return finishes the two pointed lobes of the mitre. A white
-  // glass seam follows the split rim, picked out against the coloured body.
-  ceramic.surface(
-    (a, t) => mitre(a, 1).lerp(vec(0.172 * sin(a), 3.826, 0.172 * cos(a)), t),
-    32,
-    3,
-    () => shadow,
-  )
-  for (let i = 0; i < 2; i++) {
-    const start = i * PI
-    const edge = Array.from({ length: 13 }, (_, k) => mitre(start + (PI * k) / 12, 1))
-    ceramic.rod(edge, 16, () => 0.087, porcelain)
-    ceramic.globe(edge[0], 0.176, porcelain)
+  for (let k = 0; k < 4; k++) {
+    const a = (k * PI) / 2,
+      c = shaft(a, 0.4)
+    const out = vec(c.x, 0, c.z).normalize(),
+      side = vec(-out.z, 0, out.x)
+    const hoop = Array.from({ length: 13 }, (_, i) =>
+      c.clone().addScaledVector(out, 0.03).addScaledVector(side, 0.36 * cos((i * circle) / 12)).add(vec(0, 0.36 * sin((i * circle) / 12), 0)))
+    metal.rod(hoop, 16, () => 0.07, gold)
+    ceramic.globe(c.clone().addScaledVector(out, -0.19), 0.36, 0x15110e)
+    // Knobs climb the edges of the shaft.
+    for (let j = 0; j < 9; j++) ceramic.globe(shaft(PI / 4 + (k * PI) / 2, 0.06 + j * 0.105).multiply(vec(1.03, 1, 1.03)), 0.13, j % 2 ? accent : porcelain, true)
   }
-  // Hand-set piping and alternating tassels on the episcopal ring.
-  const rim = (anchor: Surface, v: number, w: number, tone: number, body: Mosaic) => {
-    body.surface(
-      (a, t) => {
-        const p = anchor(a, v)
-        return p.add(
-          vec(sin(a) * cos(circle * t), sin(circle * t), cos(a) * cos(circle * t)).multiplyScalar(w),
-        )
-      },
-      32,
-      6,
-      () => tone,
-      false,
-      true,
-    )
+  // The flower: a thick round shield with a cross on both faces and pearls all around.
+  const pearl = 0.31,
+    R = 1.5,
+    centre = height - R - 2 * pearl + 0.06
+  const shield: Surface = (a, t) => {
+    // From the middle of one face over the rim to the middle of the other.
+    const v = t * 2 - 1,
+      r = R * pow(1 - pow(abs(v), 3.2), 0.5) * (1 + 0.05 * cos(12 * a))
+    return vec(r * sin(a), centre + r * cos(a), 0.46 * v * (1 + 0.4 * (1 - abs(v))))
   }
-  rim(bell, 0.516, 0.107, porcelain, ceramic)
-  rim(bell, 0.913, 0.142, brass, metal)
-  rim(bell, 0.069, 0.089, brass, metal)
-  for (let j = 0; j < 12; j++) {
-    const a = (j * circle) / 12
-    const p = bell(a, 0.49).add(vec(0.095 * sin(a), 0, 0.095 * cos(a)))
-    ceramic.globe(p, j % 3 === 0 ? 0.213 : 0.148, j % 3 === 0 ? porcelain : accent, j % 3 !== 0)
-    const low = bell(a, 0.113)
-    const high = bell(a, 0.414)
-    metal.rod([low, bell(a, 0.306), high], 4, () => 0.048, brass, true)
+  ceramic.trencadis(shield, 24, 12, (a, t) => {
+    const petal = cos(4 * a),
+      v = abs(t * 2 - 1)
+    if (v > 0.93) return porcelain
+    return petal > 0.45 ? gold : petal > 0.2 ? porcelain : red
+  })
+  const pearls = 13
+  for (let k = 0; k < pearls; k++) {
+    // The lowest place belongs to the shaft.
+    const a = ((k + 0.5) * circle * 0.86) / pearls + circle * 0.07 - PI
+    const top = k === (pearls - 1) / 2
+    const r = R + pearl * 0.6
+    ceramic.globe(vec(r * sin(a), top ? height - pearl : centre + r * cos(a), 0), pearl, k % 2 ? porcelain : 0xd8cdb4)
+    if (k % 2 === 0)
+      for (const s of [-1, 1]) ceramic.globe(vec(0.86 * R * sin(a), centre + 0.86 * R * cos(a), 0.4 * s), 0.19, porcelain, true)
   }
-  // A gold crook curves back into a white enamel bud on the outer shoulder.
-  const hold = mitre(side * PI * 0.5, 0.292)
-  const crook = [
-    hold,
-    vec(side * 2.085, 1.825, 0.248),
-    vec(side * 2.43, 2.786, 0.077),
-    vec(side * 2.791, 3.79, 0),
-    vec(side * 2.48, 4.177, -0.193),
-    vec(side * 2.084, 4.011, -0.24),
-    vec(side * 2.025, 3.653, -0.158),
-  ]
-  metal.rod(crook, 27, (t) => 0.115 + 0.051 * cos(t * 2 * PI), brass)
-  ceramic.globe(crook[6], 0.233, porcelain)
-  // Thin, coloured ribs accentuate the longitudinal twist of the glaze.
-  for (let k = 0; k < count; k++) {
-    const a = (circle * k) / count
-    const rib = Array.from({ length: 11 }, (_, i) => mitre(a, 0.083 + 0.08 * i))
-    ceramic.rod(rib, 12, (t) => 0.055 + 0.037 * sin(t * PI), k % 2 === 0 ? porcelain : inlay, true)
-  }
-  // Four arms keep the cross legible from oblique and aerial approaches.
-  // The pearl is the highest vertex, coincident with the declared peak H.
-  const top = H - y,
-    hub = top - 1.589
-  const pearl = 0.389
-  const cross = (t: number) => 0.219 + 0.061 * cos(2 * PI * t) + 0.043 * sin(3 * PI * t)
-  ceramic.rod([vec(0, 3.578, 0), vec(0, hub, 0), vec(0, top - pearl, 0)], 12, cross, porcelain)
-  const axis = wave + PI / 4
-  for (let j = 0; j < 4; j++) {
-    const a = axis + j * PI * 0.5
-    const arm = (r: number, h: number) => vec(sin(a) * r, hub + h, cos(a) * r)
-    const end = arm(1.187, -0.02)
-    ceramic.rod([arm(0, 0), arm(0.583, -0.11), end], 7, (t) => cross(t) * 0.78, porcelain)
-    ceramic.globe(end, 0.314, j % 2 === 0 ? inlay : accent)
-    metal.globe(arm(1.446, -0.02), 0.137, brass)
-  }
-  metal.globe(vec(0, hub, 0), 0.401, brass)
-  ceramic.globe(vec(0, top - pearl, 0), pearl, porcelain)
+  metal.globe(vec(0, centre, 0.5), 0.34, brass)
+  metal.globe(vec(0, centre, -0.5), 0.34, brass)
   ceramic.add(f, m.ceramic, pos, turn, 'Trencadís ' + index)
   metal.add(f, m.gilt, pos, turn, 'Bàcul ' + index)
 }
