@@ -620,7 +620,7 @@ export function engine(
     for (const list of batches) list.length = 0
     candidates.length = 0
     const cull = moving && !reflected
-    if (cull) walls.begin()
+    if (cull) walls.begin(camera.quaternion.angleTo(priorTurn) > 1e-4 || camera.fov !== priorFov)
     const shape = (mesh: InstancedMesh) => (reflected && distantGeometry.get(mesh.geometry)) || mesh.geometry
     store.begin(frustum, moving ? lens : undefined, moving ? (reflected ? 'mirror' : 'eye') : undefined, !!hidden)
     const collect = (mesh: InstancedMesh, screened?: typeof hidden) =>
@@ -870,6 +870,7 @@ export function engine(
   let priorView = new Matrix4()
   const priorEye = new Vector3(),
     priorTurn = new Quaternion()
+  let priorFov = 0
   // Seconds since the last frame, 0 while the picture stands still.
   let gathered = 1
   let elapsed = 0,
@@ -1191,6 +1192,7 @@ export function engine(
     priorView = steady
     priorEye.copy(eye)
     priorTurn.copy(camera.quaternion)
+    priorFov = camera.fov
     stale = false
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.viewport(0, 0, canvas.width, canvas.height)
@@ -1200,6 +1202,24 @@ export function engine(
     const whole = Math.min(1, canvas.width / (innerWidth * devicePixelRatio)) * share()
     output.float('crisp', 0.13 + Math.min(0.05, 0.25 * (1 - whole)))
     fullscreen()
+  }
+  /**
+   * Look around once without showing it. Whatever stands behind the visitor
+   * reaches the graphics card now and not during the first quick turn.
+   */
+  function* lookAround(steps = 8) {
+    const head = camera.quaternion.clone()
+    for (let i = 1; i < steps; i++) {
+      camera.quaternion.setFromAxisAngle(new Vector3(0, 1, 0), (i * 2 * Math.PI) / steps).multiply(head)
+      camera.updateMatrixWorld()
+      const vp = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      camera.quaternion.copy(head)
+      camera.updateMatrixWorld()
+      view(world, vp, camera.position, false, mirror.color!, true, false)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      gl.flush()
+      yield i / steps
+    }
   }
   /**
    * Night has programs of its own, so that a visit by day neither waits nor pays
@@ -1268,6 +1288,7 @@ export function engine(
       if (pace.prefer(sharp)) fit()
     },
     /** Forget the previous picture after a jump to another place. */
+    lookAround,
     cut() {
       stale = true
       walls.forget()

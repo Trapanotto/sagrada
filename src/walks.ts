@@ -71,14 +71,14 @@ export const walks: Walk[] = [
     ],
   },
   {
-    title: 'Stadt und Fassade',
+    title: 'Vier Seiten',
     cover: 'stadt',
-    description: 'Vom Teich über die drei Portale bis zum Straßenraster des Eixample.',
+    description: 'Vom Teich über die drei Portale bis zum Blick von oben auf die ganze Basilika.',
     stops: [
       {
         place: 8,
         hour: 8.5,
-        note: 'Suche die Spiegelung der Fassade im Teich. Hebe dann den Blick und vergleiche die Turmspitzen mit den Dächern der Stadt.',
+        note: 'Suche die Spiegelung der Fassade im Teich. Hebe dann den Blick und suche darin die Turmspitzen.',
       },
       {
         place: 7,
@@ -96,9 +96,9 @@ export const walks: Walk[] = [
         note: 'Schau über das Hauptportal. Folge den Speichen des runden Fensters von der Mitte bis zum steinernen Rahmen.',
       },
       {
-        place: 11,
+        place: 10,
         hour: 17.25,
-        note: 'Suche von oben zuerst den Teich. Verfolge von dort die Straßen um die Basilika und die freien Höfe in den Häuserblöcken.',
+        note: 'Von hier siehst du zwei Seiten zugleich. Suche die Passionsfassade und die Glorienfassade und vergleiche die Höhe ihrer Türme mit den Türmen über der Vierung.',
       },
     ],
   },

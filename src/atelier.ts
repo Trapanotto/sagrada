@@ -95,7 +95,7 @@ function stainedGlass(east: boolean) {
   return tex
 }
 const maps = ['Diffuse', 'nor_gl', 'Rough']
-export type Refresh = (texture: T.Texture, image: ImageBitmap) => void
+type Refresh = (texture: T.Texture, image: ImageBitmap) => Promise<void>
 
 /**
  * All materials, ready to build with. Their pictures arrive while the building
@@ -149,8 +149,7 @@ export function atelier(scene: T.Scene, files: Depot) {
     if (light) return
     for (const { path, texture } of pictures) {
       const image = await files.image('fine/' + path, false)
-      await new Promise((next) => setTimeout(next, 60))
-      refresh(texture, image)
+      await refresh(texture, image)
     }
   }
   const time = { value: 16.5 }

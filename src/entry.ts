@@ -16,14 +16,13 @@ import { walkingPad } from './touch'
 import { engine, preparePrograms } from './engine/render'
 import { landing, upperStep } from './levels'
 import { elevation, onLand } from './land'
-import { cityMap } from './cityMap'
 import { atlas } from './atlas'
 import { lowerGoals, sites, lowerLanding, belowName, shafts, portalZ } from './below'
 import { landingPoint, streetHeading } from './teleport'
 import type { Organist } from './organ/play'
 import { desk, seat } from './organ/layout'
 import { natural, widest } from './approach'
-import { route, free, slide, studies, cityStarts, minFov } from './route'
+import { route, beyond, free, slide, studies, cityStarts, minFov } from './route'
 const ui = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
 const bar = ui('#progress')
 const status = ui('aside p')
@@ -64,7 +63,9 @@ async function open() {
     const end = !!walk && stop === walk.stops.length - 1
     ui('#number').textContent = walk
       ? walk.title + '  /  ' + (stop + 1) + ' von ' + walk.stops.length
-      : 'Standpunkt ' + String(index + 1).padStart(2, '0') + ' / ' + route.length
+      : index === beyond
+        ? 'Freie Erkundung'
+        : 'Standpunkt ' + String(index + 1 - Number(index > beyond)).padStart(2, '0') + ' / ' + (route.length - 1)
     ui('#leave').hidden = !walk
     ui('#observation').hidden = !walk
     controls.classList.toggle('walking', !!walk)
@@ -138,7 +139,7 @@ async function open() {
       carriage = undefined
       pipeline.setLowerLift(-1, 0, 0)
       keys.clear()
-      markLocation(level < 0 ? belowName(p.x, p.z, level) : 'Barcelona')
+      markLocation(level < 0 ? belowName(p.x, p.z, level) : outdoors())
       ui('#number').textContent = level < 0 ? 'Untergeschoss · ' + level + ' m' : 'Freie Erkundung'
     }
   }
@@ -188,6 +189,7 @@ async function open() {
     if (guided) camera.rotation.y = pose.yaw
     camera.updateProjectionMatrix()
   }
+  const outdoors = () => (Math.max(Math.abs(p.x), Math.abs(p.z + 45)) < 130 ? 'Rund um die Basilika' : 'Unterwegs')
   function markLocation(title: string) {
     ui('h1').textContent = title
     showStop()
@@ -378,7 +380,7 @@ async function open() {
   passage.onclick = action
   ui('#all').onclick = () => panel()
   ui('#onfoot').onclick = ui('#directions').onclick = () => panel('foot')
-  for (const d of [...destinations, ...lowerGoals]) {
+  for (const d of [...destinations, ...lowerGoals.filter((d) => d.street !== '#eixamplemetro')]) {
     const b = document.createElement('button')
     b.textContent = d.name
     b.onclick = () => guideTo(d)
@@ -496,7 +498,7 @@ async function open() {
     visit(station.place)
   }
   function step(by: number) {
-    if (!walk) freeVisit(index + by)
+    if (!walk) freeVisit(index + by === beyond ? index + 2 * by : index + by)
     else if (stop + by === walk.stops.length) leave()
     else if (stop + by >= 0) goToStop(stop + by)
   }
@@ -511,34 +513,6 @@ async function open() {
     }
     ui('#choices').append(b)
   }
-  const dots = document.querySelector('#dots')!
-  const pins = [
-    [-40, 43],
-    [44, 39],
-    [-33, 2],
-    [0, -13],
-    [-12, -49],
-    [-91, -5],
-    [6, 88],
-    [50, -40],
-    [105, 1],
-    [64, 18],
-    [-86, 99],
-    [149, -145],
-    [45, 10],
-    [82, -37],
-    [8, 55],
-  ]
-  route.forEach(([, [x, , z]], i) => {
-    const [a, b] = pins[i]
-    const group = document.createElementNS(dots.namespaceURI!, 'g')
-    group.innerHTML = `<line x1="${x}" y1="${z + 45}" x2="${a}" y2="${b}"/><circle cx="${a}" cy="${b}" r="14"/><text x="${a}" y="${b}">${i + 1}</text>`
-    group.addEventListener('click', () => {
-      freeVisit(i)
-      arrive()
-    })
-    dots.append(group)
-  })
   const showTime = (visible: boolean) => {
     ui('#sun').hidden = !visible
     ui('#clock').setAttribute('aria-expanded', String(visible))
@@ -566,19 +540,6 @@ async function open() {
   }
   start.onclick = arrive
   const showCity = atlas(fabric.bounds, jumpTo)
-  const localMap = document.querySelector<SVGSVGElement>('#map')!
-  localMap.addEventListener('click', (e) => {
-    if ((e.target as Element).closest('#dots')) return
-    const matrix = localMap.getScreenCTM()
-    if (!matrix) return
-    const { x, y } = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse())
-    const point = landingPoint(fabric.bounds, x, y - 45)
-    if (point) jumpTo(point)
-    else {
-      ui('#distance').hidden = false
-      ui('#distance').textContent = 'Wähle eine freie Stelle an Land.'
-    }
-  })
   const panel = (section: 'places' | 'instructions' | 'selection' | 'foot' | 'atlas' = 'places') => {
     look.release()
     if (guided) takeControl()
@@ -588,33 +549,18 @@ async function open() {
     if (section === 'places') openDirectory(index, !fly && !escort?.riding && !carriage, streetStart)
     if (section === 'foot') {
       ui('#explain').textContent = fly
-        ? 'Du bist im Flugmodus. Geh mit F an einer freien Stelle zu Boden oder wähle auf der Ortskarte einen Ausgangspunkt.'
+        ? 'Du bist im Flugmodus. Geh mit F an einer freien Stelle zu Boden oder wähle auf der Karte einen Ausgangspunkt.'
         : escort?.riding || carriage
           ? 'Beende zuerst die Aufzugfahrt.'
           : 'Wähle dein Ziel. Du gehst von hier aus los. Umschalt beschleunigt, Esc hält an. Zu den Türmen geht es mit dem Aufzug hinauf und über die Wendeltreppe hinunter.'
       ui('#targets').hidden = fly || !!escort?.riding || !!carriage
     }
-    const local = Math.abs(p.x) < 32 && p.z < 5 && p.z > -94
-    if (section === 'places') cityMap(localMap, fabric.bounds, p.x, p.z, local)
-    Array.from(dots.children).forEach((g, i) => {
-      g.classList.toggle('current', i === index)
-      g.setAttribute('display', local && i !== index && i >= 5 && i !== 12 && i !== 14 ? 'none' : 'inline')
-      g.querySelector('circle')!.setAttribute('r', local ? '5.4' : '12')
-    })
     for (const part of dialog.querySelectorAll('section')) part.hidden = part.id !== section
     dialog.setAttribute('aria-label', ui('#' + section + ' h2').textContent!)
     dialog.scrollTop = 0
-    document
-      .querySelector('#compass')!
-      .setAttribute(
-        'transform',
-        `translate(${p.x} ${p.z + 45}) rotate(${(-camera.rotation.y * 180) / Math.PI}) scale(${local ? 0.44 : 1})`,
-      )
     if (!dialog.open) dialog.showModal()
-    if (section === 'atlas') {
-      showCity(p.x, p.z, camera.rotation.y, level)
-      ui('#city-map').focus({ preventScroll: true })
-    } else ui('#close').focus()
+    if (section === 'atlas') showCity(p.x, p.z, camera.rotation.y, level)
+    ui('#close').focus()
   }
   const toggle = () => {
     if (escort?.riding || carriage) return
@@ -641,7 +587,7 @@ async function open() {
   }
   ui('#mode').onclick = toggle
   ui('#menu').onclick = () => panel()
-  ui('#open-atlas').onclick = ui('#show-city').onclick = () => panel('atlas')
+  ui('#open-atlas').onclick = ui('#show-map').onclick = () => panel('atlas')
   ui('#guide').onclick = () => panel('instructions')
   // Sharp first unless the visitor has chosen otherwise. The browser may refuse to remember.
   const picture = [...document.querySelectorAll<HTMLButtonElement>('#picture button')]
@@ -1052,7 +998,7 @@ async function open() {
           markLocation(d.name)
           if (streetStart)
             ui('#number').textContent =
-              level < 0 ? 'Untergeschoss · ' + level + ' m' : 'Barcelona · Freie Erkundung'
+              level < 0 ? 'Untergeschoss · ' + level + ' m' : 'Freie Erkundung'
           wake()
         }
       }
@@ -1117,7 +1063,7 @@ async function open() {
     camera.lookAt(...target)
     setFlight(false)
     markLocation(name)
-    ui('#number').textContent = 'Barcelona · Freie Erkundung'
+    ui('#number').textContent = 'Freie Erkundung'
     tip.hidden = true
   }
   function fromMap(hash: string) {
@@ -1132,7 +1078,7 @@ async function open() {
     p.set(x, 1.67 + elevation(x, z), z)
     camera.rotation.set(-0.055, yaw, 0, 'YXZ')
     setFlight(false)
-    markLocation('Barcelona')
+    markLocation(outdoors())
     ui('#number').textContent = 'Freie Erkundung'
     tip.hidden = true
     return true
@@ -1272,13 +1218,24 @@ async function open() {
   curtain.append(mapSection)
   curtain.classList.add('ready')
   start.hidden = ui('#choose').hidden = mapSection.hidden = false
-  showCity(p.x, p.z, camera.rotation.y, level, true)
+  showCity(p.x, p.z, camera.rotation.y, level)
   start.focus()
+  // Behind the start screen there is time to fetch what stands behind the visitor.
+  const quiet = async () => {
+    while (curtain.hidden && !dialog.open && seen.rest < 1.5) await new Promise((next) => setTimeout(next, 400))
+  }
+  const surroundings = (async () => {
+    for (const _ of pipeline.lookAround()) {
+      await pipeline.settled()
+      await breathe()
+      if (curtain.hidden) break
+    }
+  })()
   const { dataset } = document.documentElement
-  pipeline.simplified
+  Promise.all([pipeline.simplified, surroundings])
     .then(() =>
-      refine((texture, image) => {
-        pipeline.refresh(texture, image)
+      refine(async (texture, image) => {
+        await pipeline.refresh(texture, image, () => new Promise(requestAnimationFrame))
         dirty = true
       }),
     )
@@ -1288,7 +1245,8 @@ async function open() {
       close()
       dataset.complete = ''
       // Phones translate the night only if somebody asks for it.
-      if (!light) setTimeout(() => void pipeline.prepareNight(), 4000)
+      // Translating holds up the picture, so wait until nobody is moving.
+      if (!light) void quiet().then(() => pipeline.prepareNight())
       if (light) for (const wait of [1500, 20000, 60000]) setTimeout(() => void pipeline.release(), wait)
     })
 }

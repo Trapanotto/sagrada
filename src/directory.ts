@@ -1,5 +1,5 @@
-import { route, studies } from './route'
-import { destinations, cityDestinations, type Destination } from './directions'
+import { route, studies, beyond } from './route'
+import { destinations, type Destination } from './directions'
 
 // A location belongs to one area. Detail cameras inherit their host station.
 export const areas = [
@@ -7,7 +7,6 @@ export const areas = [
   { title: 'Fassaden', cover: 'portal', places: [5, 6, 7], tags: 'Skulpturen Figuren Portale' },
   { title: 'Türme', cover: 'turm', places: [9, 10, 13], tags: 'Aufzug Brücke Turm' },
   { title: 'Garten', cover: 'garten', places: [8], tags: 'Park Teich Pflanzen Platz' },
-  { title: 'Barcelona', cover: 'stadt', places: [11], tags: 'Stadt Häuser Panorama' },
 ]
 function normalize(text: string) {
   return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ß', 'ss')
@@ -22,7 +21,6 @@ export function directory(
   const search = find<HTMLInputElement>('find-place')
   const gallery = find('areas')
   const results = find('results')
-  const overview = find('overview')
   const back = find('areas-back')
   const more = find<HTMLDetailsElement>('more')
   const list = find('links')
@@ -33,49 +31,34 @@ export function directory(
     parent.append(el)
     return el
   }
-  const stations = route.map(([name], i) => {
+  const stations = route.flatMap(([name], i) => (i === beyond ? [] : [station(name, i)]))
+  function station(name: string, i: number) {
     const row = document.createElement('div')
     const open = button(row, name, () => visit(i))
     open.dataset.index = String(i)
     const number = document.createElement('small')
-    number.textContent = String(i + 1).padStart(2, '0')
+    number.textContent = String(i + 1 - Number(i > beyond)).padStart(2, '0')
     open.prepend(number)
     open.title = name + ' direkt ansehen'
     const goal = destinations.find((d) => d.index === i && d.name === name)
     const foot = goal ? button(row, 'Zu Fuß', () => walk(goal)) : undefined
     foot?.setAttribute('aria-label', 'Zu Fuß · ' + name)
     list.append(row)
-    return { row, open, foot, text: normalize(name) }
-  })
-  const starts = cityDestinations.map((goal) => {
-    const hash = goal.street!,
-      name = goal.name
-    const row = document.createElement('div')
-    const open = button(row, name, () => study(hash))
-    open.dataset.street = hash
-    open.insertAdjacentHTML('afterbegin', '<small>↗</small>')
-    open.title = 'Hier losgehen'
-    const foot = button(row, 'Zu Fuß', () => walk(goal))
-    foot.setAttribute('aria-label', 'Zu Fuß · ' + name)
-    list.append(row)
-    return { row, open, foot, text: normalize(name + ' zu Fuß spazieren') }
-  })
+    return { row, open, foot, i, text: normalize(name) }
+  }
   const details = Object.entries(studies)
-    .filter(([hash]) => hash !== '#eixample')
+    .filter(([, [i]]) => i !== beyond)
     .map(([hash, [i, [name]]]) => {
       const el = button(find('studies'), name, () => study(hash))
       return { el, i, text: normalize(name) }
     })
   let canWalk = true
-  function show(area?: (typeof areas)[number], map = false) {
+  function show(area?: (typeof areas)[number]) {
     const query = normalize(search.value.trim())
-    const home = !area && !map && !query
+    const home = !area && !query
     gallery.hidden = !home
     results.hidden = home
-    overview.hidden = !map
-    find('show-map').hidden = map
     const matches = (i: number, text: string) => {
-      if (map) return true
       if (area) return area.places.includes(i)
       if (!query) return false
       const group = areas.find((a) => a.places.includes(i))!
@@ -84,25 +67,20 @@ export function directory(
     }
     let count = 0,
       closeups = 0
-    stations.forEach(({ row, text, foot }, i) => {
+    stations.forEach(({ row, text, foot, i }) => {
       row.hidden = !matches(i, text)
       if (!row.hidden) count++
-      if (foot) foot.hidden = map || !canWalk
+      if (foot) foot.hidden = !canWalk
     })
-    for (const { row, text, foot } of starts) {
-      row.hidden = map || !matches(11, text)
-      foot.hidden = !canWalk
-      if (!row.hidden) count++
-    }
     for (const { el, i, text } of details) {
-      el.hidden = map || !matches(i, text)
+      el.hidden = !matches(i, text)
       if (!el.hidden) closeups++
     }
     list.hidden = !count
     more.hidden = !closeups
     more.open = Boolean(query && closeups)
     find('detail-count').textContent = String(closeups)
-    find('area-name').textContent = area?.title ?? (map ? 'Karte' : count + closeups + ' Treffer')
+    find('area-name').textContent = area?.title ?? count + closeups + ' Treffer'
     find('no-match').hidden = count + closeups > 0
   }
   for (const area of areas) {
@@ -126,11 +104,6 @@ export function directory(
     reset()
     gallery.querySelector('button')?.focus()
   }
-  find('show-map').onclick = () => {
-    search.value = ''
-    show(undefined, true)
-    back.focus()
-  }
   search.oninput = () => show()
   search.onkeydown = (event) => {
     if (event.key === 'Escape' && search.value) {
@@ -140,15 +113,13 @@ export function directory(
     if (event.key === 'Enter' && search.value.trim()) {
       const first =
         stations.find(({ row }) => !row.hidden)?.open ??
-        starts.find(({ row }) => !row.hidden)?.open ??
         details.find(({ el }) => !el.hidden)?.el
       first?.click()
     }
   }
   return (index: number, walking: boolean, street: string) => {
     canWalk = walking
-    stations.forEach(({ open }, i) => open.setAttribute('aria-current', String(i === index && !street)))
-    for (const { open } of starts) open.setAttribute('aria-current', String(open.dataset.street === street))
+    stations.forEach(({ open, i }) => open.setAttribute('aria-current', String(i === index && !street)))
     reset()
   }
 }

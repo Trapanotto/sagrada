@@ -114,7 +114,7 @@ try {
     return jpg
   }
   const choosePlace = async (index) => {
-    const area = [[0, 1, 2, 3, 4, 12, 14], [5, 6, 7], [9, 10, 13], [8], [11]].findIndex((group) =>
+    const area = [[0, 1, 2, 3, 4, 12, 14], [5, 6, 7], [9, 10, 13], [8]].findIndex((group) =>
       group.includes(index),
     )
     await page.click('#areas button:nth-child(' + (area + 1) + ')')
@@ -125,10 +125,10 @@ try {
     const locationOnMap = async () => {
       await page.keyboard.press('m')
       await page.click('#show-map')
-      const xy = await page.$eval('#compass', (e) => [
-        e.transform.baseVal.getItem(0).matrix.e,
-        e.transform.baseVal.getItem(0).matrix.f - 45,
-      ])
+      const xy = await page.$eval('#plan .visitor', (e) => {
+        const { matrix } = e.transform.baseVal.getItem(0)
+        return [matrix.e, matrix.f]
+      })
       await page.keyboard.press('Escape')
       return xy
     }
@@ -247,9 +247,13 @@ try {
     }
     await page.setViewport({ width: process.env.HD ? 1920 : 1120, height: process.env.HD ? 1080 : 720 })
   }
-  const names = await page.$$eval('#links [data-index]', (bs) => bs.map((b) => b.textContent.slice(2)))
-  assert.equal(names.length, 15)
-  for (const n of (process.env.VIEWS || names.map((_, n) => n).join(',')).split(',')) {
+  // The view over the city keeps its link, but no list leads there.
+  const names = Object.fromEntries(
+    await page.$$eval('#links [data-index]', (bs) => bs.map((b) => [b.dataset.index, b.textContent.slice(2)])),
+  )
+  assert.equal(Object.keys(names).length, 14)
+  assert.ok(!('11' in names))
+  for (const n of (process.env.VIEWS || Object.keys(names).join(',')).split(',')) {
     await page.click('#menu')
     await choosePlace(+n)
     assert.equal(await page.$eval('h1', (h) => h.textContent), names[n])
@@ -303,23 +307,20 @@ try {
   }
   if (!process.env.VIEWS) {
     await page.keyboard.press('m')
-    assert.equal(await page.$$eval('#areas button', (bs) => bs.length), 5)
+    assert.equal(await page.$$eval('#areas button', (bs) => bs.length), 4)
     await page.$$eval('#areas img', (images) => Promise.all(images.map((im) => im.decode())))
     assert.ok(await page.$eval('#results', (e) => e.hidden))
     await capture('-places')
-    await page.type('#find-place', 'glories')
-    assert.equal(await page.$$eval('#studies button:not([hidden])', (bs) => bs.length), 1)
-    assert.ok(await page.$('#links div:not([hidden]) [data-street="#placa"]'))
+    for (const far of ['glories', 'strand', 'barcelona']) {
+      await page.$eval('#find-place', (input) => (input.value = ''))
+      await page.type('#find-place', far)
+      assert.equal(await page.$eval('#no-match', (e) => e.hidden), false, far)
+    }
+    await page.$eval('#find-place', (input) => (input.value = ''))
+    await page.type('#find-place', 'Harfenist')
     await page.keyboard.press('Enter')
-    await page.waitForFunction(() => document.querySelector('h1').textContent === 'Plaça de les Glòries')
+    await page.waitForFunction(() => document.querySelector('h1').textContent.includes('Harfenist'))
     await loose(page)
-    assert.equal(await page.$eval('#mode', (b) => b.ariaPressed), 'false')
-    await page.keyboard.press('m')
-    await page.type('#find-place', 'Torre Glories')
-    await page.keyboard.press('Enter')
-    await page.waitForFunction(() => document.querySelector('h1').textContent === 'Blick zur Torre Glòries')
-    await loose(page)
-    assert.equal(await page.$eval('time', (e) => e.textContent), '17:45')
     await checkFlight(page)
     await page.keyboard.press('m')
     await page.type('#find-place', 'Gaudi')
@@ -328,10 +329,9 @@ try {
     assert.ok(await page.$eval('dialog', (d) => d.open))
     await page.type('#find-place', 'xyznotfound')
     assert.equal(await page.$eval('#no-match', (e) => e.hidden), false)
-    await page.click('#areas-back')
     await page.click('#show-map')
     await capture('-map')
-    await page.click('#links button[data-index="0"]')
+    await page.click('#map-destinations [data-hash="#ort/1"]')
     await loose(page)
     await page.keyboard.press('f')
     assert.equal(await page.$eval('#mode', (b) => b.ariaPressed), 'true')
@@ -339,7 +339,7 @@ try {
     await page.click('#clock')
     await page.focus('#sun input')
     await page.keyboard.press('ArrowLeft')
-    assert.equal(await page.$eval('time', (e) => e.textContent), '17:30')
+    assert.equal(await page.$eval('time', (e) => e.textContent), '07:45')
     await page.keyboard.press('Escape')
     await page.keyboard.press('h')
     assert.equal(await page.$eval('main', (e) => e.hidden), true)
@@ -423,7 +423,7 @@ try {
         }
       }
     }
-    assert.deepEqual(seen, new Set(names))
+    assert.deepEqual(seen, new Set(Object.values(names)))
     await page.click('#walks')
     await page.click('#choices button')
     await page.click('#steps button:nth-child(3)')

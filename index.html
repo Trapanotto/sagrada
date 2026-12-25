@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <title>Sagrada Família · Barcelona</title>
+    <title>Sagrada Família</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./src/gallery.css" />
   </head>
@@ -78,7 +78,7 @@
           <kbd>F</kbd><span>Gehen</span>
         </button>
         <div class="tools">
-          <button id="open-atlas" aria-label="Barcelona-Karte" title="Barcelona-Karte · C" aria-haspopup="dialog">
+          <button id="open-atlas" aria-label="Karte" title="Karte · C" aria-haspopup="dialog">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>
           </button>
           <button id="clock" aria-controls="sun" title="Licht ändern" aria-expanded="false">
@@ -104,33 +104,26 @@
         </div>
       </footer>
       <div id="tip"><span class="for-mouse">Ins Bild klicken zum Umsehen &nbsp; · &nbsp; WASD zum Gehen</span><span class="for-touch">Ziehen zum Umsehen &nbsp; · &nbsp; Kreis zum Gehen</span></div>
-      <div id="look-tip">WASD bewegen &nbsp; · &nbsp; C Stadtkarte &nbsp; · &nbsp; Esc Maus freigeben</div>
+      <div id="look-tip">WASD bewegen &nbsp; · &nbsp; C Karte &nbsp; · &nbsp; Esc Maus freigeben</div>
     </main>
     <div id="landing-hint" role="status" hidden></div>
     <dialog aria-label="Besuch planen">
       <button id="close" aria-label="Schließen">×</button>
       <section id="atlas" hidden>
         <header>
-          <div><small>Stadtkarte</small><h2>Barcelona</h2></div>
-          <p id="map-help">Klicke auf dein Ziel, um dort weiterzugehen. Ziehe die Karte zum Verschieben und zoome mit dem Mausrad.</p>
+          <small>Karte</small>
+          <h2>Rund um die Basilika</h2>
         </header>
         <div id="decks" role="group" aria-label="Ebene">
-          <button data-h="0">Oberfläche</button>
-          <button data-h="-10">Krypta &amp; Museum · −10 m</button>
-          <button data-h="-18">Metro &amp; Kanal · −18 m</button>
+          <button data-h="0">Basilika</button>
+          <button data-h="-10">Krypta &amp; Museum</button>
+          <button data-h="-18">Metro &amp; Kanal</button>
         </div>
         <div class="map-frame">
-          <canvas id="city-map" tabindex="0" aria-label="Stadtkarte. Pfeiltasten verschieben, Plus und Minus zoomen, Eingabe landet in der Mitte." aria-describedby="map-help"></canvas>
-          <div class="zoom-tools">
-            <button id="zoom-in" title="Vergrößern" aria-label="Vergrößern">+</button>
-            <button id="zoom-out" title="Verkleinern" aria-label="Verkleinern">−</button>
-            <button id="locate" title="Mein Standort" aria-label="Mein Standort"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
-            <button id="fit-city" title="Ganze Stadt" aria-label="Ganze Stadt"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
-          </div>
+          <svg id="plan" aria-hidden="true"></svg>
+          <div id="map-destinations" role="group" aria-label="Direkt zu einem Ort"></div>
           <div id="map-note" role="status" hidden></div>
-          <div id="landing-preview" aria-hidden="true" hidden></div>
         </div>
-        <div id="map-destinations" aria-label="Direkt zu einem Ort"></div>
       </section>
       <section id="selection" hidden>
         <small>Rundgänge &nbsp; / &nbsp; Sagrada Família</small>
@@ -162,28 +155,6 @@
             <h3 id="area-name" aria-live="polite"></h3>
           </div>
           <div class="directory">
-            <div id="overview" hidden>
-              <div id="distance" hidden></div>
-              <svg id="map" viewBox="-210 -210 420 420" aria-label="Standort und Blickrichtung. Zum Ortswechsel auf den Plan klicken.">
-                <g id="district" transform="translate(0 45)" fill="#27241e" stroke="none">
-                  <path id="land" />
-                  <rect />
-                  <path id="buildings" fill="#584838" stroke="#746046" />
-                </g>
-                <path fill="#755939" d="M-22 45V0H-30V-30H-15A15 15 0 0 1 15-30H30V0H22V45Z" />
-                <path d="M0 45V-30M-30-15H30" />
-                <ellipse cx="82" cy="-15" rx="12" ry="18" fill="#406663" />
-                <g id="dots"></g>
-                <g id="bearing" stroke="#ebc885" stroke-width="3">
-                  <line x1="27" stroke-dasharray="5 8" />
-                  <path d="M-9 -8L4 0L-9 8" />
-                </g>
-                <g id="compass" pointer-events="none">
-                  <path d="M0 0L-20-34Q0-46 20-34Z" stroke="none" fill="#ffe09e" opacity=".37" />
-                  <path d="M0-13 7 8 0 5-7 8Z" fill="#ffe09e" stroke="#302315" />
-                </g>
-              </svg>
-            </div>
             <div id="links" role="group" aria-label="Direkt ansehen"></div>
           </div>
           <details id="more">
@@ -193,11 +164,10 @@
           <p id="no-match" hidden>Kein Treffer. Versuche zum Beispiel „Harfe“ oder „Garten“.</p>
         </div>
         <div id="directory-actions">
-          <button id="show-city"><kbd>C</kbd> Barcelona-Karte</button>
           <button id="show-map">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16" /></svg
-            >Ortsplan
+            >Karte
           </button>
           <button id="directions">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -283,7 +253,7 @@
           <dd>P oder N</dd>
           <dt>Orte suchen oder Karte öffnen</dt>
           <dd>M</dd>
-          <dt>Stadtkarte, Krypta und Metro</dt><dd>C</dd>
+          <dt>Karte</dt><dd>C</dd>
           <dt>Ansicht zurücksetzen</dt>
           <dd>R</dd>
           <dt>Raumklang ein- oder ausschalten</dt>
@@ -300,7 +270,7 @@
       </section>
     </dialog>
     <aside>
-      <small>Barcelona</small>
+      <small>Virtueller Rundgang</small>
       <h2>Sagrada Família</h2>
       <div id="progress" role="progressbar" aria-label="Ladefortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
       <strong id="percent" aria-hidden="true">0 %</strong>

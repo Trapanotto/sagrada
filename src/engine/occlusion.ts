@@ -17,15 +17,16 @@ void main(){
  */
 export function occlusion(gl: WebGL2RenderingContext) {
   const boxes = program(gl, vertex, 'void main(){}')
-  type State = { box: Box3; hidden: boolean; query?: WebGLQuery; pending: boolean; void: boolean; checked: number; seen: number }
+  type State = { box: Box3; hidden: boolean; cut: boolean; query?: WebGLQuery; pending: boolean; void: boolean; checked: number; seen: number }
   const states = new Map<InstancedMesh, State>()
   const spare: WebGLQuery[] = []
-  let frame = 0
+  let frame = 0,
+    turned = false
   function state(mesh: InstancedMesh) {
     let s = states.get(mesh)
     if (!s) {
       if (!mesh.boundingBox) mesh.computeBoundingBox()
-      s = { box: mesh.boundingBox!, hidden: false, pending: false, void: false, checked: -9, seen: -9 }
+      s = { box: mesh.boundingBox!, hidden: false, cut: false, pending: false, void: false, checked: -9, seen: -9 }
       states.set(mesh, s)
     }
     return s
@@ -33,8 +34,10 @@ export function occlusion(gl: WebGL2RenderingContext) {
   const low = new Vector3(),
     high = new Vector3()
   return {
-    begin() {
+    /** `turning` tells whether the camera looks elsewhere than in the frame before. */
+    begin(turning: boolean) {
       frame++
+      turned = turning
       for (const s of states.values()) {
         if (!s.pending || !gl.getQueryParameter(s.query!, gl.QUERY_RESULT_AVAILABLE)) continue
         if (!s.void) s.hidden = !gl.getQueryParameter(s.query!, gl.QUERY_RESULT)
@@ -45,7 +48,12 @@ export function occlusion(gl: WebGL2RenderingContext) {
     /** Everything entering the view counts as visible until the card has checked it. */
     hidden(mesh: InstancedMesh) {
       const s = state(mesh)
-      if (s.seen < frame - 1) s.hidden = false
+      // The card only counts what lies inside the picture. An object that reaches
+      // past the edge may be hidden there and stand in the open a few degrees on.
+      if (s.seen < frame - 1 || (turned && s.cut)) {
+        s.hidden = false
+        s.void = s.pending
+      }
       s.seen = frame
       return s.hidden
     },
@@ -64,6 +72,19 @@ export function occlusion(gl: WebGL2RenderingContext) {
       gl.disable(gl.CULL_FACE)
       gl.depthMask(false)
       gl.colorMask(false, false, false, false)
+      const e = vp.elements
+      /** Whether part of the box lies outside the picture. */
+      const reachesOut = () => {
+        for (let i = 0; i < 8; i++) {
+          const x = i & 1 ? high.x : low.x,
+            y = i & 2 ? high.y : low.y,
+            z = i & 4 ? high.z : low.z
+          const w = 0.99 * (e[3] * x + e[7] * y + e[11] * z + e[15])
+          if (w <= 0 || Math.abs(e[0] * x + e[4] * y + e[8] * z + e[12]) > w || Math.abs(e[1] * x + e[5] * y + e[9] * z + e[13]) > w)
+            return true
+        }
+        return false
+      }
       let budget = 420
       for (const mesh of meshes) {
         const s = state(mesh)
@@ -74,6 +95,11 @@ export function occlusion(gl: WebGL2RenderingContext) {
         const inside =
           eye.x > low.x - 1 && eye.x < high.x + 1 && eye.y > low.y - 1 && eye.y < high.y + 1 && eye.z > low.z - 1 && eye.z < high.z + 1
         if (inside) {
+          s.hidden = false
+          continue
+        }
+        s.cut = reachesOut()
+        if (s.cut && turned) {
           s.hidden = false
           continue
         }

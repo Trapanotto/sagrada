@@ -31,6 +31,8 @@ export const route: Station[] = [
   ['Glockenbrücke', [27.38, 66.67, -57.98], [24.7, 68, -65]],
   ['Wendeltreppe', [17.52, 1.67, -8.92], [19, 4.1, -4]],
 ]
+/** The view over the city. It has a link, but no list or map leads there. */
+export const beyond = 11
 // Independent inspection positions, also used for the close-up regression images.
 export const studies: Record<string, [number, Station, number, number]> = {
   '#madonna': [7, ['Maria mit Kind', [36.285, 15.021, -60.498], [34.1, 15.112, -60.421]], 67, 7.5],

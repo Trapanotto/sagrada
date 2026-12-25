@@ -20,43 +20,28 @@ Auf beiden Glockenbrücken schließt das Steinpodest an die letzte Stufe der Wen
 
 **B** öffnet die Fußziele. Wähle **Krypta**, um von deinem Standort zu einer der beiden Wendeltreppen an der Apsis zu gehen. **Umschalt** beschleunigt den Weg. Mit **Esc** oder den Bewegungstasten übernimmst du wieder selbst. An den drei Aufzügen startet **E** die Fahrt und pausiert sie auf Wunsch. Im Untergeschoss ist der Flugmodus gesperrt.
 
-Mit **C** wechselst du zwischen der Stadt und den beiden Grundrissen. Ein Klick auf ein Ziel oder eine freie Stelle versetzt dich dorthin. [Untergeschosskarte öffnen](https://trapanotto.github.io/sagrada/#untergrund) · [Grundriss ansehen](docs/untergeschoss.jpg)
+Mit **C** wechselst du zwischen der Basilika und den beiden Grundrissen. Ein Klick auf ein Ziel oder eine freie Stelle versetzt dich dorthin. [Untergeschosskarte öffnen](https://trapanotto.github.io/sagrada/#untergrund) · [Grundriss ansehen](docs/untergeschoss.jpg)
 
 | Ebene | Ziele mit Direktlink |
 | --- | --- |
 | −10 m | [Krypta](https://trapanotto.github.io/sagrada/#krypta), [Gaudís Grab](https://trapanotto.github.io/sagrada/#gaudi), [Josefskapelle](https://trapanotto.github.io/sagrada/#josep), [Sakristei](https://trapanotto.github.io/sagrada/#sakristei), [Museum](https://trapanotto.github.io/sagrada/#museum), [Hängemodell](https://trapanotto.github.io/sagrada/#modell), [Modellwerkstatt](https://trapanotto.github.io/sagrada/#werkstatt), [Technikraum](https://trapanotto.github.io/sagrada/#technik), [Tiefgarage](https://trapanotto.github.io/sagrada/#garage) |
-| −18 m | [Bahnsteig Sagrada Família](https://trapanotto.github.io/sagrada/#metro), [Verbindungstunnel](https://trapanotto.github.io/sagrada/#tunnel), [Bahnsteig Eixample](https://trapanotto.github.io/sagrada/#eixamplemetro), [Kanal](https://trapanotto.github.io/sagrada/#kanal) |
+| −18 m | [Bahnsteig Sagrada Família](https://trapanotto.github.io/sagrada/#metro), [Verbindungstunnel](https://trapanotto.github.io/sagrada/#tunnel), [Kanal](https://trapanotto.github.io/sagrada/#kanal) |
 
 ![Blick durch die Krypta zum Altar](docs/krypta.jpg)
 
 Für die Gestaltung der Krypta dienten die [Publikation der Basilika zur Krypta und Apsis](https://sagradafamilia.org/documents/20142/1693659/SF_Booklet_05_20260227_digital_AF.pdf/c340aa2a-6e6f-9a66-cee1-a85808d77c80#page=3) und das [Heft zu Gaudís Arbeitsweise](https://sagradafamilia.org/documents/20142/1693659/SF_Booklet_03_20260227_digital_AF.pdf/69bd64ad-a6e1-aaeb-63e7-2b71dcec12b5#page=4) als Orientierung. Die Räume sind künstlerisch interpretiert. Aufzüge, Verbindungswege und die unterirdische Stadtstrecke sind frei angelegt. Sie zeigen einen Ausschnitt rund um die Basilika mit zwei statischen Bahnsteigen ohne Zugbetrieb. Die Karte eignet sich ausschließlich für den virtuellen Besuch.
 
-## Barcelona zu Fuß erkunden
+## Karte
 
-[Stadtkarte im Browser](docs/stadtkarte.jpg) · [Schaufenster und Gehweg](docs/schaufenster.jpg) · [Promenade am Hafen](docs/hafen.jpg)
+**C** oder das Kartensymbol öffnet die Karte. Sie zeigt schlicht gezeichnet die Basilika, die beiden Plätze und die vier Straßen ringsum. Ein Klick auf einen Namen oder eine freie Stelle bringt dich direkt dorthin. Dein Standort erscheint blau, das Blickfeld zeigt deine Richtung. Über der Karte wechselst du zu Krypta und Metro.
 
-Du kannst die Plätze an der Basilika in alle vier Richtungen verlassen. Folge den Straßen zu Fuß oder fliege mit **F** über die Dächer und lande mit **F** auf einer freien Fläche. Der Boden folgt dem Gelände bis in die Hügel und ans Meer. Häuser, Fahrzeuge und Wasser begrenzen die begehbaren Wege.
-
-Mit **C** oder über das Kartensymbol öffnest du die [Barcelona-Karte](https://trapanotto.github.io/sagrada/#stadtkarte). Ein Klick auf die Karte bringt dich direkt ans Ziel. Bei einem Klick auf ein Gebäude sucht die Karte einen freien Platz in der Nähe. Im Meer kannst du nicht landen. Dein Standort erscheint blau, das Blickfeld zeigt deine Richtung.
-
-- Mit dem Mausrad zoomst du zum Mauszeiger. Ziehen verschiebt die Karte.
-- Die Standorttaste vergrößert deine Umgebung. Die Rahmentaste zeigt wieder die ganze Stadt.
-- Mit den Pfeiltasten verschiebst du den Kartenausschnitt, mit **+** und **−** zoomst du. **Eingabe** setzt dich in der Kartenmitte ab. **Esc** schließt die Karte.
-- Nach einem freien Klick enthält die Adresse die gewählte Position, etwa [eine Kreuzung im Eixample](https://trapanotto.github.io/sagrada/#karte/517/-112). Mit **R** kehrst du zum letzten gewählten Ausgangspunkt zurück.
-
-Unter **M → Barcelona** wählst du zwischen fünf weiteren Ausgangspunkten. Ein Klick auf den Namen öffnet den Ort sofort. **Zu Fuß** führt dich vom aktuellen Standort dorthin. **Umschalt** beschleunigt, **Esc** beendet die Wegführung. Für den Rückweg wählst du mit **B** ein Ziel an der Basilika. **M → Ortsplan** zeigt dir unterwegs die umliegenden Häuser, deine Blickrichtung und die Luftlinie zur Kirche.
-
-[Boulevard im Eixample](https://trapanotto.github.io/sagrada/#avenida) · [Plaça de les Glòries](https://trapanotto.github.io/sagrada/#placa) · [Strand](https://trapanotto.github.io/sagrada/#strand) · [Hafen](https://trapanotto.github.io/sagrada/#hafen) · [Hügel](https://trapanotto.github.io/sagrada/#huegel)
-
-[Zum Schaufenster](https://trapanotto.github.io/sagrada/#karte/235.95/-79.31)
-
-Die Karte zeigt die frei gestaltete Stadt des Rundgangs. Die Straßen und Häuser weichen vom realen Barcelona ab. In deiner Umgebung erscheinen einzelne Balkone, Schaufenster mit Waren, Caféplätze, Fahrräder, parkende Autos und Straßenbäume. Die 16 Ladenmarken sind erfunden. Die Stadtgebäude und Geschäfte lassen sich von außen betrachten.
+Die Umgebung ist begehbar. Du kannst auch mit **F** abheben und auf einer freien Fläche wieder landen. Straßen und Häuser sind frei gestaltet. Mit **B** wählst du ein Ziel an der Basilika und wirst dorthin zurückgeführt.
 
 ## Dem Licht folgen
 
-Über **Rundgänge** oder **G** lassen sich drei Wege mit je fünf Stationen öffnen. „Licht im Stein“ führt durch das Innere, „Der Aufstieg“ bis zur Turmspitze und „Stadt und Fassade“ vom Teich über die Portale bis zum Eixample. Das [Entwicklungskonzept](docs/KONZEPT.md) beschreibt die gestalterischen Entscheidungen und nächsten Schritte.
+Über **Rundgänge** oder **G** lassen sich drei Wege mit je fünf Stationen öffnen. „Licht im Stein“ führt durch das Innere, „Der Aufstieg“ bis zur Turmspitze und „Vier Seiten“ vom Teich über die Portale bis zum Blick von oben. Das [Entwicklungskonzept](docs/KONZEPT.md) beschreibt die gestalterischen Entscheidungen und nächsten Schritte.
 
-Mit **N** geht es weiter, mit **P** zurück. Über die fünf Striche lässt sich eine Station direkt wählen. Jede Station setzt eine eigene Uhrzeit. Über die Uhr kannst du Morgen, Mittag und Abend vergleichen oder die Zeit in Viertelstunden einstellen. Das Kreuz neben „Rundgänge“ beendet die Führung an Ort und Stelle. Die Karte erreichst du über **M → Ortsplan**. Die Wahl eines Orts auf der Karte führt in die freie Erkundung.
+Mit **N** geht es weiter, mit **P** zurück. Über die fünf Striche lässt sich eine Station direkt wählen. Jede Station setzt eine eigene Uhrzeit. Über die Uhr kannst du Morgen, Mittag und Abend vergleichen oder die Zeit in Viertelstunden einstellen. Das Kreuz neben „Rundgänge“ beendet die Führung an Ort und Stelle. Die Karte erreichst du über **C**. Die Wahl eines Orts auf der Karte führt in die freie Erkundung.
 
 ### Nacht, Regen und Zeitraffer
 
@@ -93,7 +78,7 @@ Klang und Partituren stammen aus dem Schwesterprojekt [grandorgan](https://githu
 
 ## Drei Motive der Geburtsfassade
 
-Unter **Orte → Fassaden** die Geburtsfassade wählen oder den Rundgang „Stadt und Fassade“ öffnen. In der freien Erkundung zunächst **Skulpturen** öffnen. Am oberen Bildrand ein Motiv wählen. **Gruppe** zeigt den gesamten Bogen, **Detail** rückt an die Gesichter und Hände heran. Die Kamera fliegt dabei auf 10 m oder 2 m Abstand zum jeweiligen Blickziel. Der Wechsel zwischen Motiven behält den Abstand und das eingestellte Licht bei. **Platz** führt zurück auf den Boden.
+Unter **Orte → Fassaden** die Geburtsfassade wählen oder den Rundgang „Vier Seiten“ öffnen. In der freien Erkundung zunächst **Skulpturen** öffnen. Am oberen Bildrand ein Motiv wählen. **Gruppe** zeigt den gesamten Bogen, **Detail** rückt an die Gesichter und Hände heran. Die Kamera fliegt dabei auf 10 m oder 2 m Abstand zum jeweiligen Blickziel. Der Wechsel zwischen Motiven behält den Abstand und das eingestellte Licht bei. **Platz** führt zurück auf den Boden.
 
 Für den Direkteinstieg im Morgenlicht den passenden Pfad auf dem lokalen Server öffnen.
 
@@ -105,13 +90,13 @@ Für den Direkteinstieg im Morgenlicht den passenden Pfad auf dem lokalen Server
 
 ## Orte finden
 
-**M** öffnet die [Ortsauswahl](docs/orte.jpg). Wähle Innenraum, Fassaden, Türme, Garten oder Barcelona. Ein Klick auf den Namen bringt dich direkt zum Standort. An passenden Zielen kannst du im Gehmodus auch **Zu Fuß** wählen. Über **Ortsplan** siehst du deinen Standort und deine Blickrichtung.
+**M** öffnet die [Ortsauswahl](docs/orte.jpg). Wähle Innenraum, Fassaden, Türme oder Garten. Ein Klick auf den Namen bringt dich direkt zum Standort. An passenden Zielen kannst du im Gehmodus auch **Zu Fuß** wählen. Über **Ortsplan** siehst du deinen Standort und deine Blickrichtung.
 
 Das Suchfeld durchsucht alle Bereiche, auch die eingeklappten Details. „Glories“ findet „Glòries“. **Enter** öffnet den ersten Treffer. **Esc** löscht zuerst die Eingabe und schließt bei leerer Suche das Menü.
 
 ## Aus der Nähe
 
-Unter **Orte → Bereich → Detailansichten** stehen 39 zusätzliche Kamerapositionen zur Wahl. Mit der Maus und den Bewegungstasten lässt sich jede Position frei verlassen. Der [aktuelle Vergleich](docs/vergleich/index.html?nah#profil) zeigt sieben Bildpaare zu Gesichtern, Fassaden und Blättern. Die [vorige Serie](docs/vergleich/index.html?kunst#meer) zeigt den Stand nach dem Ausbau von Stadt, Gewändern und Baumkronen. Der [vorige Vergleich](docs/vergleich/index.html?studien#kreuz) zeigt die Überarbeitung der Figuren, des Stadtraums und der Pflanzen. Zwei weitere Vergleiche zeigen Änderungen an [Fassaden und Garten](docs/vergleich/index.html?ausbau#west) sowie an [Figuren und Stadt](docs/vergleich/index.html?details#geburt).
+Unter **Orte → Bereich → Detailansichten** stehen 33 zusätzliche Kamerapositionen zur Wahl. Mit der Maus und den Bewegungstasten lässt sich jede Position frei verlassen. Der [aktuelle Vergleich](docs/vergleich/index.html?nah#profil) zeigt sieben Bildpaare zu Gesichtern, Fassaden und Blättern. Die [vorige Serie](docs/vergleich/index.html?kunst#meer) zeigt den Stand nach dem Ausbau von Stadt, Gewändern und Baumkronen. Der [vorige Vergleich](docs/vergleich/index.html?studien#kreuz) zeigt die Überarbeitung der Figuren, des Stadtraums und der Pflanzen. Zwei weitere Vergleiche zeigen Änderungen an [Fassaden und Garten](docs/vergleich/index.html?ausbau#west) sowie an [Figuren und Stadt](docs/vergleich/index.html?details#geburt).
 
 | Motiv | Pfad | Browseraufnahme |
 | --- | --- | --- |
@@ -130,13 +115,10 @@ Unter **Orte → Bereich → Detailansichten** stehen 39 zusätzliche Kameraposi
 | Maßwerk | `/#fenster` | [Seitenschiff auf Höhe der Empore](docs/fenster.jpg) |
 | Platane | `/#platane` | [Krone und Astgabeln](docs/platane.jpg) |
 | Am Teich | `/#garten` | [Palmen und Agaven](docs/garten.jpg) |
-| Straßenecke | `/#stadt` | [Häuserzeile](docs/stadt.jpg) |
-| Dachterrassen | `/#dach` | [Innenhöfe](docs/dach.jpg) · [Stadtansicht](docs/eixample.jpg) |
 | Langhaus | `/#giebel` und `/#trommeln` | [Giebel und Früchte](docs/giebel.jpg) · [Säulentrommeln](docs/trommeln.jpg) |
 | Geburtsfassade | `/#musiker` | [Harfenist](docs/musiker.jpg) |
 | Am Teich | `/#dorn` | [Agave](docs/dorn.jpg) |
 | Fernblick | `/#costa` und `/#serra` | [Küste](docs/costa.jpg) · [Berge](docs/serra.jpg) |
-| Fernstadt | `/#glories` und `/#dachmeer` | [Torre Glòries](docs/glories.jpg) · [Dächer im Abendlicht](docs/dachmeer.jpg) |
 | Gewänder | `/#saum` und `/#mantel` | [Ärmel der Harfenfigur](docs/saum.jpg) · [Mantel des Petrus](docs/mantel.jpg) |
 | Unter Platanen | `/#krone`, `/#blatt` und `/#aeste` | [Morgenlicht](docs/krone.jpg) · [Am Zweig](docs/blatt.jpg) · [Licht im Laub](docs/aeste.jpg) |
 | Gesichter | `/#augen` und `/#schmerz` | [Harfenist](docs/augen.jpg) · [Kreuzträger](docs/schmerz.jpg) |

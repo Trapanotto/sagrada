@@ -27,6 +27,11 @@ float lanczos(vec2 d){
     float a=.4*x-1.,b=.25*x-1.;
     return (1.5625*a*a-.5625)*b*b;
 }
+// The fourth channel holds a distance in steps of four per cent, and how many
+// pictures, up to seven, a point has already gathered.
+float remember(float away,float seen){
+    return deep?floor(clamp(log2(away+1.)*16.,0.,250.))*8.+min(seen,7.):1.;
+}
 vec3 past(vec2 uv){
     // Catmull-Rom in five fetches. Bilinear history would blur while walking.
     vec2 p=uv*screenSize,c=floor(p-.5)+.5,f=p-c;
@@ -71,8 +76,8 @@ void main(){
     // The negative lobes may overshoot at an edge.
     if(wide)color=clamp(color,low,high);
     float away=deep?metres(near):1.;
-    if(fresh){result=vec4(toDisplay(color),away);return;}
-    if(still){result=vec4(mix(textureLod(history,st,0.).rgb,toDisplay(color),weight),away);return;}
+    if(fresh){result=vec4(toDisplay(color),remember(away,1.));return;}
+    if(still){result=vec4(mix(textureLod(history,st,0.).rgb,toDisplay(color),weight),remember(away,7.));return;}
     vec4 before=reproject*vec4(st*2.-1.,near*2.-1.,1.);
     vec2 uv=before.xy/before.w*.5+.5;
 #ifdef MOVES
@@ -81,7 +86,7 @@ void main(){
     const vec2 own=vec2(0.);
 #endif
     uv+=own;
-    if(before.w<=0.||any(greaterThan(abs(uv-.5),vec2(.5)))){result=vec4(toDisplay(soft),away);return;}
+    if(before.w<=0.||any(greaterThan(abs(uv-.5),vec2(.5)))){result=vec4(toDisplay(soft),remember(away,1.));return;}
     vec3 old=toOpponent(past(uv));
     mean/=9.;
     float travel=length((uv-st)*screenSize);
@@ -96,7 +101,16 @@ void main(){
     // Clouds drift, the sky never rests.
     float rest=own==vec2(0.)&&near<1.?1.-smoothstep(.01,.12,travel):0.;
     if(excess>1.)old=mix(center+delta/excess,old,.86*rest);
-    float share=weight;
+    float share=weight,seen=7.;
+    if(deep){
+        float kept=texelFetch(history,ivec2(uv*screenSize),0).a;
+        seen=mod(kept,8.);
+        // What stood in front a moment ago has left nothing to remember here.
+        float stood=exp2((floor(kept/8.)+.5)/16.)-1.;
+        if(travel>.5&&before.w-stood>.17*before.w)seen=0.;
+        // A new point takes the mean of its first pictures instead of clinging to the very first.
+        share=max(share,1./(seen+1.));
+    }
     if(wide){
         // A sample tells much about the point it falls on and little about the
         // neighbours. Those wait for their own, instead of blurring in its colour.
@@ -104,13 +118,7 @@ void main(){
         float moved=min(1.,travel*.2);
         share*=mix(mix(.5,1.,hit),1.,.7*moved);
         color=mix(color,soft,.35+.4*moved);
-        // What stood in front a moment ago has left nothing to remember here.
-        if(deep&&travel>.5){
-            float before_=textureLod(history,uv,0.).a;
-            float bare=smoothstep(.08,.2,(before.w-before_)/max(before.w,.01));
-            share=mix(share,.3,bare);
-            color=mix(color,soft,bare);
-        }
+        if(seen<.5)color=soft;
     }
-    result=vec4(toDisplay(mix(old,color,share)),away);
+    result=vec4(toDisplay(mix(old,color,share)),remember(away,seen+1.));
 }

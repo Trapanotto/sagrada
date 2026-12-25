@@ -679,6 +679,14 @@ export function textures(gl: GL) {
         gl.UNSIGNED_BYTE,
         img,
       )
+    dress(asset)
+    // The card has its own copy now.
+    if (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap) img.close()
+    cache.set(asset, tex)
+    return tex
+  }
+  /** Borders and smaller versions of the texture that is bound. */
+  function dress(asset: Texture) {
     const wrap = (w: number) =>
       w === MirroredRepeatWrapping ? gl.MIRRORED_REPEAT : w === RepeatWrapping ? gl.REPEAT : gl.CLAMP_TO_EDGE
     gl.texParameteri(target, gl.TEXTURE_WRAP_S, wrap(asset.wrapS))
@@ -686,18 +694,41 @@ export function textures(gl: GL) {
     gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
     gl.generateMipmap(target)
     if (aniso && asset.type !== HalfFloatType) gl.texParameterf(target, aniso.TEXTURE_MAX_ANISOTROPY_EXT, max)
-    // The card has its own copy now.
-    if (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap) img.close()
-    cache.set(asset, tex)
-    return tex
   }
   const texture = (asset?: Texture | null) => (asset ? (cache.get(asset) ?? upload(asset)) : white)
   return Object.assign(texture, {
-    /** Replace the picture of a texture that may already be in use. */
-    refresh(asset: Texture, image: ImageBitmap) {
-      const old = cache.get(asset)
+    /**
+     * Replace the picture of a texture that may already be in use. It travels in
+     * strips, one per call of `pause`, so that no frame has to wait for all of it.
+     */
+    async refresh(asset: Texture, image: ImageBitmap, pause: () => Promise<unknown>) {
+      const { width, height } = image
+      const tex = gl.createTexture()!
+      const levels = Math.floor(Math.log2(Math.max(width, height))) + 1
+      const rows = Math.max(16, Math.floor(700000 / width))
+      const bind = () => {
+        gl.activeTexture(uploadUnit)
+        gl.bindTexture(target, tex)
+        unbound()
+      }
+      bind()
+      gl.texStorage2D(target, levels, asset.colorSpace === SRGBColorSpace ? gl.SRGB8_ALPHA8 : gl.RGBA8, width, height)
+      for (let y = 0; y < height; y += rows) {
+        await pause()
+        // Browsers convert a whole picture even for a part of it, so cut it first.
+        const strip = await createImageBitmap(image, 0, y, width, Math.min(rows, height - y))
+        bind()
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+        gl.texSubImage2D(target, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, strip)
+        strip.close()
+      }
+      await pause()
+      bind()
+      dress(asset)
+      image.close()
       asset.image = image
-      upload(asset)
+      const old = cache.get(asset)
+      cache.set(asset, tex)
       if (old) gl.deleteTexture(old)
     },
   })
