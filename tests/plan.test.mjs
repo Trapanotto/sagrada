@@ -414,7 +414,7 @@ test('Reliefs wechseln nur aus der Ferne auf ein leichteres Netz', () => {
 })
 
 test('Kamerafahrt und Referenzkamera haben denselben Anfangs- und Endpunkt', () => {
-  assert.equal(approach(64).fov, 86)
+  assert.equal(approach(64).fov, 60)
   assert.equal(approach(34).fov, 62)
   assert.equal(approach(0).yaw, Math.PI)
   assert.equal(approach(0).fov, 65)

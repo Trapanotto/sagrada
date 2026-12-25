@@ -1,4 +1,4 @@
-import { freeMouse } from './mouse.mjs'
+import { begin, freeMouse, loose } from './mouse.mjs'
 import puppeteer from 'puppeteer-core'
 import { preview } from 'vite'
 import { existsSync } from 'node:fs'
@@ -38,7 +38,7 @@ try {
       }
     })
     await page.goto(server.resolvedUrls.local[0])
-    await page.waitForSelector('aside[hidden]', { timeout: 60000 })
+    await begin(page)
     await page.waitForSelector('html[data-complete]', { timeout: 60000 })
     const adapter = await page.evaluate(() => {
       const gl = document.querySelector('canvas').getContext('webgl2')
@@ -71,12 +71,14 @@ try {
         await page.click('#menu')
         await page.click('#areas button:nth-child(2)')
         await page.click('#links button[data-index="7"]')
+        await loose(page)
       }
       if (button === '#group') await page.click('#reliefs')
       if (study) {
         await page.goto(server.resolvedUrls.local[0] + button)
         await page.waitForFunction((name) => document.querySelector('h1').textContent === name, {}, study)
       } else if (button !== '#street') await page.click(button)
+      if (title === 'Langhaus') await loose(page)
       const result = await page.evaluate(async () => {
         const canvas = document.querySelector('canvas')
         const gl = canvas.getContext('webgl2')

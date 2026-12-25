@@ -22,7 +22,7 @@ export const route: Station[] = [
   ['Apsis', [-2.6, 1.67, -76], [4, 13, -89]],
   ['Passionsfassade', [-84, 1.67, -53], [-30, 37, -60]],
   ['Glorienfassade', [4, 1.67, 31], [0, 22, 0]],
-  ['Geburtsfassade', [64, 1.67, -60], [30, 21.9, -60]],
+  ['Geburtsfassade', [64, 1.67, -60], [30, 14.5, -60]],
   ['Plaça de Gaudí', [104, 5.2, -53], [5, 40, -60]],
   ['Glockentürme', [47, 84, -29], [15, 74, -63]],
   ['Turm Jesu Christi', [-103, 145, 61], [0, 85, -60]],

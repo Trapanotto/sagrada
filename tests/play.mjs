@@ -1,4 +1,4 @@
-import { freeMouse } from './mouse.mjs'
+import { begin, freeMouse } from './mouse.mjs'
 // Sits down at the organ and plays it with keys, pointer and score.
 import puppeteer from 'puppeteer-core'
 import { preview } from 'vite'
@@ -37,7 +37,7 @@ try {
   const down = () => page.$$eval('#organ .down', (all) => all.map((b) => Number(b.dataset.note)))
   const hint = () => page.$eval('#passage', (b) => (b.hidden ? '' : b.textContent))
   await page.goto(server.resolvedUrls.local[0] + '?qualitaet=leicht#orgel', { timeout: 90000 })
-  await page.waitForSelector('aside[hidden]', { timeout: 120000 })
+  await begin(page)
   await page.waitForSelector('#organ:not([hidden])', { timeout: 120000 })
 
   for (const k of ['a', 'd', 'g']) await page.keyboard.down(k)

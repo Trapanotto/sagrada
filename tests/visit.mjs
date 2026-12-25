@@ -1,7 +1,7 @@
 import puppeteer from 'puppeteer-core'
 import { watchCamera, checkFlight } from './flight.mjs'
 import { checkMouseLook } from './look.mjs'
-import { freeMouse } from './mouse.mjs'
+import { begin, freeMouse, loose } from './mouse.mjs'
 import { checkCity } from './city.mjs'
 import { preview } from 'vite'
 import { mkdirSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -92,8 +92,9 @@ try {
     })
   })
   await page.goto(server.resolvedUrls.local[0])
-  await page.waitForSelector('aside[hidden],aside button', { timeout: 60000 })
-  assert.equal(await page.$eval('aside', (el) => el.hidden), true, issues.join('\n'))
+  await page.waitForSelector('aside.ready,aside > button:not([hidden])', { timeout: 60000 })
+  assert.equal(await page.$eval('aside', (el) => el.className), 'ready', issues.join('\n'))
+  await begin(page)
   const counts = await page.evaluate(() => window.percents)
   assert.ok(counts.length > 25, 'The loading bar should move often: ' + counts)
   assert.ok(counts.every((v, i) => !i || v > counts[i - 1]) && counts.at(-1) === 100, 'Loading ran backwards: ' + counts)
@@ -118,6 +119,7 @@ try {
     )
     await page.click('#areas button:nth-child(' + (area + 1) + ')')
     await page.click('#links button[data-index="' + index + '"]')
+    await loose(page)
   }
   if (!process.env.VIEWS || process.env.ENTRY) {
     const locationOnMap = async () => {
@@ -310,11 +312,13 @@ try {
     assert.ok(await page.$('#links div:not([hidden]) [data-street="#placa"]'))
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => document.querySelector('h1').textContent === 'Plaça de les Glòries')
+    await loose(page)
     assert.equal(await page.$eval('#mode', (b) => b.ariaPressed), 'false')
     await page.keyboard.press('m')
     await page.type('#find-place', 'Torre Glories')
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => document.querySelector('h1').textContent === 'Blick zur Torre Glòries')
+    await loose(page)
     assert.equal(await page.$eval('time', (e) => e.textContent), '17:45')
     await checkFlight(page)
     await page.keyboard.press('m')
@@ -328,6 +332,7 @@ try {
     await page.click('#show-map')
     await capture('-map')
     await page.click('#links button[data-index="0"]')
+    await loose(page)
     await page.keyboard.press('f')
     assert.equal(await page.$eval('#mode', (b) => b.ariaPressed), 'true')
     await checkFlight(page)
@@ -438,6 +443,7 @@ try {
     assert.equal(await page.$eval('#more', (e) => e.open), false)
     await page.click('#more summary')
     await page.click('#studies button')
+    await loose(page)
     assert.equal(await page.$eval('h1', (h) => h.textContent), 'Maria mit Kind')
     for (const [hash, title] of [
       ['madonna', 'Maria mit Kind'],

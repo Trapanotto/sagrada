@@ -1,6 +1,6 @@
 import type { Ground, Point, Obstacle } from './ground'
 import { coast, terrain, extent, north, quay, onLand } from './land'
-import { cityStarts } from './route'
+import { cityStarts, route } from './route'
 import { landingPoint } from './teleport'
 import {
   sites,
@@ -21,7 +21,12 @@ const surfaceMarkers: Marker[] = [
   ['#platz', 'Sagrada Família', 64, -60],
   ...Object.entries(cityStarts).map(([hash, [name, x, z]]): Marker => [hash, name, x, z]),
 ]
-const labels = ['Sagrada Família', 'Eixample', 'Glòries', 'Strand', 'Hafen', 'Hügel']
+// Places around and inside the basilica. They appear once the map is close enough to tell them apart.
+const places = ([0, 2, 3, 5, 6, 8, 9] as const).map(
+  (i): Marker => ['#ort/' + (i + 1), route[i][0], route[i][1][0], route[i][1][2]],
+)
+surfaceMarkers.push(...places)
+const labels = ['Sagrada Família', 'Eixample', 'Glòries', 'Strand', 'Hafen', 'Hügel', ...places.map(([, name]) => name)]
 const byId = (id: string) => document.getElementById(id)!
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 
@@ -363,6 +368,7 @@ export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
     ctx.textBaseline = 'middle'
     ctx.textAlign = 'left'
     for (const [i, [hash, , u, v]] of markers.entries()) {
+      if (hash.startsWith('#ort/') && scale < 0.8) continue
       const [a, b] = toMap(u, v)
       if (a < 0 || a > w || b < 0 || b > h) continue
       const text = deck ? markers[i][1] : labels[i],
@@ -588,7 +594,7 @@ export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
   new ResizeObserver(() => {
     if (!byId('atlas').hidden) size()
   }).observe(canvas)
-  return (u: number, v: number, rotation: number, level = 0) => {
+  return (u: number, v: number, rotation: number, level = 0, close = false) => {
     eyeX = u
     eyeZ = v
     yaw = rotation
@@ -599,5 +605,11 @@ export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
     size()
     visitor = level >= 0 ? 0 : level < -14 ? -18 : -10
     setDeck(visitor)
+    if (close && !deck) {
+      x = 14
+      z = -45
+      scale = Math.min(w / 300, h / 190)
+      redraw()
+    }
   }
 }

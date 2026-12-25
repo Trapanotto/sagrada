@@ -30,7 +30,7 @@
         <div role="group" aria-label="Abstand">
           <button id="street">Platz</button>
           <button id="group">Gruppe · 10 m</button>
-          <button id="closeup">Detail · 2 m</button>
+          <button id="closeup">Detail · 3 m</button>
         </div>
       </div>
       <div id="observation" hidden aria-live="polite">
@@ -305,6 +305,8 @@
       <div id="progress" role="progressbar" aria-label="Ladefortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
       <strong id="percent" aria-hidden="true">0 %</strong>
       <p role="status">Die Basilika wird aufgebaut</p>
+      <button id="start" hidden>Starten</button>
+      <div id="choose" hidden>oder auf der Karte wählen, wo es losgeht</div>
     </aside>
     <script type="module" src="./src/entry.ts"></script>
   </body>

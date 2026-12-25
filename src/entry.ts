@@ -22,6 +22,7 @@ import { lowerGoals, sites, lowerLanding, belowName, shafts, portalZ } from './b
 import { landingPoint, streetHeading } from './teleport'
 import type { Organist } from './organ/play'
 import { desk, seat } from './organ/layout'
+import { natural, widest } from './approach'
 import { route, free, slide, studies, cityStarts, minFov } from './route'
 const ui = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
 const bar = ui('#progress')
@@ -172,14 +173,18 @@ async function open() {
     frameApproach = false
     arrival.hidden = true
   }
-  const { pitch: startPitch, fov: approachFov } = firstLens
+  const { pitch: startPitch, fov: approachFov } = {
+    ...firstLens,
+    // Held upright, a phone needs the height to show more than the doors.
+    fov: innerWidth < innerHeight ? 84 : natural(firstLens.fov, innerWidth / innerHeight),
+  }
   let initialPitch = startPitch,
     initialYaw = firstLens.yaw,
     initialLens = approachFov
   function followApproach(x: number) {
     const pose = approach(x, { pitch: initialPitch, yaw: initialYaw, fov: initialLens })
     camera.rotation.x = pose.pitch
-    camera.fov = pose.fov
+    camera.fov = natural(pose.fov, innerWidth / innerHeight)
     if (guided) camera.rotation.y = pose.yaw
     camera.updateProjectionMatrix()
   }
@@ -403,7 +408,16 @@ async function open() {
     groups.forEach((button, i) => button.setAttribute('aria-pressed', String(detail > 0 && group === i)))
     distances.forEach((button, i) => button.setAttribute('aria-pressed', String(i === detail)))
     p.set(...eye)
-    camera.fov = outside ? approachFov : index === 8 ? 86 : index === 0 ? 61 : 72
+    const upright = innerWidth < innerHeight
+    camera.fov = outside
+      ? approachFov
+      : upright
+        ? index === 8
+          ? 86
+          : index === 0
+            ? 61
+            : 72
+        : natural(60, innerWidth / innerHeight)
     camera.lookAt(...target)
     if (index === 7 && detail) {
       const focus = new T.Vector3(
@@ -411,7 +425,11 @@ async function open() {
         detail === 1 ? 15.282 : [15.71, 15.216, 15.767][group],
         -60 - 9.5 * (group - 1) + (detail === 2 && group === 0 ? 0.48 : 0),
       )
-      const distance = detail === 1 ? 10 : 2
+      const wanted = detail === 1 ? 36 : [73, 83, 64][group]
+      const shown = Math.min(wanted, 58)
+      // Step back rather than widen the lens, so that the faces keep their shape.
+      const step = Math.tan((wanted * Math.PI) / 360) / Math.tan((shown * Math.PI) / 360)
+      const distance = (detail === 1 ? 10 : 2) * step
       const offset = new T.Vector3(
         1,
         detail === 1 ? -0.16 : -0.045,
@@ -419,7 +437,7 @@ async function open() {
       )
       p.copy(focus).addScaledVector(offset.normalize(), distance)
       camera.lookAt(focus)
-      camera.fov = detail === 1 ? 36 : [73, 83, 64][group]
+      camera.fov = shown
     }
     camera.updateProjectionMatrix()
     setFlight(p.y > 2 && !landing(p.x, p.z, p.y))
@@ -515,7 +533,10 @@ async function open() {
     const [a, b] = pins[i]
     const group = document.createElementNS(dots.namespaceURI!, 'g')
     group.innerHTML = `<line x1="${x}" y1="${z + 45}" x2="${a}" y2="${b}"/><circle cx="${a}" cy="${b}" r="14"/><text x="${a}" y="${b}">${i + 1}</text>`
-    group.addEventListener('click', () => freeVisit(i))
+    group.addEventListener('click', () => {
+      freeVisit(i)
+      arrive()
+    })
     dots.append(group)
   })
   const showTime = (visible: boolean) => {
@@ -526,7 +547,24 @@ async function open() {
     const link = hash ?? '#karte/' + x.toFixed(2) + '/' + z.toFixed(2)
     history.replaceState(null, '', link)
     openLink()
+    arrive()
   }
+  const curtain = ui('aside')
+  const start = ui('#start')
+  const mapSection = ui('#atlas')
+  /** The visitor has chosen a place. From here on the mouse turns the head. */
+  function arrive() {
+    if (curtain.classList.contains('ready')) {
+      curtain.classList.remove('ready')
+      curtain.hidden = start.hidden = ui('#choose').hidden = mapSection.hidden = true
+      dialog.append(mapSection)
+      wake()
+      tipTimer = window.setTimeout(() => (tip.hidden = true), 7300)
+    }
+    canvas.focus()
+    if (!touch && !organ?.seated) look.grab()
+  }
+  start.onclick = arrive
   const showCity = atlas(fabric.bounds, jumpTo)
   const localMap = document.querySelector<SVGSVGElement>('#map')!
   localMap.addEventListener('click', (e) => {
@@ -704,7 +742,7 @@ async function open() {
   const zoom = (factor: number) => {
     if (guided) takeControl()
     frameApproach = false
-    camera.fov = T.MathUtils.clamp(camera.fov * factor, minFov, 89)
+    camera.fov = T.MathUtils.clamp(camera.fov * factor, minFov, widest(innerWidth / innerHeight))
     camera.updateProjectionMatrix()
     tip.hidden = true
     dirty = true
@@ -767,6 +805,7 @@ async function open() {
       }
       return
     }
+    if (!curtain.hidden) return
     if (organ?.key(e)) return
     if (organ?.seated) {
       if (e.code === 'Escape') rise()
@@ -1130,17 +1169,20 @@ async function open() {
       return
     }
     if (location.hash === '#stadtkarte') {
-      if (!ui('aside').hidden) visit(7)
-      panel('atlas')
+      // The start screen already shows the map.
+      if (!curtain.hidden) visit(7)
+      else panel('atlas')
       return
     }
     manualHour = false
     walk = undefined
+    const place = /^#ort\/(\d+)$/.exec(location.hash)
+    if (place && route[Number(place[1]) - 1]) return freeVisit(Number(place[1]) - 1)
     const group = portalLinks.indexOf(location.hash)
     const study = studies[location.hash]
     if (location.hash === '#untergrund') {
       fromBelow('#krypta')
-      panel('atlas')
+      if (curtain.hidden) panel('atlas')
       return
     }
     if (fromBelow(location.hash) || fromMap(location.hash)) return
@@ -1186,7 +1228,7 @@ async function open() {
         const pose = approach(x)
         p.set(x, 1.67, -60)
         camera.rotation.set(pose.pitch, pose.yaw, 0, 'YXZ')
-        camera.fov = pose.fov
+        camera.fov = natural(pose.fov, innerWidth / innerHeight)
         camera.updateProjectionMatrix()
         tip.hidden = true
         if (x === 0) {
@@ -1199,10 +1241,14 @@ async function open() {
     }
   }
   const openDirectory = directory(
-    freeVisit,
+    (i) => {
+      freeVisit(i)
+      arrive()
+    },
     (hash) => {
       history.replaceState(null, '', hash)
       openLink()
+      arrive()
     },
     guideTo,
   )
@@ -1223,8 +1269,11 @@ async function open() {
   // The first picture of a new visit takes longest. Keep the curtain down until it is there.
   await pipeline.settled()
   loading.finish()
-  ui('aside').hidden = true
-  wake()
+  curtain.append(mapSection)
+  curtain.classList.add('ready')
+  start.hidden = ui('#choose').hidden = mapSection.hidden = false
+  showCity(p.x, p.z, camera.rotation.y, level, true)
+  start.focus()
   const { dataset } = document.documentElement
   pipeline.simplified
     .then(() =>
@@ -1242,11 +1291,11 @@ async function open() {
       if (!light) setTimeout(() => void pipeline.prepareNight(), 4000)
       if (light) for (const wait of [1500, 20000, 60000]) setTimeout(() => void pipeline.release(), wait)
     })
-  tipTimer = window.setTimeout(() => (tip.hidden = true), 7300)
 }
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault()
   ui('aside').hidden = false
+  ui('aside').classList.remove('ready')
   status.textContent = 'Grafik wird wiederhergestellt…'
 })
 canvas.addEventListener('webglcontextrestored', () => location.reload())

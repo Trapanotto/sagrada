@@ -6,7 +6,7 @@ Ein frei begehbarer Architekturraum für leistungsfähige Desktoprechner mit 15 
 
 ## Vom Platz in die Basilika
 
-Der Start liegt vor der Geburtsfassade um 08:00 Uhr. **Klicke ins Bild**, um dich mit der Maus frei umzusehen. Halte **W** oder **↑** gedrückt, um geradeaus durch das offene Mittelportal zu gehen. **Esc** gibt die Maus wieder frei. **Hineingehen** führt automatisch zur Vierung und wendet den Blick ins Langhaus. Mit **Esc**, einer Bewegungstaste oder einem Klick ins Bild übernimmst du die Steuerung. Über **Orte → Fassaden → Geburtsfassade** kommst du wieder zum Ausgangspunkt.
+Nach dem Laden erscheint **Starten**, darunter liegt die Karte. Der Knopf beginnt vor der Geburtsfassade um 08:00 Uhr, ein Klick auf die Karte oder einen Ortsnamen direkt an dieser Stelle. Danach ist die Maus sofort gefangen und du siehst dich frei um. Nach **Esc** fängt ein **Klick ins Bild** sie wieder ein. Halte **W** oder **↑** gedrückt, um geradeaus durch das offene Mittelportal zu gehen. **Esc** gibt die Maus wieder frei. **Hineingehen** führt automatisch zur Vierung und wendet den Blick ins Langhaus. Mit **Esc**, einer Bewegungstaste oder einem Klick ins Bild übernimmst du die Steuerung. Über **Orte → Fassaden → Geburtsfassade** kommst du wieder zum Ausgangspunkt.
 
 [Durch die Tür](docs/eingang.jpg) · [Querschiff](docs/querschiff.jpg) · [Ins Langhaus](docs/ankunft.jpg) · [Beurteilung und Vergleich](docs/BILDQUALITAET.md)
 

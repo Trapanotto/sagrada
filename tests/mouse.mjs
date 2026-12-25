@@ -26,3 +26,19 @@ export const freeMouse = (page) =>
       true,
     )
   })
+
+/** Choosing a place takes the mouse at once. Check that, then give it back for the buttons that follow. */
+export const loose = async (page) => {
+  await page.waitForFunction(() => document.pointerLockElement?.localName === 'canvas', { timeout: 8000 })
+  await page.evaluate(() => document.exitPointerLock())
+  await page.waitForSelector('main:not(.looking)')
+}
+
+/** Press "Starten" once everything is loaded and give the mouse back, so that a test can use the buttons. */
+export const begin = async (page, timeout = 120000) => {
+  await page.waitForSelector('aside.ready #start', { visible: true, timeout })
+  await page.click('#start')
+  await page.waitForSelector('aside[hidden]')
+  // At the organ the mouse stays free for the keys.
+  if (!page.url().endsWith('#orgel')) await loose(page)
+}

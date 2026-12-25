@@ -5,8 +5,15 @@ const [, forecourt, portal] = route[7]
 export const firstLens = {
   pitch: Math.atan2(portal[1] - forecourt[1], forecourt[0] - portal[0]),
   yaw: Math.PI / 2,
-  fov: 86,
+  fov: 60,
 }
+// More than this from left to right pulls trees and houses at the edge out of shape.
+const across = (degrees: number, aspect: number) =>
+  (Math.atan(Math.tan((degrees * Math.PI) / 360) / aspect) * 360) / Math.PI
+/** The vertical angle that still looks natural on this screen. A phone held upright may see further up. */
+export const natural = (fov: number, aspect: number) => (aspect < 1 ? fov : Math.min(fov, across(92, aspect)))
+export const widest = (aspect: number) => (aspect < 1 ? 89 : across(104, aspect))
+
 // One camera curve for the visit and both renderers. FOV is vertical, measured in degrees.
 export function approach(x: number, initial = firstLens) {
   const outside = MathUtils.smoothstep(x, 34, forecourt[0])

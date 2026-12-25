@@ -22,7 +22,7 @@ export async function checkCity(page) {
     await page.waitForSelector('#mode[aria-pressed="false"]')
   }
   await enter('avenida')
-  await page.click('canvas')
+  // Choosing the street already took the mouse.
   await page.waitForSelector('main.looking')
   await forward(() => readEye()[0] > 206)
   await key('f')
@@ -137,8 +137,9 @@ async function checkAtlas(page) {
   await key('m')
   await page.click('#show-city')
   await visible()
-  assert.equal(await page.$$eval('#map-destinations button', (b) => b.length), 6)
+  assert.equal(await page.$$eval('#map-destinations button', (b) => b.length), 13)
   await page.click('#map-destinations button:nth-child(2)')
+  await page.waitForSelector('main.looking')
   await page.waitForFunction(() => Math.abs(readEye()[0] - 194) < 0.02)
   await key('k')
   await closed()

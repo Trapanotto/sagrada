@@ -1,4 +1,4 @@
-import { freeMouse } from './mouse.mjs'
+import { begin, freeMouse } from './mouse.mjs'
 import puppeteer from 'puppeteer-core'
 import { preview } from 'vite'
 import { existsSync } from 'node:fs'
@@ -36,7 +36,7 @@ try {
     )
   const base = server.resolvedUrls.local[0]
   await page.goto(base + '#turm', { timeout: 90000 })
-  await page.waitForSelector('aside[hidden]', { timeout: 120000 })
+  await begin(page)
   await page.waitForSelector('html[data-complete]', { timeout: 120000 })
   await wait('Aufzug')
   await new Promise((r) => setTimeout(r, 700))

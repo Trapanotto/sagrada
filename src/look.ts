@@ -28,6 +28,18 @@ export function mouseLook(canvas: HTMLCanvasElement, controls: LookControls) {
     if (document.pointerLockElement === canvas) document.exitPointerLock()
   }
 
+  function grab() {
+    if (active || requested) return
+    requested = true
+    try {
+      // Some browsers only dispatch events and return no promise.
+      if (canvas.requestPointerLock) canvas.requestPointerLock()?.catch(denied)
+      else denied()
+    } catch {
+      denied()
+    }
+  }
+
   function denied() {
     if (!requested) return
     requested = false
@@ -64,15 +76,7 @@ export function mouseLook(canvas: HTMLCanvasElement, controls: LookControls) {
     controls.focus()
     drag = event.pointerId
     canvas.setPointerCapture(drag)
-    if (event.pointerType !== 'mouse' || requested) return
-    requested = true
-    try {
-      // Some browsers only dispatch events and return no promise.
-      if (canvas.requestPointerLock) canvas.requestPointerLock()?.catch(denied)
-      else denied()
-    } catch {
-      denied()
-    }
+    if (event.pointerType === 'mouse') grab()
   }
   canvas.onlostpointercapture = (event) => {
     fingers.delete(event.pointerId)
@@ -101,6 +105,8 @@ export function mouseLook(canvas: HTMLCanvasElement, controls: LookControls) {
   canvas.addEventListener('webglcontextlost', release)
   return {
     release,
+    /** Take the mouse without a click on the picture. Only works right after some other click or key. */
+    grab,
     get locked() {
       return active
     },
