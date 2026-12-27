@@ -1,13 +1,8 @@
+import { executablePath } from './browser.mjs'
 import { begin, freeMouse, loose } from './mouse.mjs'
 import puppeteer from 'puppeteer-core'
 import { preview } from 'vite'
-import { existsSync } from 'node:fs'
 import assert from 'node:assert/strict'
-const executablePath = [
-  process.env.BROWSER_PATH,
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  '/usr/bin/google-chrome',
-].find((p) => p && existsSync(p))
 const browser = await puppeteer.launch({ executablePath, headless: true })
 try {
   const server = await preview({ preview: { port: 0, host: '127.0.0.1' } })
@@ -22,6 +17,16 @@ try {
     })
     // Count work submitted across every render pass, including reflectors. No app instrumentation.
     await page.evaluateOnNewDocument(() => {
+      addEventListener('DOMContentLoaded', () => {
+        const curtain = document.querySelector('aside')
+        const observer = new MutationObserver(() => {
+          if (curtain.classList.contains('ready')) {
+            window.readyMs = Math.round(performance.now())
+            observer.disconnect()
+          }
+        })
+        observer.observe(curtain, { attributes: true, attributeFilter: ['class'] })
+      })
       const proto = WebGL2RenderingContext.prototype
       window.work = { draws: 0, triangles: 0 }
       for (const key of ['drawArrays', 'drawElements', 'drawElementsInstanced', 'drawArraysInstanced']) {
@@ -46,8 +51,11 @@ try {
       return {
         renderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown',
         buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight],
+        readyMs: window.readyMs,
+        tier: document.querySelector('#tier').selectedOptions[0].text,
       }
     })
+    assert.ok(adapter.readyMs > 0)
     console.log(adapter)
     for (const [title, button, study] of [
       ['Langhaus', '#links button[data-index="0"]'],
@@ -144,19 +152,28 @@ try {
       for (let i = 0; i < 10; i++) await frame()
       const start = await frame()
       let last = start
+      let callbacks = 0
       document.querySelector('#enter').click()
       const times = []
       while (!arrival.hidden) {
+        window.work.draws = 0
         const time = await frame()
+        callbacks++
+        if (time - start > 90000) throw Error('Arrival timed out')
+        // The renderer may deliberately skip every other animation callback.
+        // Attribute the whole interval to the next frame that actually drew.
+        if (!window.work.draws) continue
         times.push(time - last)
         last = time
-        if (time - start > 90000) throw Error('Arrival timed out')
       }
+      if (!times.length) throw Error('No frames drawn on arrival')
       times.sort((a, b) => a - b)
       return {
         destination: document.querySelector('h1').textContent,
         seconds: +((last - start) / 1000).toFixed(2),
+        callbacks,
         frames: times.length,
+        skipped: callbacks - times.length,
         fps: +((1000 * times.length) / (last - start)).toFixed(1),
         ms95: +times[Math.ceil(0.95 * times.length) - 1].toFixed(1),
         over50: times.filter((t) => t > 50).length,

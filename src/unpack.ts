@@ -13,17 +13,37 @@ export function unpack(file: ArrayBuffer) {
   const sections: [number, number, number, number][] = JSON.parse(
     new TextDecoder().decode(new Uint8Array(file, 4, start - 4)),
   )
-  const body = new Uint8Array(file).slice(start)
+  // pack.mjs emits aligned sections in ascending order. Decode directly into
+  // the final buffer and only copy gaps (e.g. the geometry manifest).
+  const source = new Uint8Array(file, start)
+  const body = new Uint8Array(source.length)
+  let end = 0
   for (const [at, n, size, step] of sections) {
-    const planes = new Uint8Array(file, start + at, n * size)
-    const Values = size === 4 ? Uint32Array : size === 2 ? Uint16Array : Uint8Array
-    const v = new Values(n)
-    for (let i = 0; i < n; i++) {
-      let x = planes[i]
-      for (let k = 1; k < size; k++) x |= planes[k * n + i] << (8 * k)
-      v[i] = ((x >>> 1) ^ -(x & 1)) + (i >= step ? v[i - step] : 0)
+    if (at > end) body.set(source.subarray(end, at), end)
+    end = at + n * size
+    const planes = source.subarray(at, end)
+    // Keep a single typed array and a fixed number of planes in each hot loop.
+    if (size === 1) {
+      const v = body.subarray(at, end)
+      for (let i = 0; i < n; i++) v[i] = delta(planes[i]) + (i >= step ? v[i - step] : 0)
+    } else if (size === 2) {
+      const v = new Uint16Array(body.buffer, at, n)
+      for (let i = 0; i < n; i++) {
+        const x = planes[i] | (planes[n + i] << 8)
+        v[i] = delta(x) + (i >= step ? v[i - step] : 0)
+      }
+    } else {
+      const v = new Uint32Array(body.buffer, at, n)
+      for (let i = 0; i < n; i++) {
+        const x = planes[i] | (planes[n + i] << 8) | (planes[2 * n + i] << 16) | (planes[3 * n + i] << 24)
+        v[i] = delta(x) + (i >= step ? v[i - step] : 0)
+      }
     }
-    body.set(new Uint8Array(v.buffer), at)
   }
+  if (end < source.length) body.set(source.subarray(end), end)
   return body.buffer
+}
+
+function delta(x: number) {
+  return (x >>> 1) ^ -(x & 1)
 }

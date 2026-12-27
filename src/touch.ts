@@ -7,7 +7,7 @@ export interface Thumb {
 }
 
 /** A walking pad for one thumb, so that the other hand can look around. */
-export function walkingPad(parent: HTMLElement, begin: () => void, hop: () => void) {
+export function walkingPad(parent: HTMLElement, begin: () => void, hop: () => void, nudge: (metres: number) => void) {
   const thumb: Thumb = { side: 0, forward: 0, climb: 0 }
   const pad = document.createElement('div')
   pad.id = 'pad'
@@ -52,26 +52,41 @@ export function walkingPad(parent: HTMLElement, begin: () => void, hop: () => vo
   const climb = document.createElement('div')
   climb.id = 'climb'
   climb.hidden = true
-  for (const [text, label, value] of [
-    ['↑', 'Steigen', 1],
-    ['↓', 'Sinken', -1],
-  ] as const) {
+  let climbing: number | undefined
+  let moved = false
+  function stopClimb() {
+    climbing = undefined
+    thumb.climb = 0
+  }
+  for (const [text, value] of [['↑', 1], ['↓', -1]] as const) {
     const b = document.createElement('button')
     b.textContent = text
-    b.setAttribute('aria-label', label)
     b.onpointerdown = (e) => {
+      if (climbing !== undefined || e.button !== 0) return
       b.setPointerCapture(e.pointerId)
+      climbing = e.pointerId
+      moved = false
       begin()
       thumb.climb = value
     }
-    b.onlostpointercapture = b.onpointercancel = b.onpointerup = () => (thumb.climb = 0)
+    b.onlostpointercapture = b.onpointercancel = b.onpointerup = (e) => {
+      if (e.pointerId !== climbing) return
+      stopClimb()
+      // A tap can start and finish between two rendered frames.
+      if (e.type === 'pointerup' && !moved) nudge(value)
+    }
+    b.onclick = (e) => {
+      if (e.detail === 0) {
+        begin()
+        nudge(value)
+      }
+    }
     climb.append(b)
   }
   // The same corner holds the hop while walking and the two arrows while flying.
   const jump = document.createElement('button')
   jump.id = 'jump'
   jump.textContent = '⤒'
-  jump.setAttribute('aria-label', 'Hüpfen')
   jump.onpointerdown = (e) => {
     e.preventDefault()
     hop()
@@ -82,19 +97,27 @@ export function walkingPad(parent: HTMLElement, begin: () => void, hop: () => vo
   }
   parent.append(pad, climb, jump)
   return {
-    thumb,
+    label(u: { jump: string; rise: string; descend: string }) {
+      jump.setAttribute('aria-label', u.jump)
+      climb.children[0].setAttribute('aria-label', u.rise)
+      climb.children[1].setAttribute('aria-label', u.descend)
+    },
+    read() {
+      if (climbing !== undefined) moved = true
+      return thumb
+    },
     get active() {
       return !!(thumb.side || thumb.forward || thumb.climb)
     },
     flying(on: boolean) {
       climb.hidden = !on
       jump.hidden = on
-      if (!on) thumb.climb = 0
+      if (!on) stopClimb()
     },
     release() {
       if (finger !== undefined && pad.hasPointerCapture(finger)) pad.releasePointerCapture(finger)
       release()
-      thumb.climb = 0
+      stopClimb()
     },
   }
 }

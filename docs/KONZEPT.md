@@ -101,6 +101,8 @@ Die [Fensterprüfung](../tests/window-camera.ts) fährt auf jeder Seite 13 Posit
 
 Der Test **npm run bench** in [benchmark.mjs](../tests/benchmark.mjs) lädt den Produktionsbuild im Browser und schwenkt die Kamera um die Hochachse. Nach zwölf Aufwärmbildern werden pro Ort 48 Bilder erfasst. Die Zeiten umfassen den Bildwechsel und das synchrone Auslesen eines Pixels. Die Dreiecke zählen alle erfassten Zeichenaufrufe einschließlich der Reflexionen. Der JS-Heap schwankt mit der Speicherbereinigung und gibt keine Auskunft über den Grafikspeicher.
 
+Für den Gang zur Vierung zählt der Test nur Animationsaufrufe mit Zeichenbefehlen auf dem WebGL-Canvas. Ausgelassene Aufrufe stehen unter `skipped`, ihre Dauer geht in das Intervall bis zum nächsten gezeichneten Bild ein. Die Bildrate misst die vom Renderer eingereichten Bilder. Wie viele davon der Bildschirm tatsächlich darstellt, lässt sich daraus nicht ablesen. `readyMs` misst die Zeit vom Navigationsbeginn bis zur Freigabe des Startbildschirms. Die Ausgabe enthält auch die gewählte Grafikstufe.
+
 Diese beiden Läufe zeigen den Stand vor der Erweiterung der Stadt, Gewänder und Baumkronen. Gemessen am 13. Dezember 2026 in Chrome for Testing ohne sichtbares Fenster mit ANGLE und Direct3D 11, NVIDIA GeForce RTX 3080, 1.920 × 1.080 Pixel. Der Renderer verwirft außerhalb des Blickfelds liegende Instanzen für jede der damals fünf Schattenkarten, die Bodenreflexion und den direkten Blick getrennt.
 
 | Schwenk | Median 1 | 95. Perzentil 1 | Median 2 | 95. Perzentil 2 | Aufrufe 1 | Dreiecke 1 |

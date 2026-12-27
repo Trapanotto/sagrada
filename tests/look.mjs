@@ -39,6 +39,19 @@ export async function checkMouseLook(page) {
   await page.mouse.move(x - 50, y)
   assert.deepEqual(await view(), stopped, 'Escape releases both movement and mouse look')
   await page.keyboard.up('w')
+  const writes = await page.evaluate(() => {
+    const main = document.querySelector('main')
+    const observer = new MutationObserver(() => {})
+    observer.observe(main, { attributes: true, attributeFilter: ['class'] })
+    for (let i = 0; i < 100; i++) dispatchEvent(new PointerEvent('pointermove'))
+    const count = observer.takeRecords().length
+    observer.disconnect()
+    return count
+  })
+  assert.equal(writes, 0, 'Moving the pointer should leave visible controls untouched')
+  await page.waitForSelector('main.quiet', { timeout: 10000 })
+  await page.mouse.wheel({ deltaY: -15 })
+  await page.waitForSelector('main:not(.quiet)', { timeout: 3000 })
   await capture()
   await page.keyboard.press('m')
   await waitForLock(false)
@@ -63,5 +76,15 @@ export async function checkMouseLook(page) {
   await page.mouse.move(x, y)
   assert.deepEqual(await view(), dragged)
   await page.$eval('canvas', (canvas) => delete canvas.requestPointerLock)
+  // Denying pointer lock must leave both localized hint elements intact.
+  await page.select('#lang', 'en')
+  assert.match(await page.$eval('#tip .for-mouse', (el) => el.textContent), /Click/)
+  await page.focus('#guide')
+  await page.keyboard.press('Enter')
+  assert.equal(await page.$$eval('#instructions dd', (entries) => entries.length), 23)
+  assert.match(await page.$eval('#map-help', (el) => el.textContent), /On the map/)
+  await page.select('#lang', 'de')
+  assert.match(await page.$eval('#map-help', (el) => el.textContent), /Wähle auf der Karte/)
+  await page.keyboard.press('Escape')
   console.log('Pointer lock, first-person walking, Escape, menu, blur and drag fallback OK')
 }

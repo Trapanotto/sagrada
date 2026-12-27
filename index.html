@@ -9,10 +9,12 @@
   </head>
   <body>
     <canvas
+      inert
       tabindex="0"
       aria-label="Begehbare Basilika. Klicken zum Umsehen, WASD oder Pfeiltasten zum Gehen, Esc für den Mauszeiger."
     ></canvas>
-    <main>
+    <div id="photo-frame" aria-hidden="true" hidden><div id="thirds" hidden></div></div>
+    <main inert>
       <button id="passage" hidden></button>
       <div id="arrival" hidden>
         <button id="enter" title="Durch das Mittelportal zur Vierung gehen">
@@ -33,12 +35,18 @@
           <button id="closeup">Detail · 3 m</button>
         </div>
       </div>
-      <div id="observation" hidden aria-live="polite">
-        <div id="steps"></div>
-        <p></p>
+      <div id="observation" hidden>
+        <div id="steps" role="toolbar"></div>
+        <p aria-live="polite"></p>
       </div>
-      <section id="sun" hidden aria-label="Tageszeit">
-        <label for="hour">Tageszeit</label>
+      <section id="sun" hidden aria-labelledby="hour-label">
+        <div class="sun-heading">
+          <label id="hour-label" for="hour">Tageszeit</label>
+          <button id="compare-light" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M12 1v22M9 9l-3 3 3 3m6-6 3 3-3 3"/></svg>
+            <span></span>
+          </button>
+        </div>
         <input id="hour" type="range" min="7" max="23" step=".25" value="16.5" />
         <div>
           <button data-hour="7.5">Morgen</button>
@@ -91,11 +99,11 @@
           <button id="open-atlas" aria-label="Karte" title="Karte · C" aria-haspopup="dialog">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>
           </button>
-          <button id="clock" aria-controls="sun" title="Licht ändern" aria-expanded="false">
+          <button id="clock" aria-labelledby="hour-label clock-value" aria-controls="sun" title="Licht ändern" aria-expanded="false">
             <svg viewBox="0 0 24 24">
               <circle cx="12" cy="12" r="5" />
               <path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2" /></svg
-            ><time>16:30</time>
+            ><time id="clock-value">16:30</time>
           </button>
           <button id="sound" aria-label="Raumklang" title="Raumklang einschalten (T)" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -116,14 +124,14 @@
       <div id="tip"><span class="for-mouse">Ins Bild klicken zum Umsehen &nbsp; · &nbsp; WASD zum Gehen</span><span class="for-touch">Ziehen zum Umsehen &nbsp; · &nbsp; Kreis zum Gehen</span></div>
       <div id="look-tip">WASD bewegen &nbsp; · &nbsp; C Karte &nbsp; · &nbsp; Esc Maus freigeben</div>
     </main>
-    <button id="minimap" hidden tabindex="-1" aria-label="Kleine Karte, öffnet die große" title="Karte öffnen (C) · ausblenden (V)"></button>
+    <button id="minimap" inert hidden tabindex="-1" aria-label="Kleine Karte, öffnet die große" title="Karte öffnen (C) · ausblenden (V)"></button>
     <div id="landing-hint" role="status" hidden></div>
-    <dialog aria-label="Besuch planen">
+    <dialog>
       <button id="close" aria-label="Schließen">×</button>
       <section id="atlas" hidden>
         <header>
           <small>Karte</small>
-          <h2>Rund um die Basilika</h2>
+          <h2 id="atlas-title">Rund um die Basilika</h2>
         </header>
         <div id="decks" role="group" aria-label="Ebene">
           <button data-h="0">Basilika</button>
@@ -138,14 +146,14 @@
       </section>
       <section id="selection" hidden>
         <small>Rundgänge &nbsp; / &nbsp; Sagrada Família</small>
-        <h2>Dem Licht folgen</h2>
+        <h2 id="selection-title">Dem Licht folgen</h2>
         <p>Drei Wege mit je fünf Stationen. Wähle dein Tempo und verändere das Licht an jedem Ort.</p>
         <div id="choices"></div>
         <button id="all-places">Alle Orte &nbsp; →</button>
       </section>
       <section id="places">
         <small>Sagrada Família</small>
-        <h2>Orte entdecken</h2>
+        <h2 id="places-title">Orte entdecken</h2>
         <div id="searchbox">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="10" cy="10" r="7" />
@@ -153,17 +161,47 @@
           </svg>
           <input
             id="find-place"
+            aria-controls="results"
             type="search"
             placeholder="Ort oder Detail suchen"
             aria-label="Ort oder Detail suchen"
             autocomplete="off"
           />
         </div>
+        <div id="discoveries">
+          <div>
+            <span id="discovered"></span>
+            <progress id="explored" aria-labelledby="discovered"></progress>
+          </div>
+          <button id="surprise">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m16 8-3 5-5 3 3-5z"/></svg>
+            <span></span>
+          </button>
+        </div>
+        <div id="bookmarks">
+          <div>
+            <button id="save-view">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+              <span></span>
+            </button>
+            <button id="saved-toggle" aria-controls="saved-list" aria-expanded="false" hidden></button>
+            <button id="plan-views" aria-controls="saved-list" aria-pressed="false" hidden></button>
+            <button id="undo-view" hidden></button>
+          </div>
+          <p role="status"></p>
+          <div id="view-plan" hidden>
+            <p></p>
+            <button id="play-views" disabled></button>
+          </div>
+          <div id="saved-list" hidden></div>
+        </div>
         <div id="areas" role="group" aria-label="Bereiche"></div>
+        <div id="lower-areas"></div>
+        <div id="search-status" role="status" aria-atomic="true"></div>
         <div id="results" hidden>
           <div class="crumb">
             <button id="areas-back">← Alle Bereiche</button>
-            <h3 id="area-name" aria-live="polite"></h3>
+            <h3 id="area-name"></h3>
           </div>
           <div class="directory">
             <div id="links" role="group" aria-label="Direkt ansehen"></div>
@@ -190,14 +228,14 @@
       </section>
       <section id="foot" hidden>
         <small>Vom aktuellen Standort</small>
-        <h2>Zu Fuß</h2>
+        <h2 id="foot-title">Zu Fuß</h2>
         <p id="explain" aria-live="polite"></p>
         <div id="targets"></div>
         <button id="all">Alle Orte →</button>
       </section>
       <section id="instructions">
         <small>Besucherhinweise</small>
-        <h2>Freie Erkundung</h2>
+        <h2 id="instructions-title">Freie Erkundung</h2>
         <p>
           Eine künstlerische Interpretation der vollendeten Basilika. Die Lichtstimmungen, Skulpturen und
           Straßenzüge sind frei gestaltet.
@@ -208,10 +246,10 @@
         </div>
         <label id="langs"><span>Sprache</span>
           <select id="lang">
-            <option value="de">Deutsch</option>
-            <option value="en">English</option>
-            <option value="es">Español</option>
-            <option value="ca">Català</option>
+            <option value="de" lang="de">Deutsch</option>
+            <option value="en" lang="en">English</option>
+            <option value="es" lang="es">Español</option>
+            <option value="ca" lang="ca">Català</option>
           </select>
         </label>
         <label id="tiers"><span>Grafikstufe</span>
@@ -223,73 +261,56 @@
             <option value="ultra">Ultra</option>
           </select>
         </label>
+        <label id="formats"><span>Fotoformat (X)</span>
+          <select id="photo-format">
+            <option value="">Bildschirm</option>
+            <option>16:9</option>
+            <option>3:2</option>
+            <option>1:1</option>
+            <option>4:5</option>
+            <option>9:16</option>
+            <option>21:9</option>
+          </select>
+        </label>
         <button id="grid-toggle" aria-pressed="false">Bildraster (Umschalt+O)</button>
-        <dl class="for-touch">
-          <dt>Umsehen</dt>
-          <dd>Mit einem Finger ziehen</dd>
-          <dt>Details vergrößern</dt>
-          <dd>Zwei Finger spreizen</dd>
-          <dt>Gehen</dt>
-          <dd>Kreis unten links schieben</dd>
-          <dt>Schneller</dt>
-          <dd>Kreis bis zum Rand schieben</dd>
-          <dt>Springen</dt>
-          <dd>Knopf unten rechts</dd>
-          <dt>Steigen und sinken</dt>
-          <dd>Im Flug mit den Pfeilen rechts</dd>
-          <dt>Aufzug und Treppe</dt>
-          <dd>Oben auf den Hinweis tippen</dd>
-        </dl>
-        <dl class="for-mouse">
-          <dt>Kleine Karte ein und aus</dt>
-          <dd>V</dd>
-          <dt>Details vergrößern</dt>
-          <dd>Mausrad</dd>
-          <dt>Frei umsehen</dt>
-          <dd>Ins Bild klicken, Maus bewegen</dd>
-          <dt>Maus freigeben</dt>
-          <dd>Esc</dd>
-          <dt>Blick per Tastatur</dt>
-          <dd>I J K L</dd>
-          <dt>Bewegen</dt>
-          <dd>W A S D oder Pfeiltasten</dd>
-          <dt>Schneller</dt>
-          <dd>Umschalttaste halten</dd>
-          <dt>Springen</dt>
-          <dd>Leertaste</dd>
-          <dt>Fußweg auswählen</dt>
-          <dd>B</dd>
-          <dt>Turmaufzug oder Abstieg</dt>
-          <dd>E vor dem Zugang</dd>
-          <dt>Fußweg anhalten</dt>
-          <dd>Esc</dd>
-          <dt>Gehen oder fliegen</dt>
-          <dd>F</dd>
-          <dt>Im Flug steigen</dt>
-          <dd>Leertaste oder E</dd>
-          <dt>Im Flug sinken</dt>
-          <dd>Strg (Ctrl) oder Q</dd>
-          <dt>Rundgänge auswählen</dt>
-          <dd>G</dd>
-          <dt>Vorige oder nächste Station</dt>
-          <dd>P oder N</dd>
-          <dt>Orte suchen oder Karte öffnen</dt>
-          <dd>M</dd>
-          <dt>Karte</dt><dd>C</dd>
-          <dt>Ansicht zurücksetzen</dt>
-          <dd>R</dd>
-          <dt>Raumklang ein- oder ausschalten</dt>
-          <dd>T</dd>
-          <dt>Einen Tag im Zeitraffer erleben</dt>
-          <dd>Z</dd>
-          <dt>Foto in hoher Auflösung speichern</dt>
-          <dd>O</dd>
-          <dt>Bedienung ausblenden</dt>
-          <dd>H</dd>
-        </dl>
-        <p>Im Flug kannst du Wände durchqueren. Zum Landen eine freie Fläche wählen.</p>
-        <p>Mit C öffnest du die Karte. Wähle oben die Oberfläche, die Krypta oder die Metro und klicke auf dein Ziel. B führt dich zu Fuß dorthin. An der Apsis führen zwei Wendeltreppen nach unten. Die Aufzüge bedienst du mit E.</p>
+        <dl></dl>
+        <p id="flight-help"></p>
+        <p id="map-help"></p>
       </section>
+    </dialog>
+    <dialog id="comparison">
+      <input id="split" type="range" min="0" max="100" value="50" />
+      <div class="split-line" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><path d="M12 10l-6 6 6 6m8-12 6 6-6 6"/></svg>
+      </div>
+      <div class="compare-times">
+        <div><span id="reference-time"></span><small id="reference-sky"></small></div>
+        <div><span id="alternate-time"></span><small id="alternate-sky"></small></div>
+      </div>
+      <button id="compare-close">×</button>
+      <div class="compare-settings">
+        <div class="compare-options">
+          <select id="compare-season">
+            <option value="rundgang"></option><option value="winter"></option>
+            <option value="equinox"></option><option value="sommer"></option>
+          </select>
+          <select id="compare-era"><option value="2026"></option><option value="complete"></option></select>
+          <button id="compare-rain" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-13ZM8 15q0 3 3 4"/></svg>
+            <span></span>
+          </button>
+        </div>
+        <div class="compare-clock">
+          <button id="compare-sync"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg><span></span></button>
+          <input id="compare-hour" type="range" min="7" max="23" step=".25" value="21" />
+          <button id="compare-apply"></button>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="capture" aria-labelledby="capture-label">
+      <label id="capture-label" for="capture-progress">Foto wird aufgenommen …</label>
+      <progress id="capture-progress"></progress>
+      <button autofocus>Abbrechen</button>
     </dialog>
     <aside>
       <small>Virtueller Rundgang</small>
@@ -297,13 +318,14 @@
       <div id="progress" role="progressbar" aria-label="Ladefortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
       <strong id="percent" aria-hidden="true">0 %</strong>
       <p role="status">Die Basilika wird aufgebaut</p>
+      <button id="retry" hidden>Erneut versuchen</button>
       <button id="start" hidden>Starten</button>
       <div id="choose" hidden>oder auf der Karte wählen, wo es losgeht</div>
       <div id="start-lang" hidden role="group" aria-label="Sprache">
-        <button data-lang="de" aria-pressed="true">DE</button>
-        <button data-lang="en" aria-pressed="false">EN</button>
-        <button data-lang="es" aria-pressed="false">ES</button>
-        <button data-lang="ca" aria-pressed="false">CA</button>
+        <button data-lang="de" lang="de" aria-label="Deutsch" title="Deutsch" aria-pressed="true">DE</button>
+        <button data-lang="en" lang="en" aria-label="English" title="English" aria-pressed="false">EN</button>
+        <button data-lang="es" lang="es" aria-label="Español" title="Español" aria-pressed="false">ES</button>
+        <button data-lang="ca" lang="ca" aria-label="Català" title="Català" aria-pressed="false">CA</button>
       </div>
     </aside>
     <script type="module" src="./src/entry.ts"></script>

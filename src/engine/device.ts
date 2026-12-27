@@ -811,31 +811,38 @@ export function textures(gl: GL) {
         unbound()
       }
       const red = asset.format === RedFormat
-      bind()
-      gl.texStorage2D(
-        target,
-        levels,
-        red ? gl.R8 : asset.colorSpace === SRGBColorSpace ? gl.SRGB8_ALPHA8 : gl.RGBA8,
-        width,
-        height,
-      )
-      for (let y = 0; y < height; y += rows) {
-        await pause()
-        // Browsers convert a whole picture even for a part of it, so cut it first.
-        const strip = await createImageBitmap(image, 0, y, width, Math.min(rows, height - y))
+      try {
         bind()
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-        if (red) {
-          gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
-          gl.texSubImage2D(target, 0, 0, y, gl.RED, gl.UNSIGNED_BYTE, strip)
-          gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
-        } else gl.texSubImage2D(target, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, strip)
-        strip.close()
+        gl.texStorage2D(
+          target,
+          levels,
+          red ? gl.R8 : asset.colorSpace === SRGBColorSpace ? gl.SRGB8_ALPHA8 : gl.RGBA8,
+          width,
+          height,
+        )
+        for (let y = 0; y < height; y += rows) {
+          await pause()
+          // Browsers convert a whole picture even for a part of it, so cut it first.
+          const strip = await createImageBitmap(image, 0, y, width, Math.min(rows, height - y))
+          try {
+            bind()
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+            if (red) {
+              gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+              gl.texSubImage2D(target, 0, 0, y, gl.RED, gl.UNSIGNED_BYTE, strip)
+            } else gl.texSubImage2D(target, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, strip)
+          } finally {
+            if (red) gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+            strip.close()
+          }
+        }
+        await pause()
+        bind()
+        dress(asset)
+      } catch (error) {
+        gl.deleteTexture(tex)
+        throw error
       }
-      await pause()
-      bind()
-      dress(asset)
-      image.close()
       asset.image = image
       const old = cache.get(asset)
       cache.set(asset, tex)

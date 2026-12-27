@@ -1,15 +1,11 @@
+import { executablePath } from './browser.mjs'
 import { freeMouse } from './mouse.mjs'
 import puppeteer from 'puppeteer-core'
-import { existsSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
 const browser = await puppeteer.launch({
   headless: true,
-  executablePath: [
-    process.env.BROWSER_PATH,
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-    '/usr/bin/google-chrome',
-  ].find((p) => p && existsSync(p)),
+  executablePath,
 })
 try {
   const page = await browser.newPage()

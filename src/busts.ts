@@ -11,13 +11,21 @@ const profiles: Record<Source, [number, number, number, number, number, number, 
   margaret: [2, -0.066, -0.114, 0.179, 0.31, -0.351, 0.024],
 }
 export type Busts = Awaited<ReturnType<typeof readBusts>>
+// Reject malformed data before it is copied to the sculpture workers. A valid
+// gzip stream alone does not guarantee a complete set of three head studies.
+const width = 224, height = 155
+const layer = width * (height + 1)
+export function checkBusts(data: ArrayBuffer) {
+  if (data.byteLength !== (2 + 3 * layer) * Uint16Array.BYTES_PER_ELEMENT)
+    throw Error('Beschädigte Kopfstudie')
+  const header = new Uint16Array(data, 0, 2)
+  if (header[0] !== width || header[1] !== height) throw Error('Beschädigte Kopfstudie')
+  return data
+}
+
 export async function readBusts(source: File) {
   const data = await contents(source, 'Kopfstudien fehlen')
-  const samples = new Uint16Array(data)
-  const [width, height] = samples
-  const layer = width * (height + 1)
-  if (width !== 224 || height !== 155 || samples.length !== 2 + 3 * layer)
-    throw Error('Beschädigte Kopfstudie')
+  const samples = new Uint16Array(checkBusts(data))
   // Work in the periodic coordinates of the source relief, before posing it.
   // A compact median filter suppresses isolated spikes from tangential rays.
   // Preserve deep cuts (a lip seam can be only two samples across).

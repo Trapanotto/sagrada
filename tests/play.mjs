@@ -1,16 +1,12 @@
+import { executablePath } from './browser.mjs'
 import { begin, freeMouse } from './mouse.mjs'
 // Sits down at the organ and plays it with keys, pointer and score.
 import puppeteer from 'puppeteer-core'
 import { preview } from 'vite'
-import { existsSync } from 'node:fs'
 import assert from 'node:assert/strict'
 const browser = await puppeteer.launch({
   headless: true,
-  executablePath: [
-    process.env.BROWSER_PATH,
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-    '/usr/bin/google-chrome',
-  ].find((p) => p && existsSync(p)),
+  executablePath,
 })
 const server = await preview({ preview: { port: 0, host: '127.0.0.1' } })
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))

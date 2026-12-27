@@ -148,9 +148,21 @@ export function atelier(scene: T.Scene, files: Depot) {
   /** Swap in the full scans one by one, so that no frame has to wait for them. */
   async function refine(refresh: Refresh) {
     if (light) return
+    let failures = 0
     for (const { path, texture } of pictures) {
-      const image = await files.image('fine/' + path, false)
-      await refresh(texture, image)
+      let image: ImageBitmap | undefined
+      try {
+        image = await files.image('fine/' + path, false)
+        await refresh(texture, image)
+        failures = 0
+      } catch (error) {
+        // Keep the coarse texture for this material. Stop on cancellation or a
+        // sustained outage instead of trying every remaining file offline.
+        if ((error instanceof DOMException && error.name === 'AbortError') || ++failures >= 3) throw error
+        console.warn('fine/' + path, error)
+      } finally {
+        image?.close()
+      }
     }
   }
   const time = { value: 16.5 }

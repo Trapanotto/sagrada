@@ -12,6 +12,8 @@ Nach dem Laden erscheint **Starten**, darunter liegt die Karte. Der Knopf beginn
 
 Mit **T** oder der Lautsprechertaste den Raumklang einschalten. Die Schritte reagieren auf den tatsächlichen Weg. Der Hall wird im Durchgang stärker, die Straße tritt akustisch zurück. Ein erneuter Druck auf T schaltet den Ton aus. Wer in den Systemeinstellungen reduzierte Bewegung wählt, läuft ohne Kopfschwingung und automatische Kamerafahrt im Blickfeld.
 
+Auf dem Startbildschirm und unter **?** kannst du Deutsch, Englisch, Spanisch oder Katalanisch wählen. Für einen Link in einer bestimmten Sprache ergänze vor dem Ortsnamen `?lang=de`, `?lang=en`, `?lang=es` oder `?lang=ca`. So öffnet `?lang=ca#museum` das Museum auf Katalanisch. Wenn der Browser keine Einstellungen speichern kann, bleibt die Sprachwahl beim Neuladen über die Adresse erhalten.
+
 Die Abschnitte `#platz`, `#portal`, `#schwelle`, `#querschiff` und `#vierung` starten den Besuch direkt aus den fünf Kamerapositionen des [Bildvergleichs](docs/vergleich/index.html).
 
 ## Von den Glockenbrücken bis unter die Apsis
@@ -25,7 +27,7 @@ Mit **C** wechselst du zwischen der Basilika und den beiden Grundrissen. Ein Kli
 | Ebene | Ziele mit Direktlink |
 | --- | --- |
 | −10 m | [Krypta](https://trapanotto.github.io/sagrada/#krypta), [Gaudís Grab](https://trapanotto.github.io/sagrada/#gaudi), [Josefskapelle](https://trapanotto.github.io/sagrada/#josep), [Sakristei](https://trapanotto.github.io/sagrada/#sakristei), [Museum](https://trapanotto.github.io/sagrada/#museum), [Hängemodell](https://trapanotto.github.io/sagrada/#modell), [Modellwerkstatt](https://trapanotto.github.io/sagrada/#werkstatt), [Technikraum](https://trapanotto.github.io/sagrada/#technik), [Tiefgarage](https://trapanotto.github.io/sagrada/#garage) |
-| −18 m | [Bahnsteig Sagrada Família](https://trapanotto.github.io/sagrada/#metro), [Verbindungstunnel](https://trapanotto.github.io/sagrada/#tunnel), [Kanal](https://trapanotto.github.io/sagrada/#kanal) |
+| −18 m | [Bahnsteig Sagrada Família](https://trapanotto.github.io/sagrada/#metro), [Verbindungstunnel](https://trapanotto.github.io/sagrada/#tunnel), [Bahnsteig Eixample](https://trapanotto.github.io/sagrada/#eixamplemetro), [Kanal](https://trapanotto.github.io/sagrada/#kanal) |
 
 ![Blick durch die Krypta zum Altar](docs/krypta.jpg)
 
@@ -33,7 +35,7 @@ Für die Gestaltung der Krypta dienten die [Publikation der Basilika zur Krypta 
 
 ## Karte
 
-**C** oder das Kartensymbol öffnet die Karte. Sie zeigt schlicht gezeichnet die Basilika, die beiden Plätze und die vier Straßen ringsum. Ein Klick auf einen Namen oder eine freie Stelle bringt dich direkt dorthin. Dein Standort erscheint blau, das Blickfeld zeigt deine Richtung. Über der Karte wechselst du zu Krypta und Metro.
+**C** oder das Kartensymbol öffnet die Karte. Sie zeigt schlicht gezeichnet die Basilika, die beiden Plätze und die vier Straßen ringsum. Ein Klick auf einen Namen oder eine freie Stelle bringt dich direkt dorthin. Dein Standort erscheint blau, das Blickfeld zeigt deine Richtung. Über der Karte wechselst du zu Krypta und Metro. Auf schmalen Bildschirmen erscheinen die Ziele von Basilika und [Krypta](docs/karte-krypta-mobil.jpg) als Nummern. Tippe auf eine Nummer oder den zugehörigen Namen unter dem Plan.
 
 Die Umgebung ist begehbar. Du kannst auch mit **F** abheben und auf einer freien Fläche wieder landen. Straßen und Häuser sind frei gestaltet. Mit **B** wählst du ein Ziel an der Basilika und wirst dorthin zurückgeführt.
 
@@ -41,13 +43,19 @@ Die Umgebung ist begehbar. Du kannst auch mit **F** abheben und auf einer freien
 
 Über **Rundgänge** oder **G** lassen sich drei Wege mit je fünf Stationen öffnen. „Licht im Stein“ führt durch das Innere, „Der Aufstieg“ bis zur Turmspitze und „Vier Seiten“ vom Teich über die Portale bis zum Blick von oben. Das [Entwicklungskonzept](docs/KONZEPT.md) beschreibt die gestalterischen Entscheidungen und nächsten Schritte.
 
-Mit **N** geht es weiter, mit **P** zurück. Über die fünf Striche lässt sich eine Station direkt wählen. Jede Station setzt eine eigene Uhrzeit. Über die Uhr kannst du Morgen, Mittag und Abend vergleichen oder die Zeit in Viertelstunden einstellen. Das Kreuz neben „Rundgänge“ beendet die Führung an Ort und Stelle. Die Karte erreichst du über **C**. Die Wahl eines Orts auf der Karte führt in die freie Erkundung.
+Jede Station hat eine eigene Adresse. Kopiere sie, um den Rundgang an dieser Stelle zu teilen oder später fortzusetzen. `#rundgang/licht/3` öffnet zum Beispiel die Vierung mit dem Hinweis zur dritten Station und dem Licht um 12 Uhr. Die beiden anderen Rundgänge beginnen bei `#rundgang/aufstieg/1` und `#rundgang/stadt/1`.
+
+Mit **N** geht es weiter, mit **P** zurück. Über die fünf Striche lässt sich eine Station direkt wählen. Sobald du mit **Tab** die Stationsleiste erreichst, wechseln **←** und **→** die Station. **Pos1** und **Ende** springen zur ersten und letzten Station. Jede Station setzt eine eigene Uhrzeit. Über die Uhr kannst du Morgen, Mittag und Abend vergleichen oder die Zeit in Viertelstunden einstellen. Das Kreuz neben „Rundgänge“ beendet die Führung an Ort und Stelle. Die Karte erreichst du über **C**. Die Wahl eines Orts auf der Karte führt in die freie Erkundung.
 
 ### Nacht, Regen und Zeitraffer
 
 ![Der Platz bei Nacht](docs/nacht.jpg)
 
-Der Zeitregler reicht von 7 bis 23 Uhr. Nach Sonnenuntergang leuchten Laternen, Fassadenscheinwerfer, Schaufenster und einzelne Wohnungen, der Mond steht über den Dächern. **Zeitraffer** oder die Taste **Z** lässt den Tag in rund 90 Sekunden vorüberziehen. Ein erneuter Druck oder die Wahl einer Uhrzeit hält ihn an.
+Mit **Enter** auf der Uhr gelangst du direkt zum Zeitregler. Die Pfeiltasten verstellen die Zeit um 15 Minuten. **Esc** schließt die Lichtsteuerung und bringt den Fokus zurück zur Uhr. Der Zeitregler reicht von 7 bis 23 Uhr. Nach Sonnenuntergang leuchten Laternen, Fassadenscheinwerfer, Schaufenster und einzelne Wohnungen, der Mond steht über den Dächern. **Zeitraffer** oder die Taste **Z** lässt den Tag in rund 90 Sekunden vorüberziehen. Ein erneuter Druck oder die Wahl einer Uhrzeit hält ihn an.
+
+Mit **Uhr → Vergleichen** siehst du denselben Blick unter zwei Bedingungen. Links bleibt die aktuelle Ansicht (A) stehen. Rechts wählst du mit dem unteren Regler eine zweite Zeit (B) in Viertelstunden von 7 bis 23 Uhr. Ziehe die Trennlinie mit Maus oder Finger oder verschiebe sie mit den Pfeiltasten. **Pos1** und **Ende** zeigen jeweils eine Ansicht bildfüllend. **Übernehmen** wechselt zu B, **Esc** kehrt zu A zurück. Der Vergleich hält einen laufenden Zeitraffer an.
+
+Für B kannst du auch die Sonnenbahn, den Bauzustand der Glorienfassade und **Nach dem Regen** ändern. Mit **Gleiche Uhrzeit** (auf kleinen Bildschirmen **A=B**) setzt du den Zeitregler auf die Uhrzeit von A. So lässt sich zum Beispiel an der [Glorienfassade](https://trapanotto.github.io/sagrada/#ort/7) die Baustelle von 2026 mit der modellierten Vollendung bei gleichem Licht vergleichen. Lass die Jahreszeit dafür unverändert. Mit dem Tropfen schaltest du die nassen Oberflächen ein oder aus.
 
 **Nach dem Regen** legt Pfützen auf Platz und Straßen. Sie spiegeln Fassaden, Bäume und Lichter, auf nassem Stein klingen die Schritte anders. Unter den Vorhallen bleibt der Boden trocken. In der leichten Stufe zeigen die Pfützen nur ein vereinfachtes Spiegelbild von Himmel und Umgebung.
 
@@ -55,7 +63,7 @@ Der Zeitregler reicht von 7 bis 23 Uhr. Nach Sonnenuntergang leuchten Laternen, 
 
 ## Zu Fuß durch die Basilika
 
-**Zu Fuß** oder **B** öffnet die [Wegwahl](docs/weg.jpg) mit 14 Zielen. Wähle einen Turm, den Chor, die Empore, einen Vorplatz oder eines der beiden Teichufer. Die Führung beginnt am aktuellen Standort. **Umschalt** beschleunigt sie. **Esc** oder eine Bewegungstaste gibt dir auf einem Fußweg die Kontrolle zurück. Im Flugmodus zuerst mit **F** auf einer freien Fläche landen. **Orte** und **Rundgänge** behalten den direkten Kamerasprung.
+**Zu Fuß** oder **B** öffnet die [Wegwahl](docs/weg.jpg) mit 27 Zielen. Wähle einen Turm, den Chor, die Empore, einen Vorplatz oder eines der beiden Teichufer. Die Führung beginnt am aktuellen Standort. **Umschalt** beschleunigt sie. **Esc** oder eine Bewegungstaste gibt dir auf einem Fußweg die Kontrolle zurück. Im Flugmodus zuerst mit **F** auf einer freien Fläche landen. **Orte** und **Rundgänge** behalten den direkten Kamerasprung.
 
 * Zum selbstständigen Erkunden im Querschiff neben dem Ost- oder Westportal an den [Aufzug](docs/lift.jpg) treten und **E** drücken. Alternativ direkt vor den Türen bei `/#turm` oder `/#westturm` starten.
 * Die [Kabine](docs/kabine.jpg) fährt im Modell 60 m nach oben. Die Fahrt dauert einschließlich Ein- und Ausstieg 23 Sekunden. **Esc** pausiert sie, **E** setzt sie fort.
@@ -80,7 +88,7 @@ Klang und Partituren stammen aus dem Schwesterprojekt [grandorgan](https://githu
 
 Unter **Orte → Fassaden** die Geburtsfassade wählen oder den Rundgang „Vier Seiten“ öffnen. In der freien Erkundung zunächst **Skulpturen** öffnen. Am oberen Bildrand ein Motiv wählen. **Gruppe** zeigt den gesamten Bogen, **Detail** rückt an die Gesichter und Hände heran. Die Kamera fliegt dabei auf 10 m oder 2 m Abstand zum jeweiligen Blickziel. Der Wechsel zwischen Motiven behält den Abstand und das eingestellte Licht bei. **Platz** führt zurück auf den Boden.
 
-Für den Direkteinstieg im Morgenlicht den passenden Pfad auf dem lokalen Server öffnen.
+Für den Direkteinstieg im Morgenlicht den passenden Pfad auf dem lokalen Server öffnen. Mit `/detail` am Ende öffnet sich die Nahansicht, etwa `#hoffnungsportal/detail`. Auch im Rundgang bleibt das gewählte Motiv im Link erhalten, etwa `#rundgang/stadt/2/hoffnungsportal/detail`.
 
 | Motiv | Pfad | Aufnahmen |
 | --- | --- | --- |
@@ -88,11 +96,31 @@ Für den Direkteinstieg im Morgenlicht den passenden Pfad auf dem lokalen Server
 | Geburt Jesu | `/#geburtsportal` | [Gruppe](docs/geburtsgruppe.jpg) · [Detail](docs/geburtsdetail.jpg) |
 | Maria und Elisabeth | `/#glaubensportal` | [Gruppe](docs/begegnung.jpg) · [Detail](docs/begegnungsdetail.jpg) |
 
+## Neue Orte entdecken
+
+Mit **M** öffnest du **Orte**. Die Anzeige zählt 62 Ansichten in sechs Bereichen, vom Säulenwald bis zum Verbindungstunnel. Ein Häkchen kennzeichnet besuchte Ziele. **Neues entdecken** öffnet eine zufällige, noch unbekannte Ansicht. Wähle zuerst einen Bereich oder suche etwa nach „Harfenist“, um nur unter diesen Treffern zu stöbern. Der Zähler passt sich der Auswahl an und schließt Detailansichten ein.
+
+Der Fortschritt bleibt beim Neuladen im selben Tab erhalten. Wenn der Browser den Sitzungsspeicher sperrt, zählt die aktuelle Seite bis zum Neuladen weiter.
+
+## Eigene Ansichten speichern
+
+Öffne **Orte** mit **M** und wähle **Blick merken**. Unter **Meine Ansichten** kannst du bis zu zwölf Blickwinkel sammeln. Ein Klick auf einen Eintrag stellt Kameraposition, Blickrichtung, Zoom, Flugmodus, Uhrzeit, Jahreszeit, Regen und Bauzustand wieder her. Auch die Station eines laufenden Rundgangs bleibt erhalten. So kannst du zum Beispiel dasselbe Fenster im Winter und Sommer vergleichen.
+
+Über den Stift gibst du einer Ansicht einen Namen. **Enter** bestätigt ihn, **Esc** verwirft die Eingabe. Mit **×** entfernst du einen Eintrag. Die letzte Entfernung lässt sich direkt rückgängig machen. Die Ansichten bleiben im Browser auf diesem Gerät. Ist der Speicher gesperrt, weist die App darauf hin und behält sie bis zum Neuladen. Die Adresse verweist weiter auf den Ausgangsort der Ansicht.
+
+## Eigener Rundgang
+
+Sobald du mindestens zwei Ansichten gespeichert hast, erscheint unter **Orte** die Schaltfläche **Route planen**. Tippe die Ansichten in der gewünschten Reihenfolge an. Die Zahlen zeigen die Reihenfolge, ein erneuter Klick nimmt die Station heraus. Wähle dann **Rundgang starten**.
+
+Mit **P** und **N** oder den Pfeilen neben **Orte** wechselst du die Station. Die Striche über dem Hinweis springen direkt zu einer Ansicht. **R** stellt den gespeicherten Blick wieder her. Mit **×** erkundest du den letzten Standort frei weiter. Die Reihenfolge gilt für diesen Durchgang. Die gespeicherten Ansichten bleiben erhalten und die Adresse zeigt jeweils auf den Ausgangsort der einzelnen Ansicht.
+
 ## Orte finden
 
-**M** öffnet die [Ortsauswahl](docs/orte.jpg). Wähle Innenraum, Fassaden, Türme oder Garten. Ein Klick auf den Namen bringt dich direkt zum Standort. An passenden Zielen kannst du im Gehmodus auch **Zu Fuß** wählen. Über **Ortsplan** siehst du deinen Standort und deine Blickrichtung.
+**M** öffnet die [Ortsauswahl](docs/orte.jpg). Neben Innenraum, Fassaden, Türmen und Garten gibt es zwei Ebenen mit 13 unterirdischen Zielen. **Krypta & Museum** liegt auf −10 m, **Metro & Kanal** auf −18 m. Beide Metrostationen sind auch auf der [Karte](docs/karte-metro-mobil.jpg) markiert. Ein Klick auf den Namen bringt dich direkt zum Standort. An passenden Zielen kannst du im Gehmodus auch **Zu Fuß** wählen. Über **Ortsplan** siehst du deinen Standort und deine Blickrichtung.
 
-Das Suchfeld durchsucht alle Bereiche, auch die eingeklappten Details. „Glories“ findet „Glòries“. **Enter** öffnet den ersten Treffer. **Esc** löscht zuerst die Eingabe und schließt bei leerer Suche das Menü.
+Bei der freien Erkundung aktualisiert sich die Adresse, wenn du einen Standpunkt aus der Ortsauswahl öffnest oder mit **P** und **N** wechselst. So kannst du den gewählten Standpunkt als Lesezeichen speichern. Blickrichtung und Uhrzeit werden dabei nicht gespeichert.
+
+Das Suchfeld durchsucht alle Bereiche und Details in allen vier Sprachen gleichzeitig. So findet „Sacristy“ auch bei deutscher Oberfläche die Sakristei. „Gaudi Grab“ findet „Gaudís Grab“. Mit „-18“ siehst du alle vier Ziele auf der unteren Ebene. Im Suchfeld öffnet **Enter** den ersten Treffer. Mit **↓** und **↑** wählst du einen anderen Treffer aus und öffnest ihn mit **Enter**. **Tab** führt auch zu den Fußwegen. **Esc** löscht zuerst die Eingabe und schließt bei leerer Suche das Menü.
 
 ## Aus der Nähe
 
@@ -134,11 +162,13 @@ npm ci
 npm run dev
 ```
 
-Ein Linksklick in die Szene fängt den Mauszeiger ein. Beweg die Maus zum Umsehen und nutze das Rad zum Zoomen. **WASD** oder die Pfeiltasten bewegen dich relativ zur Blickrichtung. **Umschalt** beschleunigt, die **Leertaste** lässt dich springen, hoch genug für das Geländer der Chorempore. **Esc** gibt den Mauszeiger frei und zeigt die Bedienung. Auch die Menüs **C** (Stadtkarte), **M** (Orte), **G** (Rundgänge) und **B** (Fußwege) geben die Maus frei. Ein weiterer Klick ins Bild aktiviert die Ego-Ansicht erneut. Auf einem Touchscreen oder bei gesperrter Maussteuerung kannst du zum Umsehen ziehen. Mit der Tastatur geht es über **IJKL**.
+Ein Linksklick in die Szene fängt den Mauszeiger ein. Beweg die Maus zum Umsehen und zoome mit dem Mausrad oder den Tasten **+** und **−**. **WASD** oder die Pfeiltasten bewegen dich relativ zur Blickrichtung. **Umschalt** beschleunigt, die **Leertaste** lässt dich springen, hoch genug für das Geländer der Chorempore. **Esc** gibt den Mauszeiger frei und zeigt die Bedienung. Auch die Menüs **C** (Stadtkarte), **M** (Orte), **G** (Rundgänge) und **B** (Fußwege) geben die Maus frei. Ein weiterer Klick ins Bild aktiviert die Ego-Ansicht erneut. Auf einem Touchscreen oder bei gesperrter Maussteuerung kannst du zum Umsehen ziehen. Mit der Tastatur geht es über **IJKL**.
 
 Oben rechts zeigt eine kleine runde Karte deinen Standort und deine Blickrichtung. **V** blendet sie aus und wieder ein.
 
-**O** speichert ein Foto in hoher Auflösung ohne Bedienung.
+Über **? → Fotoformat** oder mit **X** wählst du zwischen Bildschirmformat, 16:9, 3:2, 1:1, 4:5, 9:16 und dem Panorama 21:9. Der helle Rahmen zeigt den späteren Ausschnitt. **Umschalt+O** blendet ein Drittelraster ein. Rahmen und Raster passen sich beim Drehen des Geräts an.
+
+**O** speichert ein Foto in hoher Auflösung ohne Bedienelemente. Während der Aufnahme bleibt die Ansicht fixiert. Mit **Esc** oder „Abbrechen“ kehrst du ohne Download zurück.
 
 **F** schaltet den freien Flug ein. Beim Ausschalten fällst du an Ort und Stelle auf den nächsten Boden. Halte die **Leertaste** zum Steigen oder **Strg (Ctrl)** zum Sinken. Alternativ funktionieren E und Q. **R** setzt die Ansicht zurück. **H** blendet die Bedienung aus. Der Zeitregler verändert das Licht. Die Sonne ist künstlerisch eingestellt.
 
@@ -146,7 +176,7 @@ Oben rechts zeigt eine kleine runde Karte deinen Standort und deine Blickrichtun
 
 Der Kreis unten links bewegt dich, ein zweiter Finger dreht den Blick. Mit zwei Fingern auf dem Bild zoomst du. Im Flug erscheinen rechts Tasten zum Steigen und Sinken.
 
-Beim Start misst ein kurzer Test die Grafikkarte und wählt eine von vier Stufen: Leicht, Mittel, Hoch oder Ultra. Ist ein Gerät zu langsam, geben zuerst Spiegelungen, ferne Formen und feine Schatten nach, dann läuft das Bild gleichmäßig mit 30 Bildern pro Sekunde. War eine Stufe längere Zeit zu viel, beginnt der nächste Besuch eine tiefer. Unter „?“ lässt sich die Stufe selbst festlegen und statt „Scharf“ auch „Flüssig“ wählen. `?qualitaet=leicht`, `mittel`, `hoch` oder `ultra` vor dem `#` der Adresse gilt nur für diesen Aufruf.
+Beim ersten Start misst ein kurzer Test die Grafikkarte und wählt Leicht, Mittel, Hoch oder Ultra. Für dieselbe Grafikkarte verwendet der Browser die Messung eine Stunde lang erneut, sofern er sie lokal speichern kann. Ist ein Gerät zu langsam, geben zuerst Spiegelungen, ferne Formen und feine Schatten nach, dann läuft das Bild gleichmäßig mit 30 Bildern pro Sekunde. War eine Stufe längere Zeit zu viel, beginnt der nächste Besuch eine tiefer. Unter „?“ lässt sich die Stufe selbst festlegen und statt „Scharf“ auch „Flüssig“ wählen. `?qualitaet=leicht`, `mittel`, `hoch` oder `ultra` vor dem `#` der Adresse gilt nur für diesen Aufruf.
 
 ## Prüfen
 
@@ -154,6 +184,16 @@ Beim Start misst ein kurzer Test die Grafikkarte und wählt eine von vier Stufen
 npm test
 npm run build
 npm run smoke
+npm run photo-formats
+npm run discoveries
+npm run personal-tour
+npm run bookmarks
+npm run recovery
+npm run quality
+npm run refinement
+npm run light-compare
+npm run lighting
+npm run touch
 npm run windows
 npm run towers
 npm run comparison
@@ -161,13 +201,33 @@ npm run organ
 npm run preview
 ```
 
-Der Browsertest benötigt Edge oder Chrome. Bei Bedarf BROWSER_PATH auf die ausführbare Datei setzen. HD=1 aktiviert Full HD und zusätzliche Aufnahmen ohne Bedienung. Die Bilder liegen danach als view*.jpg im Projektordner. WALKS=1 speichert zusätzlich alle Stationen mit ihren Hinweisen. COVERS=1 erneuert die drei Menüfotos direkt aus dem Browser in public/walks. Anschließend den Build wiederholen, damit die neuen Fotos in dist liegen. Für die Veröffentlichung den Inhalt von dist über HTTP ausliefern.
+Die Browsertests erkennen Edge oder Chrome auch unter macOS automatisch. Bei Bedarf BROWSER_PATH auf die ausführbare Datei setzen. HD=1 aktiviert Full HD und zusätzliche Aufnahmen ohne Bedienung. Die Bilder liegen danach als view*.jpg im Projektordner. WALKS=1 speichert zusätzlich alle Stationen mit ihren Hinweisen. COVERS=1 erneuert die drei Menüfotos direkt aus dem Browser in public/walks. Anschließend den Build wiederholen, damit die neuen Fotos in dist liegen. Für die Veröffentlichung den Inhalt von dist über HTTP ausliefern.
+
+**npm run photo-formats** prüft die JPEG-Abmessungen und den Blickwinkel im Hoch- und Querformat sowie den Abbruch einer Panoramaaufnahme auf einem schmalen Bildschirm.
+
+**npm run discoveries** prüft Zähler und Vorschläge in Suchtreffern und Untergeschossen sowie den Fortschritt nach einem Neuladen und bei gesperrtem Sitzungsspeicher.
+
+**npm run personal-tour** prüft die Reihenfolge eigener Rundgänge, Kamera und Wetter, Untergeschosse, gespeicherte Stationen aus anderen Rundgängen sowie die Touchbedienung mit zwölf Ansichten.
+
+**npm run bookmarks** vergleicht die Kamerawerte vor dem Speichern und nach dem erneuten Öffnen. Der Test prüft außerdem Beleuchtung, Untergrund, Rundgänge, Umbenennen, Rückgängigmachen und den Betrieb ohne Browserspeicher.
+
+**npm run touch** prüft die Flughöhe bei Touch- und Tastatureingaben sowie die Beschriftung der Steuerelemente in allen vier Sprachen.
+
+**npm run light-compare** prüft Bildunterschiede, Touch- und Tastaturbedienung, Fenstergrößen und die Rückkehr zur ursprünglichen Ansicht. Der Test vergleicht die Glorienfassade bei gleicher Uhrzeit in beiden Bauzuständen und bei unterschiedlichem Sonnenstand. Er prüft auch den Ausfall des nachgeladenen Modells und zählt die WebGL-Zeichenaufrufe beim Verschieben der Trennlinie.
+
+**npm run lighting** prüft die Erreichbarkeit der Lichtsteuerung in allen vier Sprachen auf vier Bildschirmgrößen. Der Test öffnet die Uhr per Tastatur, ändert die Tageszeit und prüft den Fokus nach **Esc**.
+
+**npm run refinement** simuliert eine beschädigte Textur und einen abgebrochenen Grafikupload. Bei einzelnen Fehlern bleiben die kleineren Texturen sichtbar, während die übrigen Details weiterladen. Nach drei aufeinanderfolgenden Fehlern endet das Nachladen.
+
+**npm run recovery** prüft die Fehleranzeige in allen vier Sprachen, fehlende und beschädigte Modelldaten, die Ersatzberechnung bei begrenzter Worker-Anzahl, den Neustart per Tastatur und die Wiederherstellung bei verlorenem WebGL-Kontext. Der Browser simuliert diese Fehler nur innerhalb des Tests.
 
 **npm run organ** setzt sich an die Orgel und prüft Tasten, Register, eigene Speicher, Wiedergabe und das Weitergehen bei laufendem Stück.
 
 Mit **npm run bench** nach dem Build lässt sich ein fester Kameraschwenk in neun Ansichten messen. Das Verfahren und die Ergebnisse sind im [Entwicklungskonzept](docs/KONZEPT.md) dokumentiert.
 
 ## Ladedateien
+
+Der Build trennt die Szene, die Shader und Three.js von der Bedienoberfläche. Wenn sich nur die Oberfläche ändert, kann der Browser die unveränderten Dateien aus seinem Cache verwenden.
 
 Der Browser lädt die verkleinerten Dateien aus `public/pack`. Nach einer Änderung an den Originalen in `public/atelier` erzeugt `npm run pack` sie neu. Bei neuen Materialien zusätzlich `npm run pack textures` verwenden, dafür wird Edge oder Chrome benötigt. Die Dateigrößen für den Ladebalken stehen danach in `src/sizes.json`.
 

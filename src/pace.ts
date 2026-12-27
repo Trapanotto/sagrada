@@ -23,6 +23,35 @@ const crawl = 37
 /** Seconds of even thirty pictures before the device may try for more again. */
 const patience = 40
 
+/** Measure a second of rendered frames, independent of the display refresh rate.
+ * A single long delay can be a hidden tab or a jump. Five in the same sample
+ * indicate sustained overload and call for a faster response.
+ */
+export function frameTimer() {
+  let seconds = 0, count = 0, pauses = 0
+  function reset() {
+    seconds = count = pauses = 0
+  }
+  return {
+    reset,
+    add(dt: number) {
+      if (dt > 0.069) {
+        if (++pauses < 5) return
+        const span = seconds + pauses * 0.07
+        reset()
+        return { ms: 100, seconds: span }
+      }
+      seconds += dt
+      count++
+      // Allow for accumulated rounding of fractional frame intervals.
+      if (seconds < 1 - 1e-9) return
+      const sample = { ms: (1000 * seconds) / count, seconds }
+      reset()
+      return sample
+    },
+  }
+}
+
 /**
  * `sharp` keeps the full picture down to thirty pictures a second. Otherwise the
  * picture shrinks as far as the steps allow in order to stay at sixty.

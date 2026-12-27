@@ -1008,6 +1008,27 @@ test('Simplified reliefs keep every layer in its own plane', () => {
   }
 })
 
+test('unpack preserves unfiltered gaps and wraps signed deltas at each word width', () => {
+  const header = new TextEncoder().encode(JSON.stringify([[1, 3, 1, 1], [6, 2, 2, 1], [12, 2, 4, 1]]))
+  // Three filtered regions interspersed with plain bytes, including a trailing byte.
+  const payload = [
+    42, 1, 2, 4, 9, 8,
+    1, 2, 0, 0, 7, 6,
+    255, 1, 255, 0, 255, 0, 255, 0, 5,
+  ]
+  const file = new Uint8Array(4 + header.length + payload.length)
+  new DataView(file.buffer).setUint32(0, header.length, true)
+  file.set(header, 4)
+  file.set(payload, 4 + header.length)
+  const result = new Uint8Array(unpack(file.buffer))
+  assert.deepEqual([...result], [
+    42, 255, 0, 2, 9, 8,
+    255, 255, 0, 0, 7, 6,
+    0, 0, 0, 128, 255, 255, 255, 127, 5,
+  ])
+  assert.deepEqual([...file.subarray(4 + header.length)], payload)
+})
+
 test('packed downloads restore the original geometry byte for byte', async () => {
   const packed = async (name) =>
     unpack(await contents(new Response(readFileSync('public/pack/' + name + '.sgz')), name))
@@ -1021,6 +1042,20 @@ test('light downloads build the same places with coarser shapes', async () => {
     unpack(await contents(new Response(readFileSync('public/pack/' + name + '.sgz')), name))
   const { near } = await familySculpture(await packed('familia-light'))
   assert.ok(!distantGeometry.get(near))
+})
+
+test('loading totals replace estimates and count cumulative chunks only once', () => {
+  const seen = []
+  const m = meter((v) => seen.push(v))
+  m.expect('a', 500)
+  m.expect('a', 100)
+  m.expect('b', 100)
+  m.loaded('a', 40)
+  m.loaded('a', 40)
+  m.loaded('a', 80)
+  m.loaded('a', 120)
+  m.loaded('b', 100)
+  assert.deepEqual(seen, [11, 22, 27, 55])
 })
 
 test('loading progress only rises and ends at 100', () => {

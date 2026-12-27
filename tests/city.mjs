@@ -22,7 +22,19 @@ export async function checkCity(page) {
   }
   await enter('avenida')
   await page.waitForFunction(() => readEye()[0] === 194)
+  // Walking outside the map must not repeatedly hide an already hidden layer.
+  const hiddenMap = await page.evaluateHandle(() => {
+    let writes = 0
+    const observer = new MutationObserver((records) => (writes += records.length))
+    observer.observe(document.querySelector('#minimap'), { attributes: true, subtree: true })
+    return () => {
+      observer.disconnect()
+      return writes
+    }
+  })
   await forward(() => readEye()[0] > 206)
+  assert.equal(await hiddenMap.evaluate((stop) => stop()), 0)
+  await hiddenMap.dispose()
   await key('f')
   await page.keyboard.down('Space')
   await page.waitForFunction(() => readEye()[1] > 5)
@@ -80,16 +92,38 @@ async function checkBasement(page) {
   await page.click('#decks [data-h="-18"]')
   await page.click('#map-destinations button:first-child')
   await page.waitForFunction(() => readEye()[1] < -15)
+  // Count writes to the live region while walking along the same platform.
+  const observer = await page.evaluateHandle(() => {
+    let writes = 0
+    const observer = new MutationObserver((records) => (writes += records.length))
+    observer.observe(document.querySelector('#number'), { childList: true })
+    return () => {
+      observer.disconnect()
+      return writes
+    }
+  })
   await key('f')
   assert.equal(await page.$eval('#mode', (b) => b.ariaPressed), 'false')
   await page.keyboard.down('w')
   await page.waitForFunction(() => readEye()[0] > -31)
   await page.keyboard.up('w')
+  assert.equal(await observer.evaluate((stop) => stop()), 0)
+  await observer.dispose()
   await page.evaluate(() => (location.hash = 'karte/31/-82.54'))
   await page.waitForFunction(() => Math.abs(readEye()[0] - 31) < 0.05 && readEye()[1] > 1)
   await page.waitForSelector('#passage:not([hidden])')
   await page.keyboard.down('Shift')
   await key('e')
+  await page.waitForFunction(() => readEye()[1] < 0)
+  await key('Escape')
+  assert.match(await page.$eval('#passage', (el) => el.textContent), /Weiterfahren/)
+  const paused = await page.evaluate(() => readEye()[1])
+  await page.evaluate(async () => {
+    for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame)
+  })
+  assert.equal(await page.evaluate(() => readEye()[1]), paused)
+  await key('e')
+  assert.match(await page.$eval('#passage', (el) => el.textContent), /Pause/)
   await page.waitForFunction(() => readEye()[1] < -8.32 && readEye()[2] > -82.61, { timeout: 60000 })
   await page.keyboard.up('Shift')
   console.log('Underground OK: floor plans, crypt, platform walk and lift')
@@ -115,7 +149,7 @@ async function checkAtlas(page) {
   assert.equal(names.length, 9)
   assert.ok(!/Barcelona|Eixample|Strand|Hafen|Glòries/.test(names.join()))
   // No name may cover another or leave the plan.
-  const crowded = await page.evaluate(() => {
+  const crowded = () => page.evaluate(() => {
     const frame = document.querySelector('.map-frame').getBoundingClientRect()
     const all = [...document.querySelectorAll('#map-destinations button')].map((b) => [b.textContent, b.getBoundingClientRect()])
     return all.flatMap(([name, a], i) => [
@@ -123,7 +157,29 @@ async function checkAtlas(page) {
       ...all.slice(i + 1).flatMap(([other, b]) => (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom ? [name + ' / ' + other] : [])),
     ])
   })
-  assert.deepEqual(crowded, [])
+  assert.deepEqual(await crowded(), [])
+  const drawing = await page.$('#plan .church')
+  const destination = await page.$('#map-destinations button')
+  await key('c')
+  await closed()
+  await key('c')
+  await visible()
+  for (const item of [drawing, destination]) {
+    assert.ok(await item.evaluate((node) => node.isConnected), 'Reopening a floor should reuse the map')
+    await item.dispose()
+  }
+  // At intermediate widths translated names must still fit before switching to the legend.
+  await page.$eval('.map-frame', (el) => (el.style.width = '520px'))
+  for (const lang of ['es', 'ca', 'en', 'de']) {
+    await page.select('#lang', lang)
+    for (const h of [-10, -18, 0]) {
+      await page.click(`#decks [data-h="${h}"]`)
+      assert.deepEqual(await crowded(), [], lang + ' ' + h)
+      assert.ok(await page.$eval('dialog[open]', (d) =>
+        document.getElementById(d.getAttribute('aria-labelledby')) === d.querySelector('#atlas h2')))
+    }
+  }
+  await page.$eval('.map-frame', (el) => el.style.removeProperty('width'))
   // A free spot in the western square.
   await page.mouse.click(...(await at(-70, -36)))
   await closed()

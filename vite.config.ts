@@ -31,7 +31,15 @@ export default defineConfig({
   build: {
     target: 'es2022',
     copyPublicDir: false,
-    // Keep the shared geometry library cacheable across scene changes.
-    rollupOptions: { output: { manualChunks: { three: ['three'] } } },
+    // Keep the scene and shader sources cacheable across changes to the visitor UI.
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('/node_modules/three/')) return 'three'
+          if (id.endsWith('?raw') && id.includes('/src/engine/')) return 'shaders'
+          if (id.endsWith('/src/site.ts')) return 'scene'
+        },
+      },
+    },
   },
 })

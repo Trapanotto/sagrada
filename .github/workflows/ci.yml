@@ -38,6 +38,36 @@ jobs:
       - name: Exercise all viewpoints in Chrome
         run: npm run smoke
 
+      - name: Check photo crops, JPEG sizes and camera restoration
+        run: npm run photo-formats
+
+      - name: Verify discovery progress and filtered suggestions
+        run: npm run discoveries
+
+      - name: Check personal tours across saved views and on touchscreens
+        run: npm run personal-tour
+
+      - name: Verify saved views, lighting and storage fallback
+        run: npm run bookmarks
+
+      - name: Check touch flight and accessible controls
+        run: npm run touch
+
+      - name: Verify split light comparison
+        run: npm run light-compare
+
+      - name: Check lighting controls on small screens
+        run: npm run lighting
+
+      - name: Check automatic quality on repeat visits
+        run: npm run quality
+
+      - name: Verify progressive texture loading after isolated failures
+        run: npm run refinement
+
+      - name: Verify startup and graphics recovery
+        run: npm run recovery
+
       - name: Check both gallery windows during a lateral camera move
         run: npm run windows
 

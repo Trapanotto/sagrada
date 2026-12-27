@@ -1,3 +1,4 @@
+import { croppedFov, photoFrame, type PhotoRequest } from '../photoFrame'
 import { elevators } from '../cabin'
 import { consoleAction } from '../organ/console'
 import { lowerWorld } from '../underground'
@@ -169,6 +170,17 @@ family.set(0, family.get(styles.GILT)!)
  */
 const source = (names: Set<string>, code: string) =>
   code.replace(/finish==([A-Z]+)/g, (test, name) => (names.has(name) ? test : 'false'))
+// A completed shader stays ready. A lost context will never finish its pending programs.
+async function waitForPrograms(gl: WebGL2RenderingContext, list: ReturnType<typeof program>[], delay: number) {
+  let index = 0
+  while (!gl.isContextLost()) {
+    while (index < list.length && list[index].ready()) index++
+    if (index === list.length) return true
+    await new Promise((next) => setTimeout(next, delay))
+  }
+  return false
+}
+
 /** Start compiling while the building is still being assembled. */
 export function preparePrograms(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl2', surface)
@@ -208,10 +220,7 @@ export function preparePrograms(canvas: HTMLCanvasElement) {
     programs,
     /** The same surfaces with lanterns, floodlights and lit windows. */
     nocturne: () => paint(dusk),
-    async ready() {
-      while (![...programs.surfaces, ...Object.values(programs).flat()].every((p) => p.ready()))
-        await new Promise((next) => setTimeout(next, 24))
-    },
+    ready: () => waitForPrograms(gl, Object.values(programs).flat(), 24),
   }
 }
 type Cascade = 'skyline' | 'roof' | 'city' | 'basilica' | 'windows' | 'entrance' | 'sculpture' | 'street'
@@ -353,6 +362,7 @@ export function engine(
   let era: Era = '2026'
   let season: Season = 'rundgang'
   let gloryMounted = false
+  let gloryFailed = false
   let gloryPromise: Promise<void> | undefined
   cells.push(...details)
   // Keep the fine shadow caster even if the initial view opens on the other side of town.
@@ -384,6 +394,7 @@ export function engine(
     power = 1
   let nocturne: typeof surfaces | undefined
   let evening: Promise<void> | undefined
+  let waitingForNight = false
   let sunMatrix: Matrix4,
     roomMatrix: Matrix4,
     nicheMatrix: Matrix4,
@@ -805,7 +816,8 @@ export function engine(
     gl.disable(gl.BLEND)
   }
   type Target = ReturnType<typeof framebuffer>
-  let world: Target, developed: Target, mirror: Target, mist: Target, shades: Target, tiles: Target, moved: Target
+  let world: Target, developed: Target, mirror: Target, mist: Target, shades: Target
+  let tiles: Target | undefined
   // Mirror images gathered over time. The first one belongs to the current frame.
   let floors: Target[] = []
   let glow: Target[] = []
@@ -826,44 +838,57 @@ export function engine(
     framebuffer(gl, Math.ceil(canvas.width * factor), Math.ceil(canvas.height * factor), mode, hdr, levels, moves)
   /** The pictures whose size follows the pace. The finished ones stay, so the change does not show. */
   function fit() {
-    for (const t of [world, developed, mist, shades]) t?.free()
     const size = share(),
       { soft } = gear()
-    world = target(size, 'scene', 1, quality.moves)
-    shades = target(size, 'blur')
-    developed = target(size, 'blur')
+    // Detail, reflection quality and scene resolution can change independently.
+    const matches = (t: Target | undefined, scale: number) =>
+      t?.w === Math.ceil(canvas.width * scale) && t.h === Math.ceil(canvas.height * scale)
+    if (!matches(world, size)) {
+      for (const t of [world, developed, shades]) t?.free()
+      world = target(size, 'scene', 1, quality.moves)
+      shades = target(size, 'blur')
+      developed = target(size, 'blur')
+    }
     const small = quality.mirror * soft
-    if (mirror?.w !== Math.ceil(canvas.width * small) || mirror.h !== Math.ceil(canvas.height * small)) {
+    if (!matches(mirror, small)) {
       for (const t of [mirror, ...floors]) t?.free()
       mirror = target(small, 'scene')
       floors = [target(small, 'blur', 6), target(small, 'blur', 6)]
       mirrorAge = 0
+      dimmed = false
     }
-    mist = target(0.5 * soft, 'blur')
-    dimmed = false
+    if (!matches(mist, 0.5 * soft)) {
+      mist?.free()
+      mist = target(0.5 * soft, 'blur')
+    }
   }
   function resize(width = innerWidth, height = innerHeight, fine = 0) {
     // The finished picture may be larger than what is drawn. A browser would enlarge it with blur.
     const most = Math.min(8300000, 1.7 * quality.pixels)
     const ratio = fine || Math.min(devicePixelRatio, Math.sqrt(most / (width * height)))
     native = fine ? 1 : Math.min(1, Math.sqrt(quality.pixels / (width * height)) / ratio)
-    canvas.width = Math.max(1, Math.round(width * ratio))
-    canvas.height = Math.max(1, Math.round(height * ratio))
+    const w = Math.max(1, Math.round(width * ratio))
+    const h = Math.max(1, Math.round(height * ratio))
+    if (latest && canvas.width === w && canvas.height === h) {
+      fit()
+      return
+    }
+    canvas.width = w
+    canvas.height = h
     camera.aspect = canvas.width / canvas.height
     camera.updateProjectionMatrix()
-    for (const t of [tiles, moved, past, latest, ...glow]) t?.free()
+    for (const t of [tiles, past, latest, ...glow]) t?.free()
     fit()
-    moved = target(1, 'blur')
     // As wide as the longest blur, 1/54 of the height.
-    tiles = framebuffer(gl, Math.ceil(canvas.width / (canvas.height / 54)), 54, 'blur', hdr)
+    tiles = quality.motionBlur ? framebuffer(gl, Math.ceil(canvas.width / (canvas.height / 54)), 54, 'blur', hdr) : undefined
     glow = [1, 2, 3, 4, 5, 6].map((i) => target(0.5 ** i, 'blur'))
     past = target(1, 'blur')
     latest = target(1, 'blur')
     stale = true
   }
   /** Average frame time in milliseconds. Returns true when the picture has changed. */
-  function adapt(time: number) {
-    if (resting || !pace.judge(time)) return false
+  function adapt(time: number, seconds: number) {
+    if (resting || !pace.judge(time, seconds)) return false
     fit()
     return true
   }
@@ -1238,10 +1263,12 @@ export function engine(
     let picture = latest
     // Only a moving camera or lift leaves visible trails.
     const travelled = eye.distanceTo(priorEye) + 2 * camera.quaternion.angleTo(priorTurn)
-    if (quality.motionBlur && elapsed > 0 && !stale && (travelled > 0.0008 || riding)) {
+    if (tiles && elapsed > 0 && !stale && (travelled > 0.0008 || riding)) {
       const shutter = Math.min(1.3, 1 / 120 / elapsed)
       for (const pass of [reach, smear]) {
-        const target = pass === reach ? tiles : moved
+        // Temporal resolve consumed the previous history. Its buffer is now free
+        // until the next swap, when resolve overwrites it with a new frame.
+        const target = pass === reach ? tiles : past
         target.bind()
         pass.use()
         pass.sampler('depth', 1, world.depth!)
@@ -1260,7 +1287,7 @@ export function engine(
         }
         fullscreen()
       }
-      picture = moved
+      picture = past
     }
     priorView = steady
     priorEye.copy(eye)
@@ -1301,33 +1328,60 @@ export function engine(
   function prepareNight() {
     return (evening ??= (async () => {
       const list = prepared.nocturne()
-      while (!list.every((p) => p.ready())) await new Promise((next) => setTimeout(next, 40))
+      if (!(await waitForPrograms(gl, list, 40))) return
       equip(list)
       nocturne = list
       canvas.dataset.night = ''
+      if (waitingForNight) {
+        gliding = undefined
+        setClock(wanted)
+        changed()
+      }
     })())
   }
   let gliding: number | undefined
   let flow: Generator | undefined
   function setRain(on: boolean) {
+    if (rain === Number(on)) return
     rain = Number(on)
     stale = true
   }
   function setClock(hour: number) {
+    const [darkness, strength] = nightfall(hour, season)
+    // Winter needs lamps even in the morning. Keep the last complete lighting
+    // until the programs are ready, then apply only the latest requested time.
+    waitingForNight = darkness > 0 && !nocturne
+    if (waitingForNight) {
+      void prepareNight()
+      return
+    }
+    // A partially finished time-lapse pass would otherwise mark the new
+    // shadows complete while some maps still belong to the previous hour.
+    flow = undefined
     m.time.value = hour
     direction.copy(sunDirection(hour, season))
-    ;[night, power] = nightfall(hour, season)
+    night = darkness
+    power = strength
     needsSun = true
     // Thin twigs would keep the light of the old hour for a while.
     stale = true
   }
   let wanted = m.time.value
   /** Resolves once the graphics card has caught up. */
-  async function settled() {
-    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!
-    gl.flush()
-    while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise((next) => setTimeout(next, 24))
-    gl.deleteSync(fence)
+  async function settled(signal?: AbortSignal) {
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    if (!fence) throw Error('WebGL fence unavailable')
+    try {
+      gl.flush()
+      while (!signal?.aborted) {
+        const state = gl.clientWaitSync(fence, 0, 0)
+        if (state === gl.WAIT_FAILED) throw Error('WebGL fence failed')
+        if (state !== gl.TIMEOUT_EXPIRED) break
+        await new Promise((next) => setTimeout(next, 24))
+      }
+    } finally {
+      gl.deleteSync(fence)
+    }
   }
   return {
     render,
@@ -1374,24 +1428,20 @@ export function engine(
     setSeason(next: Season) {
       if (season === next) return
       season = next
-      setClock(m.time.value)
-      if (night > 0 && !nocturne) {
-        night = 0
-        void prepareNight().then(() => {
-          setClock(m.time.value)
-          changed()
-        })
-      }
+      gliding = undefined
+      setClock(wanted)
       changed()
     },
     setEra(next: Era) {
+      if (era === next && !gloryFailed) return
       era = next
       ground?.setEra(next)
       if (next === 'complete' && !gloryMounted) {
+        gloryFailed = false
         gloryPromise ??= import('../glory').then(({ buildGlory }) => {
           if (gloryMounted) return
-          gloryMounted = true
           const added = buildGlory(m, ground)
+          gloryMounted = true
           cells.splice(permanent, 0, ...added)
           permanent += added.length
           void store.prepare(added)
@@ -1399,6 +1449,11 @@ export function engine(
           relit = true
           stale = true
           walls.forget()
+          changed()
+        }).catch((error) => {
+          gloryFailed = true
+          gloryPromise = undefined
+          console.warn(error)
           changed()
         })
       }
@@ -1412,42 +1467,75 @@ export function engine(
     /** Enough for a still picture without visible steps. */
     samples: 16,
     /**
-     * One picture of the present view with `width` pixels across, averaged from
+     * One picture of the selected frame, averaged from
      * many samples. The caller holds the walk still and calls resize() afterwards.
      */
-    async photograph(width: number, samples = offsets.length) {
-      const limit = Math.min(width, gl.getParameter(gl.MAX_TEXTURE_SIZE))
+    async photograph(request: PhotoRequest, samples: number, signal: AbortSignal, advance: (completed: number) => void) {
+      // Freeze the requested time, including an unfinished time-lapse pass.
+      // Never mix daylight and night shaders in the same exposure.
+      if (gliding !== undefined || flow) {
+        gliding = undefined
+        setClock(wanted)
+      }
+      if (waitingForNight) {
+        const cancelled = new Promise<void>((resolve) => {
+          signal.addEventListener('abort', () => resolve(), { once: true })
+        })
+        await Promise.race([prepareNight(), cancelled])
+        if (signal.aborted || !nocturne) return null
+      }
+      const size = photoFrame(request, gl.getParameter(gl.MAX_TEXTURE_SIZE))
+      const fov = camera.fov
       posing = true
       try {
-        resize(innerWidth, innerHeight, limit / Math.max(innerWidth, innerHeight))
+        // Render the crop directly. Narrow formats only trim the sides.
+        camera.fov = croppedFov(fov, size.share)
+        camera.updateProjectionMatrix()
+        resize(size.width, size.height, 1)
         elapsed = 0
         for (let i = 0; i < samples; i++) {
           // Reading the canvas works only in the same breath as the last drawing.
-          if (i % 4 === 3) await settled()
+          if (i % 4 === 3) {
+            await settled(signal)
+            if (signal.aborted) return null
+            advance(i)
+          }
           render(i)
         }
-        return await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.95))
+        // The browser owns JPEG encoding. Let the visitor leave immediately
+        // and ignore a late callback if the capture was cancelled.
+        return await new Promise<Blob | null>((done) => {
+          const cancel = () => done(null)
+          signal.addEventListener('abort', cancel, { once: true })
+          canvas.toBlob((blob) => {
+            signal.removeEventListener('abort', cancel)
+            done(blob)
+          }, 'image/jpeg', 0.95)
+        })
       } finally {
+        camera.fov = fov
+        camera.updateProjectionMatrix()
         posing = false
       }
     },
     prepareNight,
+    // Do not freeze a still while the requested facade or lighting is missing.
+    get comparisonState(): 'pending' | 'ready' | 'failed' {
+      if (era === 'complete' && !gloryMounted) return gloryFailed ? 'failed' : 'pending'
+      return waitingForNight ? 'pending' : 'ready'
+    },
+    get requestedHour() {
+      return wanted
+    },
     /** The next moment of a day in fast motion. End it with setTime(). */
     glide(hour: number) {
       wanted = hour
-      if (hour > 18 && !nocturne) void prepareNight()
-      gliding = hour > 18 && !nocturne ? 18 : hour
+      gliding = hour
     },
     setTime(hour: number) {
       gliding = undefined
       wanted = hour
-      if (hour <= 18 || nocturne) return setClock(hour)
-      // The lamps are not ready yet: the evening waits at the last daylight.
-      setClock(18)
-      void prepareNight().then(() => {
-        if (wanted > 18) setClock(wanted)
-        changed()
-      })
+      setClock(hour)
     },
   }
 }

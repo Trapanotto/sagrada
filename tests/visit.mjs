@@ -1,3 +1,4 @@
+import { executablePath } from './browser.mjs'
 import puppeteer from 'puppeteer-core'
 import { watchCamera, checkFlight } from './flight.mjs'
 import { checkMouseLook } from './look.mjs'
@@ -19,11 +20,6 @@ assert.deepEqual(
   readdirSync('dist', { recursive: true }).filter((path) => model.test(path)),
   [],
 )
-const executablePath = [
-  process.env.BROWSER_PATH,
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  '/usr/bin/google-chrome',
-].find((p) => p && existsSync(p))
 const browser = await puppeteer.launch({
   executablePath,
   headless: true,
@@ -94,12 +90,68 @@ try {
   await page.goto(server.resolvedUrls.local[0])
   await page.waitForSelector('aside.ready,aside > button:not([hidden])', { timeout: 60000 })
   assert.equal(await page.$eval('aside', (el) => el.className), 'ready', issues.join('\n'))
+  const blocked = () => page.$$eval('canvas, main, #minimap', (els) => els.map((el) => el.inert))
+  assert.deepEqual(await blocked(), [true, true, true])
+  await page.focus('canvas')
+  assert.ok(await page.$eval('#start', (el) => document.activeElement === el))
+  for (const [lang, low, name, areas, graphics] of [
+    ['en', 'Low', 'English', 'Areas', 'Graphics'],
+    ['es', 'Baja', 'Español', 'Áreas', 'Gráficos'],
+    ['ca', 'Baixa', 'Català', 'Àrees', 'Gràfics'],
+    ['de', 'Leicht', 'Deutsch', 'Bereiche', 'Bild'],
+  ]) {
+    assert.equal(await page.$eval(`#start-lang [lang="${lang}"]`, (el) => el.ariaLabel), name)
+    await page.click(`#start-lang [data-lang="${lang}"]`)
+    assert.equal(await page.$eval('html', (el) => el.lang), lang)
+    assert.equal(await page.$eval('#tier [value="leicht"]', (el) => el.textContent), low)
+    assert.equal(await page.$eval('#areas', (el) => el.ariaLabel), areas)
+    assert.equal(await page.$eval('#picture', (el) => el.ariaLabel.split(' ')[0]), graphics)
+  }
   await begin(page)
+  assert.deepEqual(await blocked(), [false, false, false])
   const counts = await page.evaluate(() => window.percents)
   assert.ok(counts.length > 25, 'The loading bar should move often: ' + counts)
   assert.ok(counts.every((v, i) => !i || v > counts[i - 1]) && counts.at(-1) === 100, 'Loading ran backwards: ' + counts)
   // The full scans and the simplified shapes arrive while the visit already runs.
   await page.waitForSelector('html[data-complete]', { timeout: 60000 })
+  // Browsers may repeat resize events without changing the drawing buffer.
+  const redundantAllocations = await page.evaluate(async () => {
+    const gl = document.querySelector('canvas').getContext('webgl2')
+    const allocate = gl.texStorage2D
+    let count = 0
+    gl.texStorage2D = function (...args) {
+      count++
+      return allocate.apply(this, args)
+    }
+    try {
+      // A burst may contain sizes which never reach the screen. End at the
+      // current viewport and wait until the render loop has processed it.
+      const width = Object.getOwnPropertyDescriptor(window, 'innerWidth')
+      try {
+        for (let i = 1; i <= 3; i++) {
+          Object.defineProperty(window, 'innerWidth', { configurable: true, value: innerWidth + i })
+          dispatchEvent(new Event('resize'))
+        }
+      } finally {
+        Object.defineProperty(window, 'innerWidth', width)
+      }
+      dispatchEvent(new Event('resize'))
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      await new Promise(requestAnimationFrame)
+      return count
+    } finally {
+      delete gl.texStorage2D
+    }
+  })
+  assert.equal(redundantAllocations, 0, 'A same-size resize should reuse the render targets')
+  // A real change still needs to reach the drawing buffer, including the last
+  // event when the resize stops inside the allocation cooldown.
+  const originalViewport = page.viewport()
+  const originalWidth = await page.$eval('canvas', (c) => c.width)
+  await page.setViewport({ ...originalViewport, width: Math.floor(originalViewport.width / 2) })
+  await page.waitForFunction((width) => document.querySelector('canvas').width < width, {}, originalWidth)
+  await page.setViewport(originalViewport)
+  await page.waitForFunction((width) => document.querySelector('canvas').width === width, {}, originalWidth)
   const capture = async (n) => {
     await page.evaluate(
       () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
@@ -206,6 +258,34 @@ try {
     await new Promise((done) => setTimeout(done, 1500))
     assert.equal(await hour(), chosen)
     await page.keyboard.press('Escape')
+    // The shutter must hold the view steady even when a navigation shortcut is pressed.
+    const beforeCapture = await page.evaluate(() => {
+      window.downloads = 0
+      window.originalClick = HTMLAnchorElement.prototype.click
+      HTMLAnchorElement.prototype.click = () => window.downloads++
+      document.querySelector('#grid-toggle').click()
+      document.querySelector('#photo').click()
+      return document.querySelector('canvas').width
+    })
+    assert.equal(await page.$eval('#capture button', (b) => b.textContent), 'Abbrechen')
+    await page.keyboard.press('n')
+    await page.waitForFunction(() => document.querySelector('#capture progress').value > 0)
+    assert.equal(await page.$eval('h1', (h) => h.textContent), 'Vierung')
+    assert.ok(await page.$eval('#thirds', (grid) => grid.hidden))
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('#capture:not([open])')
+    assert.equal(await page.$eval('canvas', (c) => c.width), beforeCapture)
+    assert.equal(await page.$eval('#thirds', (grid) => grid.hidden), false)
+    await page.evaluate(() => {
+      document.querySelector('#grid-toggle').click()
+      document.querySelector('#photo').click()
+      document.querySelector('#capture button').click()
+    })
+    await page.waitForSelector('#capture:not([open])')
+    assert.equal(await page.evaluate(() => {
+      HTMLAnchorElement.prototype.click = window.originalClick
+      return window.downloads
+    }), 0)
     // A photograph is a real picture, finer than the screen, and the walk goes on afterwards.
     const photo = await page.evaluate(async () => {
       const canvas = document.querySelector('canvas'),
@@ -226,6 +306,7 @@ try {
     assert.match(photo.name, /^sagrada-vierung-16-30\.jpg$/)
     assert.ok(photo.wide >= 2 * photo.before && Math.abs(photo.wide / photo.high - 1.6) < 0.4, JSON.stringify(photo))
     assert.equal(photo.after, photo.before)
+    assert.equal(await page.$eval('#landing-hint:not([hidden])', (el) => el.textContent), 'Foto gespeichert')
     console.log('Foto', photo.wide, 'x', photo.high)
   }
   if (process.env.COVERS) {
@@ -269,7 +350,9 @@ try {
       await page.click('#clock')
       await page.click('#sun button[data-hour="7.5"]')
       await page.keyboard.press('Escape')
-      await page.click('#reliefs')
+      await page.focus('#reliefs')
+      await page.keyboard.press('Enter')
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'birth')
       assert.ok(await page.$eval('#sculpture', (b) => !b.hidden))
       for (const [id, name] of [
         ['group', 'group'],
@@ -279,7 +362,12 @@ try {
         ['faith', 'faith'],
         ['closeup', 'faith-detail'],
       ]) {
-        await page.click('#' + id)
+        await page.focus('#' + id)
+        await page.keyboard.press('Enter')
+        assert.equal(await page.evaluate(() => document.activeElement.id), id)
+        const portal = name.startsWith('hope') ? 'hoffnungsportal' : name.startsWith('faith') ? 'glaubensportal' : 'geburtsportal'
+        const suffix = name.includes('detail') || name === 'closeup' ? '/detail' : ''
+        assert.equal(new URL(page.url()).hash, '#' + portal + suffix)
         assert.equal(await page.$eval('#' + id, (b) => b.ariaPressed), 'true')
         assert.equal(
           await page.$eval(
@@ -293,7 +381,10 @@ try {
         await capture('-' + name)
         await page.keyboard.press('Escape')
       }
-      await page.click('#street')
+      await page.focus('#street')
+      await page.keyboard.press('Enter')
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'reliefs')
+      assert.equal(new URL(page.url()).hash, '#ort/8')
       await page.click('#clock')
       await page.click('#sun button[data-hour="16.5"]')
       await page.keyboard.press('Escape')
@@ -359,11 +450,14 @@ try {
       assert.equal(await page.$eval('#back', (b) => b.disabled), true)
     }
     const seen = new Set()
+    const historyLength = await page.evaluate(() => history.length)
     for (let i = 0; i < 3; i++) {
       await openWalk(i)
       for (let j = 0; j < 5; j++) {
         const stop = await title()
         seen.add(stop)
+        assert.equal(new URL(page.url()).hash, '#rundgang/' + ['licht', 'aufstieg', 'stadt'][i] + '/' + (j + 1))
+        assert.equal(await page.evaluate(() => history.length), historyLength)
         assert.equal(await page.$eval('#steps button[aria-current=true]', (b) => b.title), stop)
         assert.equal(await page.$$eval('#steps button', (bs) => bs.length), 5)
         assert.ok(await page.$eval('#observation p', (p) => p.textContent.length > 30))
@@ -426,9 +520,20 @@ try {
     assert.deepEqual(seen, new Set(Object.values(names)))
     await page.click('#walks')
     await page.click('#choices button')
+    const firstStep = await page.$('#steps button')
+    await firstStep.focus()
+    for (const [key, index] of [['End', 4], ['ArrowLeft', 3], ['Home', 0], ['ArrowRight', 1]]) {
+      await page.keyboard.press(key)
+      assert.equal(await title(), names[index])
+      assert.ok(await page.$eval('#steps [aria-current="true"]', (b) => document.activeElement === b))
+      assert.equal(await page.$$eval('#steps button', (buttons) => buttons.filter((b) => b.tabIndex === 0).length), 1)
+    }
+    assert.ok(await firstStep.evaluate((el) => el.isConnected))
+    await firstStep.dispose()
     await page.click('#steps button:nth-child(3)')
     assert.equal(await title(), names[2])
     await page.click('#leave')
+    assert.equal(new URL(page.url()).hash, '#ort/3')
     assert.ok(await idle())
     assert.equal(await title(), names[2])
     await page.click('#walks')
@@ -579,6 +684,95 @@ try {
         ),
       ),
     )
+  }
+  if (!process.env.VIEWS || process.env.DIRECTORY) {
+    await page.keyboard.press('m')
+    for (const [height, count] of [[-10, 9], [-18, 4]]) {
+      const floor = `#lower-areas [data-height="${height}"]`
+      await page.click(floor)
+      assert.equal(await page.$$eval('#links div:not([hidden]) [data-street]', (els) => els.length), count)
+      await page.click('#areas-back')
+      assert.ok(await page.$eval(floor, (el) => el === document.activeElement))
+    }
+    // The live region stays present while the result list is hidden.
+    const status = () => page.$eval('#search-status[role="status"]', (el) => el.textContent)
+    for (const [lang, one, four] of [
+      ['ca', '1 resultat', '4 resultats'],
+      ['es', '1 resultado', '4 resultados'],
+      ['en', '1 result', '4 results'],
+      ['de', '1 Treffer', '4 Treffer'],
+    ]) {
+      await page.select('#lang', lang)
+      await page.type('#find-place', 'Sacristy')
+      assert.equal(await status(), one)
+      await page.click('#areas-back')
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'find-place')
+      assert.equal(await status(), '')
+      await page.keyboard.type('-18')
+      assert.equal(await status(), four)
+      const choices = await page.$$eval('#links div:not([hidden]) [data-street]', (els) => els.map((el) => el.dataset.street))
+      for (const [key, index] of [['ArrowDown', 0], ['ArrowDown', 1], ['ArrowUp', 0], ['ArrowUp', -1], ['ArrowUp', 3], ['ArrowDown', -1]]) {
+        await page.keyboard.press(key)
+        assert.equal(await page.evaluate(() => document.activeElement.dataset.street ?? document.activeElement.id),
+          index < 0 ? 'find-place' : choices[index])
+      }
+      await page.keyboard.type('xyz')
+      assert.equal(await status(), await page.$eval('#no-match', (el) => el.textContent))
+      await page.keyboard.press('Escape')
+      assert.equal(await status(), '')
+    }
+    // Search every translation without changing the German interface.
+    for (const [query, hash] of [
+      ['Sacristy', '#sakristei'],
+      ['Tomba de Gaudí', '#gaudi'],
+      ['Tumba de Gaudi', '#gaudi'],
+      ["Gaudi's Tomb", '#gaudi'],
+    ]) {
+      await page.type('#find-place', query)
+      const matches = await page.$$eval('#links div:not([hidden]) [data-street]', (els) => els.map((b) => b.dataset.street))
+      assert.deepEqual(matches, [hash])
+      await page.keyboard.press('Escape')
+    }
+    // A normalized empty search must not activate a previous, now hidden result.
+    await page.type('#find-place', "' ’")
+    await page.keyboard.press('Enter')
+    assert.ok(await page.$eval('#results', (el) => el.hidden))
+    assert.ok(await page.$eval('dialog', (d) => d.open))
+    await page.keyboard.press('Escape')
+    await page.type('#find-place', '−18')
+    assert.equal(await page.$$eval('#links div:not([hidden])', (els) => els.length), 4)
+    await page.keyboard.press('Escape')
+    await page.type('#find-place', 'Gaudi Grab')
+    await page.$eval('#find-place', (input) => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }))
+    })
+    assert.ok(await page.$eval('dialog', (d) => d.open))
+    await page.keyboard.press('Enter')
+    await loose(page)
+    await page.waitForFunction(() => location.hash === '#gaudi' && readEye()[1] < -8)
+    await page.keyboard.press('m')
+    await page.type('#find-place', '-18')
+    assert.equal(await page.$$eval('#links div:not([hidden])', (els) => els.length), 4)
+    await page.click('#links [data-street="#eixamplemetro"]')
+    await loose(page)
+    await page.waitForFunction(() => readEye()[0] === 147 && readEye()[1] < -15)
+    await page.keyboard.press('c')
+    await page.waitForSelector('#plan .visitor')
+    assert.equal(await page.$$eval('#map-destinations button', (els) => els.length), 4)
+    await page.click('#map-destinations [data-hash="#tunnel"]')
+    await page.waitForFunction(() => readEye()[0] === 58)
+    await page.setViewport({ width: 320, height: 740 })
+    await page.keyboard.press('c')
+    await page.click('#decks [data-h="-10"]')
+    // The compact map and its legend share a single tab stop per place.
+    const marker = await page.$eval('#map-destinations [data-hash="#museum"]', (button) => {
+      const frame = document.querySelector('.map-frame').getBoundingClientRect()
+      const pin = getComputedStyle(button, '::after')
+      return [frame.left + 1 + parseFloat(pin.left), frame.top + 1 + parseFloat(pin.top)]
+    })
+    await page.mouse.click(...marker)
+    await page.waitForFunction(() => location.hash === '#museum' && Math.abs(readEye()[1] + 8.33) < 0.04)
+    console.log('Underground directory, keyboard search and compact floor plans OK')
   }
   assert.equal(await page.evaluate(() => document.querySelector('canvas').getContext('webgl2').getError()), 0)
   assert.deepEqual(issues, [])

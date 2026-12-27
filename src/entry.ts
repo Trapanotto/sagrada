@@ -1,4 +1,5 @@
 import { Escort } from './escort'
+import { bookmarkLink, bookmarks, viewInfo, type Bookmark, type View } from './bookmarks'
 import { directory } from './directory'
 import { mouseLook } from './look'
 import { journey, tower, destinations, type Destination } from './directions'
@@ -10,8 +11,10 @@ import { approach, firstLens, viewpoints } from './approach'
 import { walks, type Walk } from './walks'
 import * as T from 'three'
 import { site, breathe } from './site'
+import { instructions } from './instructions'
 import { meter } from './meter'
-import { chosen, light, overstrained, tier, touch } from './quality'
+import { frameTimer } from './pace'
+import { light, overstrained, selectedTier, tier, tiers, touch } from './quality'
 import { walkingPad } from './touch'
 import { engine, preparePrograms } from './engine/render'
 import { bridge, floorBelow, gallery, landing, offRailing, upperStep } from './levels'
@@ -24,6 +27,7 @@ import { natural, widest } from './approach'
 import { route, beyond, free, leap, slide, studies, cityStarts, minFov } from './route'
 import { createLowerLift } from './lowerLift'
 import { createOrganSeat } from './organSeat'
+import { lightCompare } from './lightCompare'
 import { createPhotographer } from './photograph'
 import type { Season } from './daylight'
 import type { Era } from './ground'
@@ -31,10 +35,52 @@ import { dict, getLang, onLangChange, setLang, stationTitle, tr, uiText, type La
 const ui = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
 const bar = ui('#progress')
 const status = ui('aside p')
-const loading = meter((percent) => {
+const curtain = ui('aside')
+const retry = ui<HTMLButtonElement>('#retry')
+const lifetime = new AbortController()
+retry.onclick = () => location.reload()
+
+function labelCurtain() {
+  const u = uiText()
+  ui('aside small').textContent = u.curtainSub
+  ui('#start-lang').setAttribute('aria-label', u.langLabel)
+  bar.setAttribute('aria-label', u.progress)
+  retry.textContent = u.retry
+}
+labelCurtain()
+status.textContent = uiText().curtainLoading
+
+function interrupt(message: string) {
+  lifetime.abort()
+  ui<HTMLDialogElement>('#capture').close()
+  ui<HTMLDialogElement>('dialog').close()
+  if (document.pointerLockElement) document.exitPointerLock()
+  ui('main').inert = canvas.inert = ui('#minimap').inert = true
+  curtain.hidden = false
+  curtain.classList.remove('ready')
+  bar.hidden = ui('#percent').hidden = ui('#start-lang').hidden = true
+  status.textContent = message
+  retry.hidden = false
+  retry.focus()
+}
+
+// Several workers can report progress between two paints. Only the latest
+// value is visible. Commit completion synchronously even in a background tab.
+let percent = 0
+let progressFrame: number | undefined
+function paintProgress() {
+  progressFrame = undefined
+  if (lifetime.signal.aborted) return
   bar.setAttribute('aria-valuenow', String(percent))
   ui('#progress i').style.transform = `scaleX(${percent / 100})`
   ui('#percent').textContent = percent + ' %'
+}
+const loading = meter((value) => {
+  percent = value
+  if (value === 100) {
+    if (progressFrame !== undefined) cancelAnimationFrame(progressFrame)
+    paintProgress()
+  } else progressFrame ??= requestAnimationFrame(paintProgress)
 })
 document.documentElement.classList.toggle('touch', touch)
 const canvas = ui<HTMLCanvasElement>('canvas')
@@ -43,7 +89,11 @@ async function open() {
   camera.rotation.order = 'YXZ'
   // The graphics driver compiles while the scans load and the building goes up.
   const programs = preparePrograms(canvas)
-  const { scene, palette, fabric, field, refine, close } = await site(loading)
+  const { scene, palette, fabric, field, refine, close } = await site(loading, lifetime.signal)
+  if (lifetime.signal.aborted) {
+    close()
+    return
+  }
   status.textContent = uiText().curtainLight
   loading.built(0.7)
   await breathe()
@@ -60,64 +110,100 @@ async function open() {
   const dialog = ui<HTMLDialogElement>('dialog')
   const tip = ui('#tip')
   const controls = ui('main')
-  let walk: Walk | undefined
+  type Tour = Walk | { stops: Bookmark[] }
+  let walk: Tour | undefined
   let stop = 0
   const back = ui<HTMLButtonElement>('#back')
   const next = ui<HTMLButtonElement>('#next')
+  const locationLabel = ui('#number')
+  function showLevel() {
+    if (walk && !('cover' in walk)) return
+    const u = uiText()
+    const label = level < 0 ? u.underground + ' · ' + Math.round(level) + ' m' : u.freeExplore
+    // This is a live region. Announce each metre once, even while walking.
+    if (locationLabel.textContent !== label) locationLabel.textContent = label
+  }
+  const steps = ui('#steps')
+  let displayedWalk: Tour | undefined
+  let displayedLanguage: Lang | undefined
+  let restoringStop = false
   function showStop() {
+    if (restoringStop) return
     const u = uiText()
     const end = !!walk && stop === walk.stops.length - 1
-    const walkIdx = walk ? walks.indexOf(walk) : -1
+    const walkIdx = walk && 'cover' in walk ? walks.indexOf(walk) : -1
     const walkData = walkIdx >= 0 ? dict().walks[walkIdx] : undefined
-    ui('#number').textContent = walk && walkData
-      ? walkData.title + '  /  ' + (stop + 1) + ' ' + u.of + ' ' + walk.stops.length
+    const title = walkData?.title ?? u.myTour
+    locationLabel.textContent = walk
+      ? title + '  /  ' + (stop + 1) + ' ' + u.of + ' ' + walk.stops.length
       : index === beyond
         ? u.freeExplore
         : u.standpoint + ' ' + String(index + 1 - Number(index > beyond)).padStart(2, '0') + ' / ' + (route.length - 1)
     ui('#leave').hidden = !walk
     ui('#observation').hidden = !walk
     controls.classList.toggle('walking', !!walk)
-    if (walk && walkData) {
-      ui('#observation p').textContent = walkData.notes[stop]
-      ui('#steps').replaceChildren(
-        ...walk.stops.map((station, i) => {
+    controls.classList.toggle('personal', !!walk && !walkData)
+    if (walk) {
+      const view = walk.stops[stop]
+      ui('#observation p').textContent = 'link' in view
+        ? [view.label, viewInfo(view).details].filter(Boolean).join(' · ')
+        : walkData!.notes[stop]
+      if (displayedWalk !== walk || displayedLanguage !== getLang()) {
+        displayedWalk = walk
+        displayedLanguage = getLang()
+        steps.setAttribute('aria-label', title)
+        steps.replaceChildren(...walk.stops.map((station, i) => {
           const b = document.createElement('button')
-          b.setAttribute('aria-current', String(i === stop))
-          const name = stationTitle(station.place)
-          b.setAttribute('aria-label', name)
-          b.title = name
+          b.title = 'place' in station ? stationTitle(station.place)
+            : viewInfo(station).label
+          b.setAttribute('aria-label', b.title)
           b.onclick = () => goToStop(i)
           return b
-        }),
-      )
+        }))
+      }
+      for (const [i, button] of steps.querySelectorAll('button').entries()) {
+        if (button.getAttribute('aria-current') === String(i === stop)) continue
+        button.setAttribute('aria-current', String(i === stop))
+        button.tabIndex = i === stop ? 0 : -1
+      }
     }
     back.disabled = !!walk && stop === 0
     next.classList.toggle('finish', !!end)
     next.textContent = end ? u.finish : '→'
     next.setAttribute('aria-label', end ? u.finishAria : u.nextAria)
   }
-  let timeout = 0
+  // Pointer events can arrive much faster than frames. Only move the deadline
+  // until the controls actually need to change visibility.
+  let quietAt = Infinity
   function wake() {
-    if (document.pointerLockElement === canvas) return
-    controls.classList.remove('quiet')
-    clearTimeout(timeout)
-    // The countdown begins with the visit, not behind the loading screen.
-    if (!ui('aside').hidden) return
-    timeout = window.setTimeout(() => controls.classList.add('quiet'), walk ? 12500 : 5200)
+    if (!curtain.hidden || document.pointerLockElement === canvas) return
+    if (quietAt === Infinity) controls.classList.remove('quiet')
+    quietAt = performance.now() + (walk ? 12500 : 5200)
   }
-  for (const event of ['pointermove', 'keydown', 'focusin', 'click'])
-    addEventListener(event, () => {
-      if (seen.rest > 45) {
-        seen.rest = 0
-        dirty = true
-      }
-      wake()
-    })
-  wake()
+  function activity() {
+    if (seen.rest > 45) {
+      seen.rest = 0
+      dirty = true
+    }
+    wake()
+  }
+  for (const event of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'focusin', 'click'])
+    addEventListener(event, activity, { passive: true })
   const p = camera.position
   let streetStart = ''
   const landingHint = ui('#landing-hint')
-  let landingTimer = 0
+  let hintTimer = 0
+  function hideHint() {
+    clearTimeout(hintTimer)
+    landingHint.hidden = true
+  }
+  function showHint(text: string, duration: number) {
+    clearTimeout(hintTimer)
+    landingHint.textContent = text
+    landingHint.hidden = false
+    hintTimer = window.setTimeout(hideHint, duration)
+  }
+  lifetime.signal.addEventListener('abort', hideHint, { once: true })
   let level = 0
   const lowerLift = createLowerLift({
     camera,
@@ -128,11 +214,18 @@ async function open() {
       level = next
       keys.clear()
       markLocation(level < 0 ? belowName(x, z, level) : outdoors())
-      ui('#number').textContent = level < 0 ? uiText().underground + ' · ' + level + ' m' : uiText().freeExplore
+      showLevel()
     },
   })
+  function labelFlight() {
+    const u = uiText()
+    ui('#mode span').textContent = fly ? u.flyMode : u.walkMode
+    ui('#mode').title = fly ? u.flightHint : u.walkHint
+    ui('#mode').setAttribute('aria-label', u.flightMode)
+    ui('#mode').setAttribute('aria-pressed', String(fly))
+  }
   const setFlight = (flight: boolean, falling = false) => {
-    landingHint.hidden = true
+    hideHint()
     // Taking off in the middle of a fall starts from there.
     if (flight && !fly) p.y += gait.lift
     gait.reset()
@@ -143,10 +236,7 @@ async function open() {
       p.y = level + 1.67 + elevation(p.x, p.z)
       if (falling) gait.drop(height - p.y)
     }
-    ui('#mode span').textContent = fly ? uiText().flyMode : uiText().walkMode
-    ui('#mode').title = fly ? 'Leertaste steigt · Strg sinkt · F lässt dich fallen' : 'Fliegen (F) · Leertaste springt'
-    ui('#mode').setAttribute('aria-label', 'Flugmodus')
-    ui('#mode').setAttribute('aria-pressed', String(fly))
+    labelFlight()
     pad?.flying(fly)
     dirty = true
   }
@@ -160,21 +250,27 @@ async function open() {
   function takeControl() {
     if (guided) {
       arrival.classList.remove('travelling')
+      enter.title = uiText().enterTitle
       enter.innerHTML = uiText().enter + ' <span aria-hidden="true">↑</span>'
     }
     guided = false
     frameApproach = false
-    arrival.hidden = true
+    if (!arrival.hidden) arrival.hidden = true
   }
-  const { pitch: startPitch, fov: approachFov } = {
-    ...firstLens,
-    // Held upright, a phone needs the height to show more than the doors.
-    fov: innerWidth < innerHeight ? 84 : natural(firstLens.fov, innerWidth / innerHeight),
+  // Keep the standard station framing responsive to device rotation. A manual
+  // zoom, a camera path or a detail view owns its own vertical field of view.
+  function stationFov(station: number) {
+    if (innerWidth >= innerHeight) return natural(firstLens.fov, innerWidth / innerHeight)
+    if (station === 7) return 84
+    if (station === 8) return 86
+    return station === 0 ? 61 : 72
   }
-  let initialPitch = startPitch,
+  let automaticStation: number | undefined
+  let initialPitch = firstLens.pitch,
     initialYaw = firstLens.yaw,
-    initialLens = approachFov
+    initialLens = stationFov(7)
   function followApproach(x: number) {
+    automaticStation = undefined
     const pose = approach(x, { pitch: initialPitch, yaw: initialYaw, fov: initialLens })
     camera.rotation.x = pose.pitch
     camera.fov = natural(pose.fov, innerWidth / innerHeight)
@@ -185,13 +281,15 @@ async function open() {
   let currentRawTitle = route[0][0]
   let currentStation = 0
   function markLocation(title: string, station = -1) {
+    // A detail first places the camera at its host station. Count only the
+    // final location, and never credit an escorted walk before arrival.
+    if (curtain.hidden && !escort) queueMicrotask(() => {
+      if (currentRawTitle === title) places.discover(title)
+    })
     currentRawTitle = title
     currentStation = station
     ui('h1').textContent = station >= 0 ? stationTitle(station) : tr(title)
     showStop()
-    document
-      .querySelectorAll('#links [data-index]')
-      .forEach((node, n) => node.setAttribute('aria-current', String(n === index)))
   }
   const passage = ui<HTMLButtonElement>('#passage')
   let escort: Escort | undefined
@@ -234,6 +332,11 @@ async function open() {
     onMarkOrgan: () => markLocation('Orgel'),
     getState: () => ({ fly, walk: !!walk, guided, escorting: !!escort, level, lift: gait.lift }),
   })
+  function labelPassage(text: string) {
+    const label = hint(text)
+    if (passage.hidden !== !label) passage.hidden = !label
+    if (label && passage.textContent !== label) passage.textContent = label
+  }
   function showPassage() {
     const organ = organSeat.organ
     if (organ?.seated) {
@@ -243,15 +346,13 @@ async function open() {
     }
     const u = uiText()
     if (!lowerLift.active && !escort && (organSeat.byOrgan() || (organ?.playing && !nearby()))) {
-      passage.hidden = false
-      passage.textContent = hint(
+      labelPassage(
         organSeat.byOrgan() ? u.playOrgan + '  ·  E' : '♪ ' + organ!.title + '  ·  ' + u.stop,
       )
       return
     }
     const lift = lowerLift.shaftHere(level)
     if (lowerLift.active || (!escort && !fly && lift >= 0)) {
-      passage.hidden = false
       const text = lowerLift.active
         ? lowerLift.paused
           ? u.continueRide + ' · E'
@@ -261,11 +362,11 @@ async function open() {
           : lift === 2
             ? u.liftDownMetro + ' · E'
             : u.liftDownCrypt + ' · E'
-      passage.textContent = hint(text)
+      labelPassage(text)
       return
     }
     const offer = escort ? undefined : nearby()
-    const label = hint(escort?.riding
+    labelPassage(escort?.riding
       ? escort.paused
         ? u.continueRide + ' · E'
         : u.liftUp60.split('60')[0].trim() + '  ' + Math.round(level) + ' m  ·  ' + u.pause
@@ -278,8 +379,6 @@ async function open() {
                 ? u.liftUp60
                 : tr(offer.name)) + '  ·  E'
           : '')
-    if (passage.hidden !== !label) passage.hidden = !label
-    if (label && passage.textContent !== label) passage.textContent = label
   }
   function halt() {
     lowerLift.halt()
@@ -302,6 +401,7 @@ async function open() {
       return
     }
     takeControl()
+    if (walk && location.hash.startsWith('#rundgang/')) rememberPlace('#ort/' + (index + 1))
     walk = undefined
     ui('#sculpture').hidden = true
     dialog.close()
@@ -311,7 +411,7 @@ async function open() {
     goal = dest
     escort = new Escort(legs, pipeline.setLift)
     markLocation(dest.name)
-    ui('#number').textContent = uiText().onFootSub
+    locationLabel.textContent = uiText().onFootSub
     showPassage()
     dirty = true
   }
@@ -337,7 +437,7 @@ async function open() {
   passage.onclick = action
   ui('#all').onclick = () => panel()
   ui('#onfoot').onclick = ui('#directions').onclick = () => panel('foot')
-  const targetButtons = [...destinations, ...lowerGoals.filter((d) => d.street !== '#eixamplemetro')].map((d) => {
+  const targetButtons = [...destinations, ...lowerGoals].map((d) => {
     const b = document.createElement('button')
     b.textContent = tr(d.name)
     b.onclick = () => guideTo(d)
@@ -347,6 +447,7 @@ async function open() {
 
   const distances = [ui('#street'), ui('#group'), ui('#closeup')]
   const groups = [ui('#hope'), ui('#birth'), ui('#faith')]
+  const portalSubjects = ['Flucht nach Ägypten', 'Geburt Jesu', 'Maria und Elisabeth']
   const portalLinks = ['#hoffnungsportal', '#geburtsportal', '#glaubensportal']
   let subject = 1,
     range = 0
@@ -360,24 +461,16 @@ async function open() {
     const outside = index === 7 && detail === 0
     arrival.hidden = !outside || !!walk
     frameApproach = outside && !reducedMotion.matches
-    initialPitch = startPitch
-    initialLens = approachFov
+    initialPitch = firstLens.pitch
+    initialLens = stationFov(7)
     ui('#sculpture').hidden = index !== 7 || !arrival.hidden
     subject = group
     range = detail
     groups.forEach((button, i) => button.setAttribute('aria-pressed', String(detail > 0 && group === i)))
     distances.forEach((button, i) => button.setAttribute('aria-pressed', String(i === detail)))
     p.set(...eye)
-    const upright = innerWidth < innerHeight
-    camera.fov = outside
-      ? approachFov
-      : upright
-        ? index === 8
-          ? 86
-          : index === 0
-            ? 61
-            : 72
-        : natural(60, innerWidth / innerHeight)
+    automaticStation = detail ? undefined : index
+    camera.fov = stationFov(index)
     camera.lookAt(...target)
     if (index === 7 && detail) {
       const focus = new T.Vector3(
@@ -401,7 +494,7 @@ async function open() {
     }
     camera.updateProjectionMatrix()
     setFlight(p.y > 2 && !landing(p.x, p.z, p.y))
-    if (detail) markLocation(['Flucht nach Ägypten', 'Geburt Jesu', 'Maria und Elisabeth'][group])
+    if (detail) markLocation(portalSubjects[group])
     else markLocation(route[index][0], index)
     keys.clear()
     showTime(false)
@@ -409,7 +502,16 @@ async function open() {
     canvas.focus()
     if (ui('aside').hidden) tip.hidden = true
   }
-  ui('#reliefs').onclick = () => visit(7, 1)
+  function choosePortal(detail: number, group: number, keyboard = false) {
+    const focused = document.activeElement
+    visit(7, detail, group)
+    rememberView()
+    if (!keyboard) return
+    if (!detail && !walk) ui('#reliefs').focus()
+    else if (focused instanceof HTMLElement && ui('#sculpture').contains(focused)) focused.focus()
+    else groups[group].focus()
+  }
+  ui('#reliefs').onclick = (e) => choosePortal(1, 1, e.detail === 0)
   enter.onclick = () => {
     if (guided) takeControl()
     else {
@@ -424,18 +526,30 @@ async function open() {
       elapsed = 0
       guided = true
       arrival.classList.add('travelling')
-      enter.textContent = uiText().stopEsc
+      enter.title = enter.textContent = uiText().stopEsc
       tip.hidden = true
       showTime(false)
     }
     canvas.focus()
   }
-  distances.forEach((button, i) => (button.onclick = () => visit(7, i, subject)))
-  groups.forEach((button, i) => (button.onclick = () => visit(7, range || 1, i)))
+  distances.forEach((button, i) => (button.onclick = (e) => choosePortal(i, subject, e.detail === 0)))
+  groups.forEach((button, i) => (button.onclick = (e) => choosePortal(range || 1, i, e.detail === 0)))
+  // Share the current stop without adding a history entry for every step.
+  function rememberPlace(hash: string) {
+    if (location.hash !== hash) history.replaceState(history.state, '', hash)
+  }
+  function rememberView() {
+    const portal = index === 7 && range ? portalLinks[subject] + (range === 2 ? '/detail' : '') : ''
+    const trip = walk && 'cover' in walk && '#rundgang/' + walk.cover + '/' + (stop + 1)
+    rememberPlace(trip ? trip + portal.replace('#', '/') : portal || '#ort/' + (index + 1))
+  }
   function leave() {
     showTime(false)
+    const personal = walk && !('cover' in walk)
     walk = undefined
+    if (!personal || location.hash.startsWith('#rundgang/')) rememberView()
     showStop()
+    if (level < 0 || streetStart) showLevel()
     canvas.focus()
   }
   let manualHour = false
@@ -448,13 +562,50 @@ async function open() {
     }
     walk = undefined
     visit(i)
+    rememberView()
   }
-  function goToStop(i: number) {
+  function goToStop(i: number, detail = 0, group = 1) {
     if (!walk) return
-    stop = i
-    const station = walk.stops[i]
-    setHour(station.hour)
-    visit(station.place)
+    const navigating = steps.contains(document.activeElement)
+    if ('cover' in walk) {
+      stop = i
+      const station = walk.stops[i]
+      setHour(station.hour)
+      visit(station.place, detail, group)
+      rememberView()
+    } else {
+      // A saved location can itself be a stop from a public tour. Use its
+      // scene setup, then keep navigation within the visitor's own sequence.
+      const personal = walk
+      if (navigating) canvas.focus()
+      restoringStop = true
+      try {
+        restoreView(personal.stops[i])
+      } finally {
+        restoringStop = false
+      }
+      walk = personal
+      stop = i
+      ui('#sculpture').hidden = true
+      showStop()
+    }
+    if (navigating) steps.querySelectorAll('button')[i].focus()
+  }
+  steps.onkeydown = (event) => {
+    if (!walk || event.altKey || event.ctrlKey || event.metaKey) return
+    const last = walk.stops.length - 1
+    let destination: number
+    switch (event.key) {
+      case 'ArrowLeft': destination = Math.max(0, stop - 1); break
+      case 'ArrowRight': destination = Math.min(last, stop + 1); break
+      case 'Home': destination = 0; break
+      case 'End': destination = last; break
+      default: return
+    }
+    // Do not also send the arrow to the walking controls.
+    event.preventDefault()
+    event.stopPropagation()
+    if (destination !== stop) goToStop(destination)
   }
   function step(by: number) {
     if (!walk) freeVisit(index + by === beyond ? index + 2 * by : index + by)
@@ -484,7 +635,6 @@ async function open() {
     openLink()
     arrive()
   }
-  const curtain = ui('aside')
   const start = ui('#start')
   const mapSection = ui('#atlas')
   /** The visitor has chosen a place. From here on the mouse turns the head. */
@@ -492,7 +642,9 @@ async function open() {
     if (curtain.classList.contains('ready')) {
       curtain.classList.remove('ready')
       curtain.hidden = start.hidden = ui('#choose').hidden = ui('#start-lang').hidden = mapSection.hidden = true
+      controls.inert = canvas.inert = ui('#minimap').inert = false
       dialog.append(mapSection)
+      places.discover(currentRawTitle)
       wake()
       tipTimer = window.setTimeout(() => (tip.hidden = true), 7300)
     }
@@ -506,9 +658,14 @@ async function open() {
     look.release()
     if (guided) takeControl()
     keys.clear()
+    pad?.release()
     controls.hidden = false
     showTime(false)
-    if (section === 'places') openDirectory(index, !fly && !escort?.riding && !lowerLift.active, streetStart)
+    if (section === 'instructions') instructions(ui('#instructions'), touch)
+    if (section === 'places') {
+      places.open(escort ? '' : currentRawTitle, !fly && !escort?.riding && !lowerLift.active)
+      showBookmarks()
+    }
     if (section === 'foot') {
       ui('#explain').textContent = fly
         ? uiText().footExplainFly
@@ -518,7 +675,7 @@ async function open() {
       ui('#targets').hidden = fly || !!escort?.riding || !!lowerLift.active
     }
     for (const part of dialog.querySelectorAll('section')) part.hidden = part.id !== section
-    dialog.setAttribute('aria-label', ui('#' + section + ' h2').textContent!)
+    dialog.setAttribute('aria-labelledby', section + '-title')
     dialog.scrollTop = 0
     if (!dialog.open) dialog.showModal()
     if (section === 'atlas') showCity(p.x, p.z, camera.rotation.y, level)
@@ -527,19 +684,13 @@ async function open() {
   const toggle = () => {
     if (escort?.riding || lowerLift.active) return
     if (!fly && level < 0) {
-      landingHint.hidden = false
-      landingHint.textContent = uiText().undergroundFlyHint
-      clearTimeout(landingTimer)
-      landingTimer = window.setTimeout(() => (landingHint.hidden = true), 3700)
+      showHint(uiText().undergroundFlyHint, 3700)
       return
     }
     halt()
     takeControl()
     if (fly && !onLand(p.x, p.z)) {
-      landingHint.textContent = uiText().seaFlyHint
-      landingHint.hidden = false
-      clearTimeout(landingTimer)
-      landingTimer = window.setTimeout(() => (landingHint.hidden = true), 3200)
+      showHint(uiText().seaFlyHint, 3200)
     } else {
       setFlight(!fly, true)
     }
@@ -553,7 +704,7 @@ async function open() {
   const picture = [...document.querySelectorAll<HTMLButtonElement>('#picture button')]
   const choosePicture = (sharp: boolean) => {
     pipeline.prefer(sharp)
-    seen.time = seen.count = seen.pauses = 0
+    timer.reset()
     dirty = true
     for (const b of picture) b.setAttribute('aria-pressed', String((b.value === 'sharp') === sharp))
   }
@@ -565,17 +716,26 @@ async function open() {
       } catch {}
     }
   const tierChoice = ui<HTMLSelectElement>('#tier')
-  tierChoice.options[0].text = chosen() ? 'Automatisch' : 'Automatisch (' + tier + ')'
-  tierChoice.value = chosen() ?? ''
+  function labelTiers() {
+    const { ui, tiers: labels } = dict()
+    tierChoice.options[0].text = selectedTier ? ui.tierAuto : ui.tierAuto + ' (' + labels[tier] + ')'
+    for (const key of tiers) tierChoice.querySelector<HTMLOptionElement>(`[value="${key}"]`)!.text = labels[key]
+  }
+  labelTiers()
+  tierChoice.value = selectedTier ?? ''
   tierChoice.onchange = () => {
-    try {
-      if (tierChoice.value) localStorage.setItem('stufe', tierChoice.value)
-      else localStorage.removeItem('stufe')
-    } catch {}
     // Textures, shapes and shaders all depend on it. Come back to the same place.
     const page = new URL(location.href)
     page.searchParams.delete('qualitaet')
-    history.replaceState(null, '', page)
+    try {
+      if (tierChoice.value) localStorage.setItem('stufe', tierChoice.value)
+      else localStorage.removeItem('stufe')
+    } catch {
+      // With storage blocked, keep the choice in this tab across the reload.
+      if (tierChoice.value) page.searchParams.set('qualitaet', tierChoice.value)
+      page.searchParams.set('lang', getLang())
+    }
+    history.replaceState(history.state, '', page)
     location.reload()
   }
   ui('#walks').onclick = () => panel('selection')
@@ -588,26 +748,45 @@ async function open() {
   ui('#close').onclick = () => dialog.close()
   next.onclick = () => step(1)
   back.onclick = () => step(-1)
-  ui('#clock').onclick = () => showTime(ui('#sun').hidden)
+  const clock = ui<HTMLButtonElement>('#clock')
+  const clockText = ui('time')
+  clock.onclick = (event) => {
+    const opening = ui('#sun').hidden
+    showTime(opening)
+    if (opening && event.detail === 0) slider.focus()
+  }
   ui('#full').hidden = !document.fullscreenEnabled
-  ui('#full').onclick = () =>
-    document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+  const syncFullscreen = () => ui('#full').setAttribute('aria-pressed', String(!!document.fullscreenElement))
+  document.addEventListener('fullscreenchange', syncFullscreen)
+  syncFullscreen()
+  ui('#full').onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    } catch {
+      syncFullscreen()
+      if (!lifetime.signal.aborted) showHint(uiText().fullscreenFailed, 3200)
+    }
+  }
   const slider = ui<HTMLInputElement>('#hour')
   const presets = document.querySelectorAll<HTMLButtonElement>('#sun [data-hour]')
   const seasonButtons = document.querySelectorAll<HTMLButtonElement>('#sun [data-season]')
   const eraButtons = document.querySelectorAll<HTMLButtonElement>('#sun [data-era]')
-  for (const b of seasonButtons)
-    b.onclick = () => {
-      const next = b.dataset.season as Season
-      for (const other of seasonButtons) other.setAttribute('aria-pressed', String(other === b))
-      pipeline.setSeason(next)
-      dirty = true
-    }
+  let season: Season = 'rundgang'
+  let era: Era = '2026'
+  function applySeason(next: Season) {
+    season = next
+    for (const b of seasonButtons) b.setAttribute('aria-pressed', String(b.dataset.season === next))
+    pipeline.setSeason(next)
+    dirty = true
+  }
+  for (const b of seasonButtons) b.onclick = () => applySeason(b.dataset.season as Season)
   function applyEra(next: Era) {
+    era = next
     for (const other of eraButtons) other.setAttribute('aria-pressed', String(other.dataset.era === next))
     pipeline.setEra(next)
     showCity.setEra(next)
-    nearbyPlan.setEra(next)
+    nearbyPlan.refresh()
     audio.era(next)
     dirty = true
   }
@@ -619,34 +798,44 @@ async function open() {
     }
   /** The hour of a day in fast motion, 7 to 23 o'clock in a minute and a half. */
   let lapse: number | undefined
+  let displayedMinute = -1
   function runDay(on: boolean) {
     if (on === (lapse !== undefined)) return
     ui('#lapse').setAttribute('aria-pressed', String(on))
     if (on) {
       manualHour = true
-      lapse = palette.time.value > 22.5 ? 7 : palette.time.value
-    } else {
-      const at = lapse!
-      lapse = undefined
-      setHour(at)
-    }
+      lapse = pipeline.requestedHour > 22.5 ? 7 : pipeline.requestedHour
+      displayedMinute = -1
+    } else setHour(lapse!)
   }
   ui('#lapse').onclick = () => runDay(lapse === undefined)
   function setHour(t: number) {
-    if (lapse !== undefined) {
+    const wasRunning = lapse !== undefined
+    if (wasRunning) {
       lapse = undefined
       ui('#lapse').setAttribute('aria-pressed', 'false')
     }
     showHour(t)
-    if (palette.time.value !== t) pipeline.setTime(t)
+    if (wasRunning || pipeline.requestedHour !== t) pipeline.setTime(t)
     dirty = true
   }
   function showHour(t: number) {
-    slider.valueAsNumber = t
-    for (const b of presets) b.setAttribute('aria-pressed', String(Number(b.dataset.hour) === t))
-    ui('time').textContent =
-      String(Math.floor(t)).padStart(2, '0') + ':' + String(Math.floor((t % 1) * 60 + 0.001)).padStart(2, '0')
-    slider.setAttribute('aria-valuetext', ui('time').textContent! + ' Uhr')
+    // The sun moves continuously. Only update the clock and audio envelope
+    // once per simulated minute, and never churn the preset buttons per frame.
+    const minute = Math.floor(t * 60 + 0.001)
+    if (lapse !== undefined && minute === displayedMinute) return
+    if (minute !== displayedMinute) {
+      displayedMinute = minute
+      const time = String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0')
+      clockText.textContent = time
+      slider.setAttribute('aria-valuetext', time)
+    }
+    const quarter = Math.round(t * 4) / 4
+    if (slider.valueAsNumber !== quarter) slider.valueAsNumber = quarter
+    for (const b of presets) {
+      const selected = String(lapse === undefined && Number(b.dataset.hour) === t)
+      if (b.getAttribute('aria-pressed') !== selected) b.setAttribute('aria-pressed', selected)
+    }
     audio.time(t)
   }
   const rain = ui('#rain')
@@ -667,10 +856,11 @@ async function open() {
     camera.rotation.x = T.MathUtils.clamp(camera.rotation.x + pitch, -1.564, 1.564)
     dirty = true
   }
-  const zoom = (factor: number) => {
+  const zoom = (fov: number) => {
     if (guided) takeControl()
     frameApproach = false
-    camera.fov = T.MathUtils.clamp(camera.fov * factor, minFov, widest(innerWidth / innerHeight))
+    automaticStation = undefined
+    camera.fov = T.MathUtils.clamp(fov, minFov, widest(innerWidth / innerHeight))
     camera.updateProjectionMatrix()
     tip.hidden = true
     photographer.showLens(camera.fov, ui('main').hidden)
@@ -678,7 +868,9 @@ async function open() {
   }
   canvas.onwheel = (e) => {
     e.preventDefault()
-    zoom(Math.exp(0.001 * e.deltaY))
+    // A three-line wheel notch should feel like a roughly 100-pixel scroll.
+    const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 32 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 300 : 1
+    if (e.deltaY) zoom(camera.fov * Math.exp(0.001 * unit * e.deltaY))
   }
   let tipTimer = 0
   const look = mouseLook(canvas, {
@@ -689,7 +881,7 @@ async function open() {
     capture(active) {
       controls.classList.toggle('looking', active)
       if (active) {
-        clearTimeout(timeout)
+        quietAt = Infinity
         controls.classList.remove('quiet')
         if (guided) takeControl()
         if (escort && !escort.riding) halt()
@@ -707,9 +899,10 @@ async function open() {
       const sensitivity = 0.0027 * Math.min(1, Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6))
       rotate(-dx * sensitivity, -dy * sensitivity)
     },
-    zoom: (factor) => zoom(1 / factor),
+    fov: () => camera.fov,
+    zoom,
     fallback() {
-      tip.textContent = 'Zum Umsehen mit gedrückter Maustaste ziehen'
+      ui('#tip .for-mouse').textContent = uiText().dragHint
       tip.hidden = false
       clearTimeout(tipTimer)
       tipTimer = window.setTimeout(() => (tip.hidden = true), 4200)
@@ -726,9 +919,11 @@ async function open() {
     if (document.hidden) loseFocus()
   })
   addEventListener('keydown', (e) => {
-    if (e.altKey || e.metaKey) return
+    if (comparison.active || photographer.posing || e.altKey || e.metaKey || e.isComposing) return
     if (dialog.open) {
-      if (!e.repeat && !e.ctrlKey && e.code === 'KeyC' && !(e.target instanceof HTMLInputElement)) {
+      // Preserve native typing and option lookup, including C for Català.
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
+      if (!e.repeat && !e.ctrlKey && e.code === 'KeyC') {
         if (ui('#atlas').hidden) panel('atlas')
         else dialog.close()
       }
@@ -764,6 +959,12 @@ async function open() {
       if (!e.repeat) hop()
       return
     }
+    // Match the typed character across keyboard layouts. Leave browser zoom alone.
+    if (!e.ctrlKey && e.target !== slider && (e.key === '+' || e.key === '-')) {
+      e.preventDefault()
+      zoom(camera.fov * (e.key === '+' ? 1 / 1.2 : 1.2))
+      return
+    }
     if (e.repeat || e.ctrlKey) return
     if (e.code === 'KeyB') panel('foot')
     if (e.code === 'KeyE' && !fly && !passage.hidden) {
@@ -771,8 +972,15 @@ async function open() {
       return
     }
     if (e.code === 'Escape') {
-      if (lowerLift.active) lowerLift.togglePause()
-      else if (escort?.riding) escort.paused = !escort.paused
+      if (!ui('#sun').hidden && (e.target === clock || ui('#sun').contains(document.activeElement))) {
+        showTime(false)
+        clock.focus()
+        return
+      }
+      if (lowerLift.active) {
+        lowerLift.togglePause()
+        showPassage()
+      } else if (escort?.riding) escort.paused = !escort.paused
       else if (escort) halt()
       if (guided) takeControl()
       showTime(false)
@@ -784,6 +992,7 @@ async function open() {
     tip.hidden = true
     if (e.code === 'KeyT') sound.click()
     if (e.code === 'KeyF') toggle()
+    if (e.code === 'KeyX') photographer.cycleFormat()
     if (e.code === 'KeyO') {
       if (e.shiftKey) photographer.toggleGrid()
       else void photographer.photograph()
@@ -799,9 +1008,11 @@ async function open() {
     if (e.code === 'KeyP') step(-1)
     if (e.code === 'KeyN') step(1)
     if (e.code === 'KeyR') {
-      if (streetStart.startsWith('#ug/') || sites[streetStart]) fromBelow(streetStart)
+      if (walk && !('cover' in walk)) goToStop(stop)
+      else if (streetStart.startsWith('#ug/') || sites[streetStart]) fromBelow(streetStart)
       else if (streetStart.startsWith('#karte/')) fromMap(streetStart)
       else if (streetStart) startInCity(streetStart)
+      else if (index === 7 && range) choosePortal(0, subject)
       else visit(index)
     }
     if (e.code === 'KeyH') {
@@ -819,7 +1030,13 @@ async function open() {
     }
   })
   addEventListener('keyup', (e) => keys.delete(e.code))
-  const pad = touch ? walkingPad(controls, engage, hop) : undefined
+  function nudgeHeight(metres: number) {
+    if (!fly || escort?.riding || lowerLift.active || photographer.posing) return
+    p.y = T.MathUtils.clamp(p.y + metres, elevation(p.x, p.z) + 1, 900)
+    dirty = true
+  }
+  const pad = touch ? walkingPad(controls, engage, hop, nudgeHeight) : undefined
+  pad?.label(uiText())
   pad?.flying(fly)
   /** Hop where you stand or walk. Not in the lift, on a guided path or at the organ. */
   function hop() {
@@ -847,12 +1064,17 @@ async function open() {
     }
   }
   function move(dt: number) {
-    rotate(dt * (pressed('KeyJ') - pressed('KeyL')), dt * (pressed('KeyI') - pressed('KeyK')))
-    const yaw = camera.rotation.y
-    const { thumb } = pad ?? { thumb: { side: 0, forward: 0, climb: 0 } }
+    const turn = pressed('KeyJ') - pressed('KeyL')
+    const tilt = pressed('KeyI') - pressed('KeyK')
+    if (turn || tilt) rotate(dt * turn, dt * tilt)
+    const thumb = pad?.read() ?? { side: 0, forward: 0, climb: 0 }
     const side = pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft') + thumb.side
     const fwd = guided ? 1 : pressed('KeyW', 'ArrowUp') - pressed('KeyS', 'ArrowDown') + thumb.forward
     const vertical = fly ? pressed('Space', 'KeyE') - pressed('ControlLeft', 'ControlRight', 'KeyQ') + thumb.climb : 0
+    // Modifiers and opposing keys alone should leave a settled view asleep.
+    if (!side && !fwd && !vertical) return
+    dirty = true
+    const yaw = camera.rotation.y
     const walkingSpeed = guided ? Math.min(2.32, 0.36 + elapsed * 2, Math.sqrt(4 * Math.max(0, p.x))) : 4.5
     const speed =
       (dt * (fly ? 11 : walkingSpeed) * (pressed('ShiftLeft', 'ShiftRight') || Math.hypot(thumb.side, thumb.forward) > 0.98 ? (fly ? 3 : 2.5) : 1)) /
@@ -879,8 +1101,7 @@ async function open() {
         takeControl()
         const name = level < 0 ? belowName(x, z, level) : 'Basilika · Kryptazugang'
         if (currentRawTitle !== name) markLocation(name)
-        ui('#number').textContent =
-          level < 0 ? uiText().underground + ' · ' + Math.round(level) + ' m' : uiText().freeExplore
+        showLevel()
         dirty = true
         return
       }
@@ -908,50 +1129,114 @@ async function open() {
   }
   // Frames left until a picture without wind and water has settled.
   let settling = 0
-  const seen = { position: new T.Vector3(), turn: new T.Quaternion(), rest: 0, time: 0, count: 0, pauses: 0 }
+  let nightPending = false
+  const seen = { position: new T.Vector3(), turn: new T.Quaternion(), rest: 0 }
+  const timer = frameTimer()
   let last = performance.now()
   let strain = 0
-  // Judge the speed over a second of undisturbed frames.
   function pace(dt: number) {
-    if (dt > 0.069) {
-      // A single pause means a hidden tab or a jump. Several in a row mean
-      // that the picture is far too large for this device.
-      if (++seen.pauses < 5) return
-      if (pipeline.adapt(100)) dirty = true
-      seen.time = seen.count = seen.pauses = 0
-      return
-    }
-    seen.time += dt
-    if (++seen.count < 60) return
-    if (pipeline.adapt((1000 * seen.time) / seen.count)) dirty = true
+    const sample = timer.add(dt)
+    if (!sample) return
+    if (pipeline.adapt(sample.ms, sample.seconds)) dirty = true
     // Two minutes of making do say more than any test.
-    if (pipeline.strained && ++strain === 60) overstrained()
-    seen.time = seen.count = seen.pauses = 0
+    if (pipeline.strained && strain < 120) {
+      strain += sample.seconds
+      if (strain >= 120) overstrained()
+    }
   }
   // A photograph: twice as fine as the screen, saved as a file, plus focal length and thirds grid.
+  let pendingLink = false
+  function resizeView() {
+    if (automaticStation !== undefined && !organSeat.organ?.seated) {
+      camera.fov = stationFov(automaticStation)
+      if (automaticStation === 7) initialLens = camera.fov
+      camera.updateProjectionMatrix()
+    }
+    pipeline.resize()
+  }
+  let resizePending = false
+  let nextResize = 0
   const photographer = createPhotographer({
-    controls,
+    dialog: ui<HTMLDialogElement>('#capture'),
+    format: ui<HTMLSelectElement>('#photo-format'),
     shutter: ui<HTMLButtonElement>('#photo'),
-    hint: landingHint,
+    showHint,
     gridButton: ui<HTMLButtonElement>('#grid-toggle'),
     placeName: () => ui('h1').textContent!,
     clockTime: () => ui('#clock time').textContent!,
-    clearKeys: () => keys.clear(),
+    onStart() {
+      hideHint()
+      look.release()
+      keys.clear()
+      pad?.release()
+    },
     isBusy: () => lowerLift.active,
-    capture: (width, samples) => pipeline.photograph(width, samples),
-    restore: () => pipeline.resize(),
+    capture: pipeline.photograph,
+    restore() {
+      // The viewport may have changed while the photograph was being rendered.
+      resizePending = false
+      if (!lifetime.signal.aborted) resizeView()
+    },
     onDone() {
-      seen.time = seen.count = seen.pauses = 0
+      if (lifetime.signal.aborted) return
+      if (pendingLink) {
+        pendingLink = false
+        openLink()
+      }
+      timer.reset()
       dirty = true
     },
-    toast: (key) => ({ capturing: uiText().photoCapturing, saved: uiText().photoSaved, failed: uiText().photoFailed })[key],
+    toast: (key) => ({ saved: uiText().photoSaved, failed: uiText().photoFailed })[key],
   })
   ui('#grid-toggle').onclick = () => photographer.toggleGrid()
   ui('#photo').onclick = () => {
-    void photographer.photograph()
     canvas.focus()
+    void photographer.photograph()
   }
+  const comparison = lightCompare({
+    canvas,
+    begin() {
+      loseFocus()
+      hideHint()
+      showTime(false)
+      const hour = pipeline.requestedHour
+      if (lapse !== undefined) setHour(hour)
+      pipeline.rest(true)
+      pipeline.cut()
+      return { hour, season, era, rain: rain.getAttribute('aria-pressed') === 'true' }
+    },
+    change(view) {
+      pipeline.setSeason(view.season)
+      pipeline.setEra(view.era)
+      pipeline.setRain(view.rain)
+      if (pipeline.requestedHour !== view.hour) pipeline.setTime(view.hour)
+    },
+    state: () => pipeline.comparisonState,
+    draw: pipeline.render,
+    finish(view, keep) {
+      if (lifetime.signal.aborted) return
+      if (keep) manualHour = true
+      // Preview affects only the renderer. Synchronize the map, audio and controls on exit.
+      if (season !== view.season) applySeason(view.season)
+      else pipeline.setSeason(view.season)
+      if (era !== view.era) applyEra(view.era)
+      else pipeline.setEra(view.era)
+      if ((rain.getAttribute('aria-pressed') === 'true') !== view.rain) rain.click()
+      else pipeline.setRain(view.rain)
+      setHour(view.hour)
+      pipeline.cut()
+      timer.reset()
+      clock.focus()
+    },
+    failed: () => showHint(uiText().compareFailed, 3200),
+  })
+  lifetime.signal.addEventListener('abort', () => comparison.close(), { once: true })
   function frame(now: number) {
+    if (lifetime.signal.aborted) return
+    if (now >= quietAt) {
+      controls.classList.add('quiet')
+      quietAt = Infinity
+    }
     if (photographer.posing) {
       last = now
       requestAnimationFrame(frame)
@@ -959,6 +1244,21 @@ async function open() {
     }
     // Two of three pictures would come late. Every second one, evenly, looks calmer.
     if (pipeline.even && now - last < 26) {
+      requestAnimationFrame(frame)
+      return
+    }
+    // Dragging a window can otherwise rebuild every render target on every
+    // frame. CSS fills the viewport while the next allocation is pending.
+    if (resizePending && now >= nextResize) {
+      resizeView()
+      comparison.resize()
+      resizePending = false
+      nextResize = now + 100
+      dirty = true
+    }
+    if (comparison.active) {
+      last = now
+      comparison.frame()
       requestAnimationFrame(frame)
       return
     }
@@ -984,16 +1284,14 @@ async function open() {
           index = d.index
           streetStart = d.street ?? ''
           markLocation(d.name)
-          if (streetStart)
-            ui('#number').textContent =
-              level < 0 ? uiText().underground + ' · ' + level + ' m' : uiText().freeExplore
+          if (streetStart) showLevel()
           wake()
         }
       }
     } else if (keys.size || guided || pad?.active) move(dt)
     if (dirty || escort) showPassage()
     if (lapse !== undefined && !dialog.open) {
-      lapse += dt * 0.178
+      lapse = Math.min(23, lapse + dt * (16 / 90))
       if (lapse >= 23) runDay(false)
       else {
         pipeline.glide(lapse)
@@ -1039,18 +1337,23 @@ async function open() {
       else gait.draw(camera, draw)
       dirty = false
       settling--
-      if (resting) seen.time = seen.count = seen.pauses = 0
+      if (resting) timer.reset()
       else pace(dt)
+    } else if (nightPending && !gait.airborne && lapse === undefined) {
+      // In reduced motion and underground, the last sample can finish before
+      // the idle threshold. Count the quiet time without drawing extra frames.
+      seen.rest += dt
+    }
+    if (nightPending && (covered || seen.rest >= 1.5)) {
+      nightPending = false
+      void pipeline.prepareNight()
     }
     requestAnimationFrame(frame)
   }
-  const resize = () => {
-    if (photographer.posing) return
-    pipeline.resize()
-    dirty = true
-  }
-  addEventListener('resize', resize)
-  resize()
+  addEventListener('resize', () => {
+    resizePending = true
+  })
+  pipeline.resize()
   try {
     if (localStorage.getItem('bild') === 'fluid') choosePicture(false)
   } catch {}
@@ -1063,7 +1366,7 @@ async function open() {
     camera.lookAt(...target)
     setFlight(false)
     markLocation(name)
-    ui('#number').textContent = uiText().freeExplore
+    locationLabel.textContent = uiText().freeExplore
     tip.hidden = true
   }
   function fromMap(hash: string) {
@@ -1079,7 +1382,7 @@ async function open() {
     camera.rotation.set(-0.055, yaw, 0, 'YXZ')
     setFlight(false)
     markLocation(outdoors())
-    ui('#number').textContent = uiText().freeExplore
+    locationLabel.textContent = uiText().freeExplore
     tip.hidden = true
     return true
   }
@@ -1099,18 +1402,20 @@ async function open() {
     if (site) camera.lookAt(...site[3])
     else camera.rotation.set(-0.09, 0, 0, 'YXZ')
     markLocation(site ? site[0] : belowName(x, z, level))
-    ui('#number').textContent = uiText().underground + ' · ' + depth + ' m'
+    showLevel()
     tip.hidden = true
     return true
   }
   function openLink() {
     if (location.hash === '#orgel') {
+      walk = undefined
       setHour(11)
       visit(3)
       takeControl()
       p.set(desk.x + 2.1, 1.67, desk.z + 1.7)
       camera.lookAt(-4.3, 2.9, -82)
       tip.hidden = true
+      markLocation('Orgel')
       organSeat.sit()
       return
     }
@@ -1122,9 +1427,21 @@ async function open() {
     }
     manualHour = false
     walk = undefined
+    const trip = /^#rundgang\/([a-z]+)\/([1-9]\d*)(?:\/(.+))?$/.exec(location.hash)
+    const view = trip ? '#' + (trip[3] ?? '') : location.hash
+    const group = portalLinks.indexOf(view.replace(/\/detail$/, ''))
+    const detail = view.endsWith('/detail') ? 2 : 1
+    if (trip) {
+      const tour = walks.find((w) => w.cover === trip[1])
+      const step = Number(trip[2]) - 1
+      if (tour?.stops[step]) {
+        walk = tour
+        if (group >= 0 && tour.stops[step].place === 7) return goToStop(step, detail, group)
+        return goToStop(step)
+      }
+    }
     const place = /^#ort\/(\d+)$/.exec(location.hash)
     if (place && route[Number(place[1]) - 1]) return freeVisit(Number(place[1]) - 1)
-    const group = portalLinks.indexOf(location.hash)
     const study = studies[location.hash]
     if (location.hash === '#untergrund') {
       fromBelow('#krypta')
@@ -1157,14 +1474,15 @@ async function open() {
       takeControl()
       p.set(...eye)
       camera.lookAt(...target)
+      automaticStation = undefined
       camera.fov = lens
       camera.updateProjectionMatrix()
       setFlight(Math.abs(p.y - 1.67) > 0.001)
       markLocation(name)
       tip.hidden = true
-    } else if (group !== -1) {
+    } else if (!trip && group !== -1) {
       setHour(7.5)
-      visit(7, 1, group)
+      visit(7, detail, group)
       tip.hidden = true
     } else {
       setHour(8)
@@ -1175,6 +1493,7 @@ async function open() {
         const pose = approach(x)
         p.set(x, 1.67, -60)
         camera.rotation.set(pose.pitch, pose.yaw, 0, 'YXZ')
+        automaticStation = undefined
         camera.fov = natural(pose.fov, innerWidth / innerHeight)
         camera.updateProjectionMatrix()
         tip.hidden = true
@@ -1187,7 +1506,52 @@ async function open() {
       }
     }
   }
-  const openDirectory = directory(
+  function restoreView(view: View) {
+    rememberPlace(view.link)
+    openLink()
+    if (season !== view.season) applySeason(view.season)
+    if (era !== view.era) applyEra(view.era)
+    if ((rain.getAttribute('aria-pressed') === 'true') !== view.rain) rain.click()
+    manualHour = true
+    setHour(view.hour)
+    takeControl()
+    automaticStation = undefined
+    setFlight(view.fly)
+    level = view.level
+    p.set(view.x, view.y, view.z)
+    camera.rotation.set(view.pitch, view.yaw, 0, 'YXZ')
+    camera.fov = view.fov
+    camera.updateProjectionMatrix()
+    markLocation(view.name, view.station)
+    if (level < 0 || streetStart) showLevel()
+    pipeline.cut()
+  }
+  const showBookmarks = bookmarks(
+    () => {
+      if (lowerLift.active || escort || gait.airborne || organSeat.organ?.seated) return
+      const link = location.hash
+      return {
+        link: bookmarkLink(link) ? link : streetStart || '#ort/' + (index + 1),
+        name: currentRawTitle,
+        station: currentStation,
+        x: p.x, y: p.y, z: p.z, level, fly,
+        yaw: camera.rotation.y, pitch: camera.rotation.x, fov: camera.fov,
+        hour: pipeline.requestedHour,
+        season, era,
+        rain: rain.getAttribute('aria-pressed') === 'true',
+      }
+    },
+    (view) => {
+      restoreView(view)
+      arrive()
+    },
+    (stops) => {
+      walk = { stops }
+      goToStop(0)
+      arrive()
+    },
+  )
+  const places = directory(
     (i) => {
       freeVisit(i)
       arrive()
@@ -1199,10 +1563,17 @@ async function open() {
     },
     guideTo,
   )
-  addEventListener('hashchange', openLink)
+  addEventListener('hashchange', () => {
+    comparison.close()
+    if (photographer.posing) pendingLink = true
+    else openLink()
+  })
   openLink()
   pipeline.onChange(() => (dirty = true))
-  await programs.ready()
+  if (!(await programs.ready()) || lifetime.signal.aborted) {
+    close()
+    return
+  }
   loading.built(0.85)
   await breathe()
   let lit = 0
@@ -1215,6 +1586,10 @@ async function open() {
   frame(performance.now())
   // The first picture of a new visit takes longest. Keep the curtain down until it is there.
   await pipeline.settled()
+  if (lifetime.signal.aborted) {
+    close()
+    return
+  }
   loading.finish()
   curtain.append(mapSection)
   curtain.classList.add('ready')
@@ -1225,11 +1600,19 @@ async function open() {
     const u = d.ui
     langSelect.value = lang
     for (const b of startLangButtons) b.setAttribute('aria-pressed', String(b.dataset.lang === lang))
-    ui('aside small').textContent = u.curtainSub
-    if (!curtain.classList.contains('ready')) status.textContent = u.curtainLoading
+    labelCurtain()
     start.textContent = u.start
     ui('#choose').textContent = u.choose
     enter.innerHTML = (guided ? u.stopEsc : u.enter + ' <span aria-hidden="true">↑</span>')
+    enter.title = guided ? u.stopEsc : u.enterTitle
+    ui('#onfoot').title = u.onfoot + ' (B)'
+    ui('#sculpture').setAttribute('aria-label', stationTitle(7))
+    ui('#sculpture > div:first-child').setAttribute('aria-label', u.subjectLabel)
+    ui('#sculpture > div:last-child').setAttribute('aria-label', u.distanceLabel)
+    const portals = [u.hopePortal, u.birthPortal, u.faithPortal]
+    groups.forEach((button, i) => {
+      button.title = portals[i] + ' · ' + tr(portalSubjects[i])
+    })
     ui('#reliefs').textContent = u.reliefs
     ui('#onfoot').textContent = u.onfoot
     ui('#hope').textContent = u.hope
@@ -1239,6 +1622,11 @@ async function open() {
     ui('#group').textContent = u.group
     ui('#closeup').textContent = u.closeup
     ui('label[for="hour"]').textContent = u.timeLabel
+    clock.title = u.timeLabel
+    comparison.label()
+    ui('#sun .seasons').setAttribute('aria-label', u.sunPath)
+    ui('#sun .era').setAttribute('aria-label', stationTitle(6))
+    ui('#lapse').title = u.lapse + ' · 90 s (Z)'
     ui('#sun [data-hour="7.5"]').textContent = u.morning
     ui('#sun [data-hour="12"]').textContent = u.noon
     ui('#sun [data-hour="16.5"]').textContent = u.evening
@@ -1254,13 +1642,30 @@ async function open() {
     ui('#menu').lastChild!.textContent = u.menu
     ui('#walks').lastChild!.textContent = u.walks
     ui('#leave').setAttribute('aria-label', u.leaveAria)
-    ui('#mode span').textContent = fly ? u.flyMode : u.walkMode
+    labelFlight()
+    pad?.label(u)
+    canvas.setAttribute('aria-label', touch ? u.tipTouch : u.tipMouse + ' · ' + u.lookTip)
+    ui('#walks').title = u.walks + ' (G)'
+    ui('#leave').title = u.leaveAria
+    ui('#guide').setAttribute('aria-label', u.controls)
+    ui('#close').setAttribute('aria-label', u.close)
+    ui('#full').setAttribute('aria-label', u.fullscreen)
+    sound.setAttribute('aria-label', u.ambientSound)
     back.setAttribute('aria-label', u.backAria)
     ui('#open-atlas').setAttribute('aria-label', u.map)
+    ui('#open-atlas').title = u.map + ' · C'
+    ui('#minimap').title = u.map + ' · C / V'
+    ui('#minimap').setAttribute('aria-label', u.map)
+    ui('#map-destinations').setAttribute('aria-label', u.placesTitle)
+    ui('#links').setAttribute('aria-label', u.placesTitle)
+    ui('#studies').setAttribute('aria-label', u.details)
     ui('#show-map').lastChild!.textContent = u.map
     ui('#directions').lastChild!.textContent = u.directions
     ui('#find-place').setAttribute('placeholder', u.searchPlaceholder)
     ui('#find-place').setAttribute('aria-label', u.searchPlaceholder)
+    if (dialog.open && !ui('#places').hidden) showBookmarks()
+    ui('#areas').setAttribute('aria-label', u.areasLabel)
+    ui('#picture').setAttribute('aria-label', u.pictureLabel)
     ui('#areas-back').textContent = u.areasBack
     ui('#more summary').firstChild!.textContent = u.details + ' '
     ui('#no-match').textContent = u.noMatch
@@ -1277,17 +1682,22 @@ async function open() {
     ui('#instructions small').textContent = u.instrSub
     ui('#instructions h2').textContent = u.instrTitle
     ui('#instructions > p').textContent = u.instrIntro
+    if (dialog.open && !ui('#instructions').hidden) instructions(ui('#instructions'), touch)
     ui('#picture button[value="sharp"]').innerHTML = `<b>${u.sharpTitle}</b>${u.sharpDesc}`
     ui('#picture button[value="fluid"]').innerHTML = `<b>${u.fluidTitle}</b>${u.fluidDesc}`
     ui('#langs span').textContent = u.langLabel
     ui('#tiers span').textContent = u.tierLabel
-    tierChoice.options[0].text = chosen() ? u.tierAuto : u.tierAuto + ' (' + tier + ')'
+    labelTiers()
     ui('#grid-toggle').textContent = u.gridToggle
     ui('#tip .for-mouse').textContent = u.tipMouse
     ui('#tip .for-touch').textContent = u.tipTouch
     ui('#look-tip').textContent = u.lookTip
     sound.title = sound.getAttribute('aria-pressed') === 'true' ? u.soundOffTitle : u.soundTitle
-    ui('#photo').title = u.photoTitle
+    ui('#formats span').textContent = u.photoFormat + ' (X)'
+    ui('#photo-format option').textContent = u.screenFormat
+    photographer.preview()
+    ui('#capture-label').textContent = u.photoCapturing
+    ui('#capture button').textContent = u.photoCancel
     for (const [i, card] of walkCards.entries()) {
       const w = d.walks[i]
       card.querySelector('strong')!.textContent = w.title
@@ -1296,8 +1706,7 @@ async function open() {
     }
     for (const { b, d: dest } of targetButtons) b.textContent = tr(dest.name)
     showStop()
-    if (level < 0) ui('#number').textContent = u.underground + ' · ' + Math.round(level) + ' m'
-    else if (streetStart && !walk) ui('#number').textContent = u.freeExplore
+    if (level < 0 || (streetStart && !walk)) showLevel()
     showPassage()
     ui('h1').textContent = currentStation >= 0 ? stationTitle(currentStation) : tr(currentRawTitle)
   }
@@ -1305,13 +1714,11 @@ async function open() {
   langSelect.onchange = () => setLang(langSelect.value as Lang)
   onLangChange(applyLang)
   if (getLang() !== 'de') applyLang(getLang())
+  else if (touch) canvas.setAttribute('aria-label', uiText().tipTouch)
   start.hidden = ui('#choose').hidden = ui('#start-lang').hidden = mapSection.hidden = false
   showCity(p.x, p.z, camera.rotation.y, level)
   start.focus()
   // Behind the start screen there is time to fetch what stands behind the visitor.
-  const quiet = async () => {
-    while (curtain.hidden && !dialog.open && seen.rest < 1.5) await new Promise((next) => setTimeout(next, 400))
-  }
   const surroundings = (async () => {
     for (const _ of pipeline.lookAround()) {
       await pipeline.settled()
@@ -1323,6 +1730,7 @@ async function open() {
   Promise.all([pipeline.simplified, surroundings])
     .then(() =>
       refine(async (texture, image) => {
+        lifetime.signal.throwIfAborted()
         await pipeline.refresh(texture, image, () => new Promise(requestAnimationFrame))
         dirty = true
       }),
@@ -1331,11 +1739,12 @@ async function open() {
     .catch(console.warn)
     .finally(() => {
       close()
+      if (lifetime.signal.aborted) return
       dataset.complete = ''
       // Phones translate the night only if somebody asks for it.
       // Translating holds up the picture, so wait until nobody is moving.
       if (!light) {
-        void quiet().then(() => pipeline.prepareNight())
+        nightPending = true
         setTimeout(() => pipeline.warmUnderground(), 800)
       }
       if (light) for (const wait of [1500, 20000, 60000]) setTimeout(() => void pipeline.release(), wait)
@@ -1343,16 +1752,10 @@ async function open() {
 }
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault()
-  ui('aside').hidden = false
-  ui('aside').classList.remove('ready')
-  status.textContent = 'Grafik wird wiederhergestellt…'
+  interrupt(uiText().restoring)
 })
 canvas.addEventListener('webglcontextrestored', () => location.reload())
 open().catch((err) => {
   console.error(err)
-  status.textContent = 'Laden fehlgeschlagen. WebGL 2 und Verbindung prüfen.'
-  const retry = document.createElement('button')
-  retry.textContent = 'Erneut versuchen'
-  retry.onclick = () => location.reload()
-  ui('aside').append(retry)
+  if (!lifetime.signal.aborted) interrupt(uiText().loadFailed)
 })

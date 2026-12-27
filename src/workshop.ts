@@ -36,7 +36,7 @@ function unwrap({ name, attributes, index, far }: Parcel) {
  * Carve the sculptures in several threads while the other files arrive.
  * Whatever a thread fails to deliver is carved on demand from the lazy fallback chunk.
  */
-export function workshop(portraits: Promise<ArrayBuffer>, progress: (fraction: number) => void) {
+export function workshop(portraits: Promise<ArrayBuffer>, signal: AbortSignal, progress: (fraction: number) => void) {
   const cores = navigator.hardwareConcurrency || 4
   const count = Math.max(1, Math.min(6, cores - 2))
   const jobs = [...early]
@@ -46,14 +46,18 @@ export function workshop(portraits: Promise<ArrayBuffer>, progress: (fraction: n
     const workers: Worker[] = []
     const idle = new Set<Worker>()
     let closed = false
-    const close = () => {
+    const abort = () => close(signal.reason)
+    const close = (error?: Error) => {
       if (closed) return
       closed = true
+      signal.removeEventListener('abort', abort)
       for (const w of workers) w.terminate()
+      if (error) return reject(error)
       const missing = allJobs.filter((name) => !hasPiece(name))
       if (!missing.length) return finish()
       void Promise.all([import('./carvers'), portraits.then(readBusts)])
         .then(([{ carveTrade, useCarvers }, busts]) => {
+          signal.throwIfAborted()
           useCarvers(busts)
           for (const name of missing) {
             const made = carveTrade(name, () => busts)
@@ -65,13 +69,21 @@ export function workshop(portraits: Promise<ArrayBuffer>, progress: (fraction: n
         })
         .catch(reject)
     }
+    signal.addEventListener('abort', abort, { once: true })
     const next = (w: Worker) => {
       const name = jobs.shift()
       if (name) w.postMessage({ name })
       else idle.add(w)
     }
     for (let i = 0; i < count; i++) {
-      const w = new Worker(new URL('./workshop.worker.ts', import.meta.url), { type: 'module' })
+      let w: Worker
+      try {
+        w = new Worker(new URL('./workshop.worker.ts', import.meta.url), { type: 'module' })
+      } catch {
+        // Worker creation can fail synchronously when the browser runs out of
+        // resources. Stop any workers already started and use the same fallback.
+        return close()
+      }
       workers.push(w)
       w.onmessage = ({ data: { name, parcels } }: MessageEvent<Delivery>) => {
         if (parcels) {
@@ -83,16 +95,17 @@ export function workshop(portraits: Promise<ArrayBuffer>, progress: (fraction: n
         if (open) next(w)
         else close()
       }
-      w.onerror = close
+      w.onerror = () => close()
       next(w)
     }
     portraits.then((data) => {
+      if (closed) return
       for (const w of workers) w.postMessage({ portraits: data })
       jobs.push(...withFaces)
       for (const w of [...idle]) {
         idle.delete(w)
         next(w)
       }
-    }, close)
+    }, (error) => close(error))
   })
 }

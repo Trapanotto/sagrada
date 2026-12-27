@@ -21,6 +21,10 @@ export function watchCamera() {
       views.set(program, () => [Array.from(this.getUniform(program, loc)), this.getUniform(program, vp)])
       current ??= program
       window.readEye = () => views.get(current)()[0]
+      window.readFov = () => {
+        const matrix = views.get(current)()[1]
+        return Math.atan(1 / Math.hypot(matrix[1], matrix[5], matrix[9])) * 360 / Math.PI
+      }
       window.readDirection = () => {
         const matrix = views.get(current)()[1]
         return [matrix[3], matrix[7], matrix[11]]

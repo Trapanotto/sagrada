@@ -25,7 +25,7 @@ const memory = typeof navigator === 'undefined' ? 8 : ((navigator as { deviceMem
 /** Fingers are the main way to point. A laptop with a touch screen keeps the mouse. */
 export const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 
-type Memory = { card?: string; speed?: number; tooMuch?: Tier; when?: number }
+type Memory = { card?: string; speed?: number; measuredAt?: number; tooMuch?: Tier; when?: number }
 function recall(): Memory {
   try {
     return JSON.parse(localStorage.getItem('leistung') ?? '{}') ?? {}
@@ -40,32 +40,45 @@ function keep(value: Memory) {
 }
 const known = (value: unknown): Tier | undefined => tiers.find((t) => t === value)
 /** What the visitor has chosen for this browser, if anything. */
-export function chosen() {
+function chosen() {
   try {
     return known(localStorage.getItem('stufe'))
   } catch {
     return
   }
 }
-const month = 30 * 24 * 3600e3
+const hour = 3600e3
+const month = 30 * 24 * hour
 function measure(): Tier {
   if (typeof document === 'undefined') return 'hoch'
   const name = cardName()
   const old = recall()
-  const same = old.card === name ? old : {}
-  // A busy computer measures too low. The best result of all visits counts.
-  const speed = Math.max(strength(), same.speed ?? 0)
-  const fresh = same.when && Date.now() - same.when < month
-  keep({ card: name, speed, ...(fresh && { tooMuch: same.tooMuch, when: same.when }) })
+  const same = name && old.card === name ? old : {}
+  const now = Date.now()
+  const limitTier = known(same.tooMuch)
+  const fresh = limitTier && same.when && now >= same.when && now - same.when < month
+  // Reloading a visit should not synchronously read back GPU pixels again.
+  // Keep the original timestamp so repeated visits cannot extend the hour.
+  const age = now - (same.measuredAt ?? 0)
+  const saved = same.speed
+  let speed = saved !== undefined && Number.isFinite(saved) && saved > 0 ? saved : NaN
+  if (!Number.isFinite(speed) || !(age >= 0 && age < hour)) {
+    const measured = strength()
+    // A busy computer measures too low. Keep the best valid result for this card.
+    if (Number.isFinite(measured) && measured > 0) {
+      speed = Number.isFinite(speed) ? Math.max(measured, speed) : measured
+      keep({ card: name, speed, measuredAt: now, ...(fresh && { tooMuch: limitTier, when: same.when }) })
+    }
+  }
   const best = advise({ name, speed, memory, touch })
-  const limit = fresh ? tiers.indexOf(same.tooMuch!) - 1 : Infinity
+  const limit = fresh ? tiers.indexOf(limitTier) - 1 : Infinity
   return tiers[Math.max(0, Math.min(tiers.indexOf(best), limit))]
 }
-const own = known(wish) ?? chosen()
-export const tier: Tier = own ?? measure()
+export const selectedTier = known(wish) ?? chosen()
+export const tier: Tier = selectedTier ?? measure()
 /** This setting has turned out to be too much. The next visit begins one lower. */
 export function overstrained() {
-  if (!own && tier !== tiers[0]) keep({ ...recall(), tooMuch: tier, when: Date.now() })
+  if (!selectedTier && tier !== tiers[0]) keep({ ...recall(), tooMuch: tier, when: Date.now() })
 }
 /** Smaller textures and simpler trees. */
 export const light = tier === 'leicht' || tier === 'mittel'

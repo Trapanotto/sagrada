@@ -7,13 +7,34 @@ const vite = await createServer({
   server: { middlewareMode: true, hmr: false, ws: false },
   appType: 'custom',
 })
-const { pacemaker } = await vite.ssrLoadModule('/src/pace.ts')
+const { pacemaker, frameTimer } = await vite.ssrLoadModule('/src/pace.ts')
 const { quality, advise } = await vite.ssrLoadModule('/src/quality.ts')
 const { languages, getLang, setLang, dict, tr } = await vite.ssrLoadModule('/src/i18n.ts')
 const { studies, cityStarts } = await vite.ssrLoadModule('/src/route.ts')
 const { sites } = await vite.ssrLoadModule('/src/below.ts')
 const { sunDirection, nightfall } = await vite.ssrLoadModule('/src/daylight.ts')
+const { photoFrame, croppedFov } = await vite.ssrLoadModule('/src/photoFrame.ts')
 await vite.close()
+
+test('custom JPEG formats crop the viewfinder without exceeding the GPU or 16:9 pixel budget', () => {
+  for (const [width, height] of [[1920, 1080], [390, 844], [600, 600]]) {
+    for (const limit of [2560, 3840]) for (const texture of [2048, 8192]) {
+      const edge = Math.min(limit, texture)
+      for (const format of ['16:9', '3:2', '1:1', '4:5', '9:16', '21:9']) {
+        const [x, y] = format.split(':').map(Number)
+        const frame = photoFrame({ width, height, limit, format }, texture)
+        assert.equal(frame.width * y, frame.height * x)
+        assert.ok(Math.max(frame.width, frame.height) <= edge)
+        assert.ok(frame.width * frame.height <= edge * edge * 9 / 16)
+        const fov = croppedFov(80, frame.share)
+        const visible = Math.tan(fov * Math.PI / 360) / Math.tan(80 * Math.PI / 360)
+        assert.ok(Math.abs(visible - Math.min(1, width / height / (x / y))) < 1e-10)
+      }
+    }
+  }
+  assert.deepEqual(photoFrame({ width: 1400, height: 900, format: '', limit: 3840 }, 4096),
+    { width: 3840, height: 2469, share: 1 })
+})
 
 /** A device whose full picture takes `cost` ms, seen for some seconds on a display with 60 beats. */
 function watch(pace, cost, seconds) {
@@ -27,6 +48,31 @@ function watch(pace, cost, seconds) {
   }
   return seen
 }
+
+test('each speed sample spans a second of drawn frames at different refresh rates', () => {
+  for (const fps of [20, 30, 60, 90, 120, 144]) {
+    const timer = frameTimer()
+    for (let i = 1; i <= 3 * fps; i++) {
+      const sample = timer.add(1 / fps)
+      if (i % fps) assert.equal(sample, undefined)
+      else {
+        assert.ok(Math.abs(sample.seconds - 1) < 1e-8)
+        assert.ok(Math.abs(sample.ms - 1000 / fps) < 1e-8)
+      }
+    }
+  }
+})
+
+test('isolated pauses are ignored, consecutive stalls trigger early adaptation and reset', () => {
+  const timer = frameTimer()
+  for (let i = 0; i < 4; i++) assert.equal(timer.add(0.07), undefined)
+  assert.equal(timer.add(0.07).ms, 100)
+  timer.add(0.04)
+  timer.reset()
+  timer.add(0.07)
+  for (let i = 0; i < 24; i++) assert.equal(timer.add(0.04), undefined)
+  assert.ok(Math.abs(timer.add(0.04).ms - 40) < 1e-8)
+})
 
 test('a fast device keeps everything', () => {
   const seen = watch(pacemaker(quality, true), () => 9, 120)

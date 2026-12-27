@@ -3,8 +3,8 @@ interface LookControls {
   turn(dx: number, dy: number): void
   capture(active: boolean): void
   fallback(): void
-  /** Two fingers moved apart by this factor. */
-  zoom(factor: number): void
+  fov(): number
+  zoom(fov: number): void
 }
 
 /** Pointer lock delivers relative mouse motion even at a screen edge.
@@ -13,6 +13,7 @@ export function mouseLook(canvas: HTMLCanvasElement, controls: LookControls) {
   let drag: number | undefined
   // Fingers on the picture. The walking pad has its own.
   const fingers = new Map<number, { x: number; y: number }>()
+  let pinch = 0
   const gap = () => {
     const [a, b] = [...fingers.values()]
     return Math.hypot(a.x - b.x, a.y - b.y)
@@ -63,11 +64,19 @@ export function mouseLook(canvas: HTMLCanvasElement, controls: LookControls) {
   })
   document.addEventListener('pointerlockerror', denied)
 
+  // The scene uses pointer events. A synthetic mouse click after a touch can
+  // otherwise hit a toolbar button that appeared under the finger on wake.
+  canvas.addEventListener('touchend', (event) => {
+    if (event.cancelable) event.preventDefault()
+  }, { passive: false })
   canvas.onpointerdown = (event) => {
     if (event.pointerType === 'touch') {
       if (fingers.size > 1) return
       canvas.setPointerCapture(event.pointerId)
       fingers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      // Anchor both fingers to the initial view. Separate pointer events can
+      // briefly hit a zoom limit even when the fingers move in parallel.
+      if (fingers.size === 2) pinch = gap() * controls.fov()
       controls.focus()
       return
     }
@@ -86,13 +95,15 @@ export function mouseLook(canvas: HTMLCanvasElement, controls: LookControls) {
     // Not every phone reports movementX, so measure the way here.
     const finger = fingers.get(event.pointerId)
     if (finger) {
-      const before = fingers.size === 2 ? gap() : 0
       const dx = event.clientX - finger.x,
         dy = event.clientY - finger.y
       finger.x = event.clientX
       finger.y = event.clientY
-      if (before) controls.zoom(gap() / before)
-      else if (dx || dy) controls.turn(1.7 * dx, 1.7 * dy)
+      if (fingers.size === 2) {
+        const distance = gap()
+        if (distance && pinch) controls.zoom(pinch / distance)
+        else if (distance) pinch = distance * controls.fov()
+      } else if (dx || dy) controls.turn(1.7 * dx, 1.7 * dy)
       return
     }
     if (!active && event.pointerId === drag && (event.movementX || event.movementY))

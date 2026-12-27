@@ -1,4 +1,4 @@
-import { readBusts } from './busts'
+import { checkBusts, readBusts } from './busts'
 import { westfront } from './westfront'
 import { readField } from './engine/indirect'
 import { Scene } from 'three'
@@ -8,7 +8,7 @@ import { church, crucifix } from './church'
 import { raise } from './skyline'
 import { stoneworks } from './stoneworks'
 import { quarter } from './quarter'
-import { depot } from './depot'
+import { depot, type Depot } from './depot'
 import { light } from './quality'
 import { workshop } from './workshop'
 import type { Meter } from './meter'
@@ -23,31 +23,45 @@ export const breathe = () =>
     })
   })
 
-export async function site(meter: Meter) {
-  const scene = new Scene()
+export async function site(meter: Meter, signal?: AbortSignal) {
+  signal?.throwIfAborted()
   const files = depot(meter)
+  signal?.addEventListener('abort', () => files.close(), { once: true, signal: files.signal })
+  try {
+    return await buildSite(meter, files)
+  } catch (error) {
+    files.close()
+    throw error
+  }
+}
+
+async function buildSite(meter: Meter, files: Depot) {
+  const scene = new Scene()
   const { palette, ready, refine } = atelier(scene, files)
   const size = light ? '-light.sgz' : '.sgz'
   const orders = {
-    busts: files.file('../atelier/portraits.sgz', false),
+    busts: files.file('../atelier/portraits.sgz', false).then(checkBusts),
     portal: files.file('portal.sgz'),
     family: files.file('familia' + size),
     field: files.file('../atelier/indirect.sgz', false),
   }
-  // Report a failed download where it is awaited, not as an unhandled one before.
-  for (const order of [ready, ...Object.values(orders)]) order.catch(() => {})
   // Shares of the work before the first picture, measured on a desktop computer.
   let done = 0
   const step = async (share: number) => {
     meter.built((done += share))
     await breathe()
+    files.signal.throwIfAborted()
   }
   let carved = 0
-  const sculptures = workshop(orders.busts, (fraction) => {
+  const sculptures = workshop(orders.busts, files.signal, (fraction) => {
     meter.built((done += 0.3 * (fraction - carved)))
     carved = fraction
   })
+  // The workshop can reject alongside its portrait download before either is awaited.
+  // Observe both immediately, keeping their original rejections for the awaits below.
+  for (const order of [ready, sculptures, ...Object.values(orders)]) order.catch(() => {})
   await breathe()
+  files.signal.throwIfAborted()
   const fabric = new Fabric()
   church(fabric, palette)
   await step(0.02)
@@ -60,7 +74,10 @@ export async function site(meter: Meter) {
   await sculptures
   crucifix(fabric, palette)
   const parts = raise(fabric, palette, entrance, busts)
-  while (!parts.next().done) await breathe()
+  while (!parts.next().done) {
+    await breathe()
+    files.signal.throwIfAborted()
+  }
   await step(0.12)
   westfront(fabric, palette)
   await step(0.05)

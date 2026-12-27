@@ -1,7 +1,7 @@
 import type { Era, Ground, Point } from './ground'
 import { landingPoint } from './teleport'
 import { sites, upperRooms, lowerRooms, apse, ribs, lowerLanding } from './below'
-import { dict, onLangChange, stationTitle, tr, uiText } from './i18n'
+import { dict, getLang, onLangChange, stationTitle, tr, uiText } from './i18n'
 import './atlas.css'
 
 /** A drawn plan of the basilica and its two squares, not a survey. Units are metres. */
@@ -51,7 +51,7 @@ const plans: Plan[] = [
     box: [-125, -132, 250, 178],
     art: surface(),
     labels: [
-      ['#platz', 'Geburtsfassade', 66, -60],
+      ['#platz', 'Geburtsfassade', 66, -76],
       ['#ort/6', 'Passionsfassade', -78, -60],
       ['#ort/7', 'Glorienfassade', 0, 9],
       ['#ort/9', 'Teich', 84, -34],
@@ -59,7 +59,7 @@ const plans: Plan[] = [
       ['#ort/3', 'Vierung', 0, -46],
       ['#ort/4', 'Hochaltar', 0, -64],
       ['#orgel', 'Orgel', 0, -82],
-      ['#ort/10', 'Glockentürme', 52, -92],
+      ['#ort/10', 'Glockentürme', 52, -99],
     ],
   },
   {
@@ -82,12 +82,13 @@ const plans: Plan[] = [
   {
     h: -18,
     title: 'Metro und Kanal',
-    box: [-80, -135, 180, 125],
+    box: [-90, -172, 300, 170],
     art: rooms(lowerRooms),
     labels: [
-      ['#metro', 'Metro', -10, -110],
-      ['#tunnel', name('#tunnel'), 66, -110],
-      ['#kanal', name('#kanal'), -48, -60],
+      ['#metro', 'Metro', -33, -143],
+      ['#tunnel', name('#tunnel'), 80, -75],
+      ['#eixamplemetro', name('#eixamplemetro'), 130, -143],
+      ['#kanal', name('#kanal'), -5, -37],
     ],
   },
 ]
@@ -103,19 +104,18 @@ export function minimap(open: () => void) {
   frame.onclick = open
   let shown: Plan | undefined,
     wanted = true,
-    before = ''
+    offsetX = NaN,
+    offsetY = NaN,
+    heading = NaN
   try {
     wanted = localStorage.getItem('karte') !== 'aus'
   } catch {}
   return {
-    setEra(era: Era) {
-      plans[0].art = surface(era)
+    refresh() {
       shown = undefined
-      before = ''
     },
     toggle() {
       wanted = !wanted
-      before = ''
       if (!wanted) frame.hidden = true
       try {
         localStorage.setItem('karte', wanted ? 'an' : 'aus')
@@ -123,14 +123,13 @@ export function minimap(open: () => void) {
     },
     follow(x: number, z: number, yaw: number, level: number) {
       if (!wanted) return
-      const now = [x.toFixed(1), z.toFixed(1), yaw.toFixed(2), deckAt(level)].join()
-      if (now === before) return
-      before = now
-      const plan = plans.find((p) => p.h === deckAt(level))!
+      const deck = deckAt(level)
+      const plan = shown?.h === deck ? shown : plans.find((p) => p.h === deck)!
       const [left, top, w, d] = plan.box
       // Far from the basilica there is nothing to show.
-      frame.hidden = x < left || x > left + w || z < top || z > top + d
-      if (frame.hidden) return
+      const outside = x < left || x > left + w || z < top || z > top + d
+      if (frame.hidden !== outside) frame.hidden = outside
+      if (outside) return
       const scale = plan.h ? 2 : 1.5
       if (plan !== shown) {
         shown = plan
@@ -139,8 +138,20 @@ export function minimap(open: () => void) {
         drawing.style.height = d * scale + 'px'
         drawing.innerHTML = plan.art
       }
-      drawing.style.transform = `translate(${((left - x) * scale).toFixed(1)}px, ${((top - z) * scale).toFixed(1)}px)`
-      pointer.style.transform = `rotate(${-yaw}rad)`
+      // Walking and turning are independent. Round before formatting so
+      // unchanged transforms need neither new strings nor style writes.
+      const dx = Math.round((left - x) * scale * 10)
+      const dy = Math.round((top - z) * scale * 10)
+      if (dx !== offsetX || dy !== offsetY) {
+        offsetX = dx
+        offsetY = dy
+        drawing.style.transform = `translate(${dx / 10}px, ${dy / 10}px)`
+      }
+      const angle = Math.round(yaw * 100)
+      if (angle !== heading) {
+        heading = angle
+        pointer.style.transform = `rotate(${-yaw}rad)`
+      }
     },
   }
 }
@@ -159,37 +170,62 @@ export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
     if (hash === '#platz') return stationTitle(7)
     return tr(fallback)
   }
+  const marker = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+  marker.classList.add('visitor')
+  marker.innerHTML = '<path class="gaze" d="M0 0L-10-17Q0-23 10-17Z"/><circle r="3.2"/>'
+  let rendered: Plan | undefined
+  let language = getLang()
+  let art = ''
   function show(h: number) {
     plan = plans.find((p) => p.h === h)!
     const [left, top, w, d] = plan.box
     const { x, z, yaw } = visitor
     const here = visitor.h === h && x > left && x < left + w && z > top && z < top + d
-    map.setAttribute('viewBox', plan.box.join(' '))
-    byId('atlas').style.setProperty('--shape', String(w / d))
-    map.innerHTML =
-      plan.art +
-      (here
-        ? `<g class="visitor" transform="translate(${x} ${z}) rotate(${(-yaw * 180) / Math.PI}) scale(${w / 250})">
-           <path class="gaze" d="M0 0L-10-17Q0-23 10-17Z"/><circle r="3.2"/></g>`
+    // Reopening the same floor only moves the visitor. Keep the drawing and
+    // destination buttons in place until their content actually changes.
+    if (art !== plan.art || rendered !== plan) {
+      art = plan.art
+      map.setAttribute('viewBox', plan.box.join(' '))
+      byId('atlas').style.setProperty('--shape', String(w / d))
+      byId('atlas').dataset.deck = String(h)
+      map.innerHTML = art + (h === -18
+        ? plan.labels.map(([hash, , x, z]) => {
+            const [px, pz] = sites[hash][2]
+            return `<path class="leader" d="M${x} ${z}L${px} ${pz}"/>` + dot(px, pz, 2, 'stop')
+          }).join('')
         : '')
+    }
+    if (here) {
+      const transform = `translate(${x} ${z}) rotate(${(-yaw * 180) / Math.PI}) scale(${w / 250})`
+      if (marker.getAttribute('transform') !== transform) marker.setAttribute('transform', transform)
+      if (!marker.parentNode) map.append(marker)
+    } else marker.remove()
+    note.hidden = true
+    if (rendered === plan && language === getLang()) return
+    rendered = plan
+    language = getLang()
     labels.replaceChildren(
-      ...plan.labels.map(([hash, title, x, z]) => {
+      ...plan.labels.map(([hash, title, x, z], index) => {
         const b = document.createElement('button')
         b.textContent = labelOf(hash, title)
+        b.setAttribute('aria-label', b.textContent)
         b.dataset.hash = hash
-        b.style.left = (100 * (x - left)) / w + '%'
-        b.style.top = (100 * (z - top)) / d + '%'
+        b.dataset.number = String(index + 1)
+        b.style.setProperty('--x', (100 * (x - left)) / w + '%')
+        b.style.setProperty('--y', (100 * (z - top)) / d + '%')
+        // The compact list sits below the plan, so its markers use width-relative offsets.
+        b.style.setProperty('--marker-y', (100 * (z - top)) / w + 'cqw')
         b.onclick = () => jump([x, z], hash)
         return b
       }),
     )
     const dd = dict()
+    byId('decks').setAttribute('aria-label', dd.ui.mapLevel)
     for (const b of decks) {
       b.textContent = dd.decks[b.dataset.h!] ?? b.textContent
       b.setAttribute('aria-pressed', String(Number(b.dataset.h) === h))
     }
     byId('atlas').querySelector('h2')!.textContent = dd.deckTitles[String(h)] ?? plan.title
-    note.hidden = true
   }
   for (const b of decks) b.onclick = () => show(Number(b.dataset.h))
   onLangChange(() => show(plan.h))
