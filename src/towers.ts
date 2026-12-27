@@ -519,7 +519,7 @@ export const lattice = (name: string) => latticeTower(outlines[name], name)
 
 export function latticeTowers(f: Fabric, m: Palette) {
   for (const name of lattices) {
-    const { wall, trim, dark } = piece('lattice/' + name, () => lattice(name))
+    const { wall, trim, dark } = piece<{ wall: T.BufferGeometry; trim: T.BufferGeometry; dark: T.BufferGeometry }>('lattice/' + name)
     const places = name.endsWith('Christi')
       ? [[0, -60]]
       : name.endsWith('Maria')

@@ -180,7 +180,7 @@ export const spire = 22.5
 // All heights below are relative to the end of the bell shell.
 export function pinnacle(f: Fabric, m: Palette, x: number, y: number, z: number, H: number, index: number) {
   const nth = index - 6
-  const [, accent] = schemes[nth]
+  const [, accent] = schemes[((nth % schemes.length) + schemes.length) % schemes.length]
   const rng = seed(62918 + index * 121)
   const ceramic = new Mosaic(rng),
     metal = new Mosaic(rng)

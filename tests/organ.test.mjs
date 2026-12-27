@@ -4,7 +4,7 @@ import { createServer } from 'vite'
 
 const vite = await createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
-  server: { middlewareMode: true, hmr: false },
+  server: { middlewareMode: true, hmr: false, ws: false },
   appType: 'custom',
 })
 after(() => vite.close())
@@ -16,6 +16,7 @@ const { works } = await load('instrument/concert')
 const { registration, resolve } = await load('instrument/action')
 const { stop, home } = await load('instrument/spec')
 const { levers, knobs, desk, seat } = await load('layout')
+const { parseMidiMessage } = await load('midi')
 
 const rate = 48000
 const mix = { concert: 440, volume: 0.72, room: 0.42, decay: 7.6 }
@@ -68,11 +69,42 @@ test('the keys lie within reach of the bench, without overlaps', () => {
   }
 })
 
-test('all three pieces run in order and stay on the keyboards', () => {
+test('all organ pieces run in order and stay on the keyboards', () => {
+  assert.ok(works.length >= 4, 'Expected at least 4 organ works')
   for (const { score, title } of works) {
     for (let i = 1; i < score.length; i++) assert.ok(score[i].at >= score[i - 1].at, title[1])
     for (const { keys } of score)
       for (const { manual, midi } of keys) assert.ok(midi >= 36 && midi <= (manual === 'Pedal' ? 67 : 96), title[1] + ' ' + midi)
     assert.equal(score.at(-1).keys.length, 0)
   }
+})
+
+test('MIDI messages map to organ manuals, swell, tremulant and presets', () => {
+  assert.deepEqual(parseMidiMessage([0x90, 60, 100], 'Great'), {
+    kind: 'noteOn',
+    owner: 'midi:0:60',
+    key: { manual: 'Great', midi: 60 },
+  })
+  assert.deepEqual(parseMidiMessage([0x91, 64, 90], 'Great'), {
+    kind: 'noteOn',
+    owner: 'midi:1:64',
+    key: { manual: 'Swell', midi: 64 },
+  })
+  assert.deepEqual(parseMidiMessage([0x92, 48, 80], 'Great'), {
+    kind: 'noteOn',
+    owner: 'midi:2:48',
+    key: { manual: 'Pedal', midi: 48 },
+  })
+  assert.equal(parseMidiMessage([0x92, 72, 80], 'Great'), null)
+  assert.deepEqual(parseMidiMessage([0x80, 60, 0], 'Great'), { kind: 'noteOff', owner: 'midi:0:60' })
+  assert.deepEqual(parseMidiMessage([0x90, 60, 0], 'Great'), { kind: 'noteOff', owner: 'midi:0:60' })
+  assert.deepEqual(parseMidiMessage([0xb0, 11, 127], 'Great'), { kind: 'swell', value: 1 })
+  assert.deepEqual(parseMidiMessage([0xb0, 1, 100], 'Great'), { kind: 'tremulant', on: true })
+  assert.deepEqual(parseMidiMessage([0xb0, 1, 10], 'Great'), { kind: 'tremulant', on: false })
+  assert.deepEqual(parseMidiMessage([0xb1, 64, 127], 'Great'), { kind: 'sustain', channel: 1, on: true })
+  assert.deepEqual(parseMidiMessage([0xb1, 64, 0], 'Great'), { kind: 'sustain', channel: 1, on: false })
+  assert.deepEqual(parseMidiMessage([0xb0, 123, 0], 'Great'), { kind: 'allNotesOff', prefix: 'midi:0:' })
+  assert.deepEqual(parseMidiMessage([0xc0, 3], 'Great'), { kind: 'preset', index: 3 })
+  assert.equal(parseMidiMessage([0xc0, 6], 'Great'), null)
+  assert.equal(parseMidiMessage([0xf8], 'Great'), null)
 })

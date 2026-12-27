@@ -114,6 +114,7 @@ export function atelier(scene: T.Scene, files: Depot) {
       return texture
     })
     map.colorSpace = T.SRGBColorSpace
+    roughnessMap.format = T.RedFormat
     return { map, normalMap, roughnessMap }
   }
   const stone = scan('grey_plaster_03'),

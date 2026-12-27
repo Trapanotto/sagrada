@@ -3,6 +3,7 @@ import { elevation } from './land'
 
 export type Point = [number, number]
 export type Bounds = [number, number, number, number]
+export type Era = '2026' | 'complete'
 export interface FrontLot {
   a: Point
   b: Point
@@ -30,6 +31,7 @@ export interface Obstacle {
   facade?: Front
   tree?: Tree
   vehicle?: Vehicle
+  era?: Era
 }
 
 // Each building prototype supplies convex footprints in the same local
@@ -90,7 +92,30 @@ export class Ground {
   readonly buildings: Obstacle[] = []
   // The interior route raster only needs the local axis-aligned obstructions.
   readonly walls: Bounds[] = []
+  era: Era = '2026'
+  eraVersion = 0
+  private buildingEra?: Era
+  private wallEras: (Era | undefined)[] = []
   private cells = new Map<number, Obstacle[]>()
+
+  inEra(tag: Era, fn: () => void) {
+    const prev = this.buildingEra
+    this.buildingEra = tag
+    try {
+      fn()
+    } finally {
+      this.buildingEra = prev
+    }
+  }
+  setEra(next: Era) {
+    if (this.era !== next) {
+      this.era = next
+      this.eraVersion++
+    }
+  }
+  activeWalls(): Bounds[] {
+    return this.walls.filter((_, i) => !this.wallEras[i] || this.wallEras[i] === this.era)
+  }
 
   private insert(o: Obstacle) {
     const [l, r, t, b] = o.box
@@ -105,7 +130,8 @@ export class Ground {
   }
   wall(box: Bounds) {
     this.walls.push(box)
-    this.insert({ box })
+    this.wallEras.push(this.buildingEra)
+    this.insert({ box, era: this.buildingEra })
   }
   polygon(outline: Point[], facade?: Front, tree?: Tree, vehicle?: Vehicle) {
     const xs = outline.map((p) => p[0]),
@@ -136,6 +162,7 @@ export class Ground {
       facade,
       tree,
       vehicle,
+      era: this.buildingEra,
     }
     this.insert(obstacle)
     return obstacle
@@ -143,7 +170,8 @@ export class Ground {
   clear(x: number, z: number, gap = 0, ignoreVehicles = false) {
     const list = this.cells.get(key(cell(x), cell(z)))
     if (!list) return true
-    next: for (const { box, planes, vehicle } of list) {
+    next: for (const { box, planes, vehicle, era } of list) {
+      if (era && era !== this.era) continue
       if (ignoreVehicles && vehicle) continue
       if (x <= box[0] - gap || x >= box[1] + gap || z <= box[2] - gap || z >= box[3] + gap) continue
       if (planes)

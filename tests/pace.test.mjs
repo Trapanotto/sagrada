@@ -4,11 +4,15 @@ import assert from 'node:assert/strict'
 
 const vite = await createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
-  server: { middlewareMode: true, hmr: false },
+  server: { middlewareMode: true, hmr: false, ws: false },
   appType: 'custom',
 })
 const { pacemaker } = await vite.ssrLoadModule('/src/pace.ts')
 const { quality, advise } = await vite.ssrLoadModule('/src/quality.ts')
+const { languages, getLang, setLang, dict, tr } = await vite.ssrLoadModule('/src/i18n.ts')
+const { studies, cityStarts } = await vite.ssrLoadModule('/src/route.ts')
+const { sites } = await vite.ssrLoadModule('/src/below.ts')
+const { sunDirection, nightfall } = await vite.ssrLoadModule('/src/daylight.ts')
 await vite.close()
 
 /** A device whose full picture takes `cost` ms, seen for some seconds on a display with 60 beats. */
@@ -70,4 +74,36 @@ test('every device gets a setting that suits it', () => {
   // Without a measurement the name decides, as before.
   assert.equal(device('Mali-G57', NaN, { touch: true }), 'leicht')
   assert.equal(device('NVIDIA GeForce RTX 3080', NaN), 'hoch')
+})
+
+test('i18n defaults to German and covers all stations, tours and UI strings', () => {
+  assert.equal(getLang(), 'de')
+  for (const lang of languages) {
+    setLang(lang, false)
+    const d = dict()
+    assert.equal(d.stations.length, 15, lang)
+    assert.ok(d.stations.every((s) => s.length > 0), lang)
+    assert.equal(d.walks.length, 3, lang)
+    for (const w of d.walks) {
+      assert.ok(w.title && w.description && w.notes.length === 5 && w.notes.every((n) => n.length > 15), lang)
+    }
+    assert.ok(Object.values(d.ui).every((v) => typeof v === 'string' && v.length > 0), lang)
+    if (lang !== 'de') {
+      for (const [, [, [name]]] of Object.entries(studies)) assert.ok(d.labels[name], lang + ' study ' + name)
+      for (const [, [name]] of Object.entries(cityStarts)) assert.ok(d.labels[name], lang + ' city ' + name)
+      for (const [, [name]] of Object.entries(sites)) assert.ok(d.labels[name], lang + ' site ' + name)
+      assert.ok(tr('Harfe', lang).length > 0 && tr('Harfe', lang) !== 'Harfe', lang + ' harp')
+    }
+  }
+  setLang('de', false)
+})
+
+test('seasonal Barcelona sun ephemeris matches solstice elevation and day length', () => {
+  const w = sunDirection(12.5, 'winter')
+  const e = sunDirection(12.5, 'equinox')
+  const s = sunDirection(12.5, 'sommer')
+  for (const v of [w, e, s]) assert.ok(Math.abs(v.length() - 1) < 1e-4)
+  assert.ok(w.y < e.y && e.y < s.y, JSON.stringify([w.y, e.y, s.y]))
+  assert.ok(nightfall(19, 'winter')[0] > 0.9)
+  assert.ok(nightfall(19, 'sommer')[0] < 0.2)
 })

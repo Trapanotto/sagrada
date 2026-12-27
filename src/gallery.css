@@ -1186,3 +1186,80 @@ aside #decks {
   justify-content: center;
   margin: 8px 0;
 }
+#start-lang {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+#start-lang[hidden] {
+  display: none;
+}
+#start-lang button {
+  min-width: 40px;
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  border: var(--line);
+  border-radius: 20px;
+  background: var(--frost);
+}
+#start-lang button[aria-pressed='true'] {
+  color: var(--gold);
+  border-color: var(--gold);
+  background: #ffe8bd25;
+}
+#langs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+#lang {
+  color: inherit;
+  background: #2c2822;
+  border: var(--line);
+  border-radius: 12px;
+  padding: 9px 12px;
+  font: inherit;
+}
+#grid-toggle {
+  width: 100%;
+  min-height: 38px;
+  margin-bottom: 14px;
+  border: var(--line);
+  border-radius: 12px;
+  font-size: 13px;
+}
+#grid-toggle[aria-pressed='true'] {
+  color: var(--gold);
+  border-color: var(--gold);
+  background: #ffe8bd25;
+}
+#sun > .seasons,
+#sun > .era {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: var(--line);
+}
+#sun > .seasons button,
+#sun > .era button {
+  font-size: 12px;
+  min-height: 30px;
+  padding: 0 9px;
+}
+#thirds {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to right, transparent calc(33.333% - 0.5px), #f6dfb955 33.333%, transparent calc(33.333% + 0.5px), transparent calc(66.666% - 0.5px), #f6dfb955 66.666%, transparent calc(66.666% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(33.333% - 0.5px), #f6dfb955 33.333%, transparent calc(33.333% + 0.5px), transparent calc(66.666% - 0.5px), #f6dfb955 66.666%, transparent calc(66.666% + 0.5px));
+}
+#thirds[hidden] {
+  display: none;
+}

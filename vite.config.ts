@@ -1,29 +1,36 @@
-import { rmSync } from 'node:fs'
+import { cpSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 
-/** The visit downloads public/pack. Leave the originals it was made from out of the build. */
-function withoutOriginals(): Plugin {
+/** Copy only what the visit downloads, leaving source scans and Blender exports out of the build. */
+function copyRuntimeAssets(): Plugin {
+  let root = ''
   let out = ''
   return {
-    name: 'without-originals',
+    name: 'copy-runtime-assets',
     apply: 'build',
     configResolved(config) {
+      root = config.root
       out = resolve(config.root, config.build.outDir)
     },
     closeBundle() {
-      rmSync(join(out, 'materials'), { recursive: true, force: true })
-      for (const name of ['fronts', 'familia', 'portal']) rmSync(join(out, 'atelier', name + '.sgz'), { force: true })
+      const pub = join(root, 'public')
+      for (const dir of ['bereiche', 'pack', 'walks'])
+        cpSync(join(pub, dir), join(out, dir), { recursive: true })
+      mkdirSync(join(out, 'atelier'), { recursive: true })
+      for (const name of ['indirect.sgz', 'portraits.sgz'])
+        cpSync(join(pub, 'atelier', name), join(out, 'atelier', name))
     },
   }
 }
 
 export default defineConfig({
   base: './',
-  plugins: [withoutOriginals()],
+  plugins: [copyRuntimeAssets()],
   worker: { format: 'es' },
   build: {
     target: 'es2022',
+    copyPublicDir: false,
     // Keep the shared geometry library cacheable across scene changes.
     rollupOptions: { output: { manualChunks: { three: ['three'] } } },
   },

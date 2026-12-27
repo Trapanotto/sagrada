@@ -7,7 +7,7 @@ const strokes: Record<string, string> = {
   E: '46 06 00 40|03 33', F: '46 06 00|03 33', G: '45 36 16 05 01 10 40 43 23', H: '00 06|40 46|03 43', I: '20 26',
   J: '36 31 20 10 01', K: '06 00|46 03 40', L: '06 00 40', M: '00 06 23 46 40', N: '00 06 40 46', O: '10 01 05 16 36 45 41 30 10',
   P: '00 06 36 45 44 33 03', Q: '10 01 05 16 36 45 41 30 10|22 40', R: '00 06 36 45 44 33 03|23 40',
-  S: '45 36 16 05 04 13 33 42 41 30 10 01', T: '06 46|26 20', U: '06 01 10 30 41 46', V: '06 20 46', X: '00 46|06 40',
+  S: '45 36 16 05 04 13 33 42 41 30 10 01', T: '06 46|26 20', U: '06 01 10 30 41 46', V: '06 20 46', W: '06 10 23 30 46', X: '00 46|06 40',
   Y: '06 23 46|23 20', Z: '06 46 00 40', Ö: '10 01 04 15 35 44 41 30 10|16 17|36 37',
   2: '05 16 36 45 44 00 40', 4: '30 36 02 42', 6: '45 36 16 05 01 10 30 41 42 33 13 02', 1: '15 26 20|10 30',
   8: '13 04 05 16 36 45 44 33 13 02 01 10 30 41 42 33',
@@ -37,6 +37,10 @@ export function engrave(out: Masonry, word: string, x: number, y: number, h: num
   const w = h * 0.52,
     half = h * weight
   for (const letter of word) {
+    if (letter === ' ') {
+      x += w * 0.6
+      continue
+    }
     const narrow = letter === 'I'
     for (const line of lines[letter] ?? [])
       for (let i = 0; i + 1 < line.length; i++) {
@@ -57,4 +61,4 @@ export function engrave(out: Masonry, word: string, x: number, y: number, h: num
   return x
 }
 export const wordWidth = (word: string, h: number) =>
-  [...word].reduce((s, c) => s + (c === 'I' ? 0.38 : 1) * h * 0.52 + h * 0.24, 0)
+  [...word].reduce((s, c) => s + (c === ' ' ? 0.6 * h * 0.52 : (c === 'I' ? 0.38 : 1) * h * 0.52 + h * 0.24), 0)

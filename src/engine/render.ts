@@ -24,7 +24,8 @@ import {
   type Scene,
 } from 'three'
 import { pacemaker } from '../pace'
-import { nightfall, sunDirection, windowGLSL } from '../daylight'
+import { nightfall, sunDirection, windowGLSL, type Season } from '../daylight'
+import type { Era } from '../ground'
 import type { Palette } from '../atelier'
 import { program, framebuffer, geometryStore, stride, textures, type Lens } from './device'
 import vertex from './architecture.vert?raw'
@@ -321,6 +322,7 @@ export function engine(
   const lifts = elevators()
   const keys = consoleAction()
   const subterranean = lowerWorld()
+  store.ride([...lifts.parts, ...keys.parts, ...subterranean.moving])
   const cells = [...(scene.children as InstancedMesh[]), ...lifts.parts, ...keys.parts, ...horizon(ground, m.street)]
   const layers = ground
     ? [
@@ -347,7 +349,11 @@ export function engine(
   const grove = layers.flatMap((l) => ('grove' in l ? [l.grove] : []))[0]
   const cards = grove && portraits(gl, grove.sitters, grove.views, ...grove.size)
   const details = layers.flatMap((l) => l.meshes)
-  const permanent = cells.length
+  let permanent = cells.length
+  let era: Era = '2026'
+  let season: Season = 'rundgang'
+  let gloryMounted = false
+  let gloryPromise: Promise<void> | undefined
   cells.push(...details)
   // Keep the fine shadow caster even if the initial view opens on the other side of town.
   const sculpture = cells.find((mesh) => mesh.material === m.familia)!
@@ -419,6 +425,7 @@ export function engine(
       const mesh = cells[i]
       // Cards would turn to the visitor instead of the sun. They stand beyond the shadows anyway.
       if (!mesh.count || mesh.material === grove?.material) continue
+      if (mesh.userData.era && mesh.userData.era !== era) continue
       const { name } = mesh.material as MeshStandardMaterial
       if (cascade === 'skyline' || cascade === 'roof') {
         if (name !== 'neighbourhood' && name !== 'skyline') continue
@@ -518,10 +525,10 @@ export function engine(
       const mat = mesh.material as MeshStandardMaterial
       known =
         mat.alphaTest > 0 ||
-        mesh.instanceMatrix.usage === DynamicDrawUsage ||
-        sways(mat) > 0 ||
+        sways(mat) !== 0 ||
+        finish(mat) === styles.STREETDETAIL ||
         (family.get(finish(mat))! >= firstOfCity && gives(mesh)) ||
-        opened(mesh)
+        (!store.isStreamed(mesh) && !store.isRide(mesh) && opened(mesh))
       pierce.set(mesh, known)
     }
     return known
@@ -632,6 +639,7 @@ export function engine(
     for (let i = 0; !underground && i < (streetLevel ? cells.length : permanent); i++) {
       const mesh = cells[i]
       if (!mesh.count) continue
+      if (mesh.userData.era && mesh.userData.era !== era) continue
       if (low && blocks.has(mesh) && (reflected || (quality.thrifty && mesh.boundingSphere!.distanceToPoint(eye) > 1500))) continue
       if (!store.inside(mesh.boundingSphere!) || screen?.(mesh.boundingSphere!)) continue
       if (cull && mesh.instanceMatrix.usage !== DynamicDrawUsage) {
@@ -642,7 +650,7 @@ export function engine(
     }
     if (!reflected && eye.x > -360 && eye.x < 500 && eye.z > -440 && eye.z < 300) {
       const nearStairs = Math.hypot(Math.abs(eye.x) - 21, eye.z + 81.8) < 12
-      for (const mesh of eye.y < 1 || nearStairs ? subterranean.parts : subterranean.entrances)
+      for (const mesh of eye.y < 1 || nearStairs ? subterranean.parts() : subterranean.entrances)
         if (mesh.count && frustum.intersectsObject(mesh)) collect(mesh)
     }
     for (const bucket of store.upload())
@@ -762,7 +770,7 @@ export function engine(
     for (const bucket of batches.flat()) {
       const mat = bucket.mesh.material as MeshStandardMaterial
       const water = mat.name === 'lake'
-      if (!water && !bucket.moving) continue
+      if (!water && !store.moved(bucket.mesh)) continue
       trace.int('water', Number(water))
       trace.float('cut', mat.alphaTest)
       trace.sampler('surface', 0, tex(mat.alphaTest ? mat.map : null))
@@ -887,7 +895,6 @@ export function engine(
   let gathered = 1
   let elapsed = 0,
     riding = false
-  store.ride([...lifts.parts, ...keys.parts, ...subterranean.parts.filter((p) => p.instanceMatrix.usage === DynamicDrawUsage)])
   const floorBounds = [
     new Box3(new Vector3(-22.52, -0.16, -90), new Vector3(22.52, 0.025, 0)),
     new Box3(new Vector3(-30, -0.16, -75), new Vector3(30, 0.025, -45)),
@@ -970,22 +977,39 @@ export function engine(
     return true
   }
   /** Light for a new hour. In portions, so that the loading bar can move in between. */
-  function* relight() {
+  function* relight(defer = false) {
     if (!needsSun) return
     // The sky comes first: reading it back would otherwise wait for all the shadows.
-    heaven.bake(() => paintSky(new Matrix4(), camera.position, true), fullscreen)
+    heaven.bake(() => paintSky(new Matrix4(), camera.position, true), fullscreen, defer)
     yield
     const elsewhere = recentred()
     skylineMatrix = shadowMap('skyline')
     yield
-    if (!roofMatrix || elsewhere) roofMatrix = shadowMap('roof')
+    if (!roofMatrix || elsewhere) {
+      roofMatrix = shadowMap('roof')
+      if (defer) yield
+    }
     districtMatrix = shadowMap('city')
     yield
     sunMatrix = shadowMap('basilica')
     yield
     roomMatrix = shadowMap('windows')
-    needsSun = false
-    relit = true
+    if (defer) {
+      yield
+      detailMatrix = shadowMap('entrance')
+      yield
+      if (localShadow) {
+        streetCenter.set(camera.position.x, elevation(camera.position.x, camera.position.z) + 11, camera.position.z)
+        nicheMatrix = shadowMap('street')
+      } else {
+        nicheMatrix = shadowMap('sculpture')
+      }
+      needsSun = false
+      relit = false
+    } else {
+      needsSun = false
+      relit = true
+    }
     yield
   }
   /** A single still sample. Repeated calls with a rising index refine the same view. */
@@ -999,13 +1023,14 @@ export function engine(
     compose((++tick % (share() < 0.99 ? 16 : 8)) + 1, true, true)
   }
   function compose(sample: number, clipWalls: boolean, moving: boolean) {
+    heaven.poll()
     if (gliding !== undefined && moving) {
       // One shadow map a frame keeps a day in fast motion smooth.
       if (!flow) {
         setClock(gliding)
         stale = false
         gliding = undefined
-        flow = relight()
+        flow = relight(true)
       }
     }
     if (flow && moving) {
@@ -1290,8 +1315,8 @@ export function engine(
   }
   function setClock(hour: number) {
     m.time.value = hour
-    direction.copy(sunDirection(hour))
-    ;[night, power] = nightfall(hour)
+    direction.copy(sunDirection(hour, season))
+    ;[night, power] = nightfall(hour, season)
     needsSun = true
     // Thin twigs would keep the light of the old hour for a while.
     stale = true
@@ -1345,6 +1370,44 @@ export function engine(
     /** Keys and stops of the organ. */
     organ: keys,
     setLowerLift: subterranean.setLowerLift,
+    warmUnderground: subterranean.warm,
+    setSeason(next: Season) {
+      if (season === next) return
+      season = next
+      setClock(m.time.value)
+      if (night > 0 && !nocturne) {
+        night = 0
+        void prepareNight().then(() => {
+          setClock(m.time.value)
+          changed()
+        })
+      }
+      changed()
+    },
+    setEra(next: Era) {
+      era = next
+      ground?.setEra(next)
+      if (next === 'complete' && !gloryMounted) {
+        gloryPromise ??= import('../glory').then(({ buildGlory }) => {
+          if (gloryMounted) return
+          gloryMounted = true
+          const added = buildGlory(m, ground)
+          cells.splice(permanent, 0, ...added)
+          permanent += added.length
+          void store.prepare(added)
+          needsSun = true
+          relit = true
+          stale = true
+          walls.forget()
+          changed()
+        })
+      }
+      needsSun = true
+      relit = true
+      stale = true
+      walls.forget()
+      changed()
+    },
     resize,
     /** Enough for a still picture without visible steps. */
     samples: 16,

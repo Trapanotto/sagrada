@@ -2,25 +2,80 @@ import * as T from 'three'
 
 const { smoothstep } = T.MathUtils
 const moonrise = 19.1
-/** How far the night has come, and the strength of the sun, or later the moon. */
-export const nightfall = (hour: number): [night: number, power: number] => [
-  smoothstep(hour, 18, 20.25),
-  hour < moonrise ? 1 - smoothstep(hour, 18, 19) : 0.035 * smoothstep(hour, moonrise + 0.1, 20.5),
-]
 
-// A composed solar arc for this model. Coordinates are shared with the two shadow cameras.
-export function sunDirection(hour: number) {
-  if (hour > moonrise) {
-    // The moon climbs over the roofs beyond the pond and moves south.
-    const t = (hour - moonrise) / (24 - moonrise)
-    const height = 0.42 + 0.42 * t,
-      turn = -0.62 + 0.95 * t
-    return new T.Vector3(
-      Math.cos(height) * Math.cos(turn),
-      Math.sin(height),
-      Math.cos(height) * Math.sin(turn),
-    )
+export const seasons = ['rundgang', 'winter', 'equinox', 'sommer'] as const
+export type Season = (typeof seasons)[number]
+
+const LAT = (41.4036 * Math.PI) / 180
+const DECLINATION: Record<Exclude<Season, 'rundgang'>, number> = {
+  winter: (-23.44 * Math.PI) / 180,
+  equinox: 0,
+  sommer: (23.44 * Math.PI) / 180,
+}
+
+function solarParams(hour: number, season: Exclude<Season, 'rundgang'>) {
+  const dec = DECLINATION[season]
+  const cosH0 = Math.max(-1, Math.min(1, -Math.tan(LAT) * Math.tan(dec)))
+  const sunset = 12.5 + (Math.acos(cosH0) * 12) / Math.PI
+  const sunrise = 12.5 - (Math.acos(cosH0) * 12) / Math.PI
+  const H = ((hour - 12.5) * 15 * Math.PI) / 180
+  const sinAlt = Math.sin(LAT) * Math.sin(dec) + Math.cos(LAT) * Math.cos(dec) * Math.cos(H)
+  const alt = Math.asin(Math.max(-1, Math.min(1, sinAlt)))
+  return { dec, sunset, sunrise, H, sinAlt, alt }
+}
+
+function moonVector(hour: number, start: number) {
+  const t = Math.max(0, Math.min(1, (hour - start) / Math.max(1, 24 - start)))
+  const height = 0.42 + 0.42 * t,
+    turn = -0.62 + 0.95 * t
+  return new T.Vector3(
+    Math.cos(height) * Math.cos(turn),
+    Math.sin(height),
+    Math.cos(height) * Math.sin(turn),
+  )
+}
+
+/** How far the night has come, and the strength of the sun, or later the moon. */
+export function nightfall(hour: number, season: Season = 'rundgang'): [night: number, power: number] {
+  if (season === 'rundgang') {
+    return [
+      smoothstep(hour, 18, 20.25),
+      hour < moonrise ? 1 - smoothstep(hour, 18, 19) : 0.035 * smoothstep(hour, moonrise + 0.1, 20.5),
+    ]
   }
+  const { sunset, sunrise } = solarParams(hour, season)
+  const nightStart = sunset - 0.35
+  const nightEnd = sunset + 1.5
+  const moonStart = sunset + 0.75
+  const evening = smoothstep(hour, nightStart, nightEnd)
+  const morning = 1 - smoothstep(hour, sunrise - 0.8, sunrise + 0.5)
+  const night = Math.max(evening, morning)
+  const sunPower =
+    hour < sunrise
+      ? smoothstep(hour, sunrise - 0.6, sunrise + 0.4)
+      : hour < moonStart
+        ? 1 - smoothstep(hour, nightStart, sunset + 0.5)
+        : 0.035 * smoothstep(hour, moonStart + 0.1, moonStart + 1.2)
+  return [night, sunPower]
+}
+
+// A composed solar arc by default, or Barcelona (41.4° N) seasonal ephemeris.
+export function sunDirection(hour: number, season: Season = 'rundgang') {
+  if (season !== 'rundgang') {
+    const { dec, sunset, H, sinAlt, alt } = solarParams(hour, season)
+    if (hour > sunset + 0.9) return moonVector(hour, sunset + 0.9)
+    const cosAz = Math.max(
+      -1,
+      Math.min(1, (Math.sin(dec) - Math.sin(LAT) * sinAlt) / Math.max(1e-5, Math.cos(LAT) * Math.cos(alt))),
+    )
+    const az = H > 0 ? Math.PI * 2 - Math.acos(cosAz) : Math.acos(cosAz)
+    // Rotate into model axes: Apse (-Z) = NW (315°), Nativity (+X) = NE (45°), Glory (+Z) = SE (135°).
+    const angleFromPlusX = az - Math.PI / 4
+    const clampedAlt = Math.max(0.02, alt)
+    const horiz = Math.cos(clampedAlt)
+    return new T.Vector3(horiz * Math.cos(angleFromPlusX), Math.sin(clampedAlt), horiz * Math.sin(angleFromPlusX))
+  }
+  if (hour > moonrise) return moonVector(hour, moonrise)
   const d = hour - 12
   // Swing over the south portico at noon. Interpolate angles so the sun
   // keeps moving west even while crossing the roof line.

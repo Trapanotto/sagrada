@@ -5,7 +5,6 @@ import { levels, galleryCentre, galleryWidth } from './levels'
 import * as T from 'three'
 import { Fabric, vec, sweep, circle, closedStone, type XYZ } from './fabric'
 import type { Palette } from './atelier'
-import { corpus } from './corpus'
 import { piece } from './pieces'
 import { infill } from './infill'
 
@@ -379,5 +378,5 @@ function altar(f: Fabric, m: Palette) {
 }
 /** Comes from the workshop, so it waits for the other sculptures. */
 export function crucifix(f: Fabric, m: Palette) {
-  f.add(m.corpus, piece('corpus/', corpus), [0, 0, 0])
+  f.add(m.corpus, piece<T.BufferGeometry>('corpus/'), [0, 0, 0])
 }

@@ -219,3 +219,7 @@ main.quiet:has(#organ:not([hidden])) {
     height: 70px;
   }
 }
+#organ .midi {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}

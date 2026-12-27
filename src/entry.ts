@@ -1,12 +1,11 @@
 import { Escort } from './escort'
-import type { XYZ } from './fabric'
 import { directory } from './directory'
 import { mouseLook } from './look'
 import { journey, tower, destinations, type Destination } from './directions'
 import { porch } from './crust'
 import { liftX, liftZ, stairTrack } from './ascent'
 import { acoustics } from './sound'
-import { Gait, enclosure } from './footfall'
+import { Gait } from './footfall'
 import { approach, firstLens, viewpoints } from './approach'
 import { walks, type Walk } from './walks'
 import * as T from 'three'
@@ -18,12 +17,17 @@ import { engine, preparePrograms } from './engine/render'
 import { bridge, floorBelow, gallery, landing, offRailing, upperStep } from './levels'
 import { elevation, onLand } from './land'
 import { atlas, minimap } from './atlas'
-import { lowerGoals, sites, lowerLanding, belowName, shafts, portalZ } from './below'
+import { lowerGoals, sites, lowerLanding, belowName, portalZ } from './below'
 import { landingPoint, streetHeading } from './teleport'
-import type { Organist } from './organ/play'
 import { desk, seat } from './organ/layout'
 import { natural, widest } from './approach'
 import { route, beyond, free, leap, slide, studies, cityStarts, minFov } from './route'
+import { createLowerLift } from './lowerLift'
+import { createOrganSeat } from './organSeat'
+import { createPhotographer } from './photograph'
+import type { Season } from './daylight'
+import type { Era } from './ground'
+import { dict, getLang, onLangChange, setLang, stationTitle, tr, uiText, type Lang } from './i18n'
 const ui = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
 const bar = ui('#progress')
 const status = ui('aside p')
@@ -40,7 +44,7 @@ async function open() {
   // The graphics driver compiles while the scans load and the building goes up.
   const programs = preparePrograms(canvas)
   const { scene, palette, fabric, field, refine, close } = await site(loading)
-  status.textContent = 'Licht und Schatten werden berechnet'
+  status.textContent = uiText().curtainLight
   loading.built(0.7)
   await breathe()
   const pipeline = engine(canvas, scene, camera, palette, field, fabric.bounds, programs)
@@ -50,7 +54,7 @@ async function open() {
     index = 0,
     fly = false
   const sound = ui<HTMLButtonElement>('#sound')
-  const audio = acoustics(sound, camera)
+  const audio = acoustics(sound, camera, (on) => (on ? uiText().soundOffTitle : uiText().soundTitle))
   const gait = new Gait()
   const keys = new Set<string>()
   const dialog = ui<HTMLDialogElement>('dialog')
@@ -61,23 +65,27 @@ async function open() {
   const back = ui<HTMLButtonElement>('#back')
   const next = ui<HTMLButtonElement>('#next')
   function showStop() {
+    const u = uiText()
     const end = !!walk && stop === walk.stops.length - 1
-    ui('#number').textContent = walk
-      ? walk.title + '  /  ' + (stop + 1) + ' von ' + walk.stops.length
+    const walkIdx = walk ? walks.indexOf(walk) : -1
+    const walkData = walkIdx >= 0 ? dict().walks[walkIdx] : undefined
+    ui('#number').textContent = walk && walkData
+      ? walkData.title + '  /  ' + (stop + 1) + ' ' + u.of + ' ' + walk.stops.length
       : index === beyond
-        ? 'Freie Erkundung'
-        : 'Standpunkt ' + String(index + 1 - Number(index > beyond)).padStart(2, '0') + ' / ' + (route.length - 1)
+        ? u.freeExplore
+        : u.standpoint + ' ' + String(index + 1 - Number(index > beyond)).padStart(2, '0') + ' / ' + (route.length - 1)
     ui('#leave').hidden = !walk
     ui('#observation').hidden = !walk
     controls.classList.toggle('walking', !!walk)
-    if (walk) {
-      ui('#observation p').textContent = walk.stops[stop].note
+    if (walk && walkData) {
+      ui('#observation p').textContent = walkData.notes[stop]
       ui('#steps').replaceChildren(
         ...walk.stops.map((station, i) => {
           const b = document.createElement('button')
           b.setAttribute('aria-current', String(i === stop))
-          b.setAttribute('aria-label', route[station.place][0])
-          b.title = route[station.place][0]
+          const name = stationTitle(station.place)
+          b.setAttribute('aria-label', name)
+          b.title = name
           b.onclick = () => goToStop(i)
           return b
         }),
@@ -85,8 +93,8 @@ async function open() {
     }
     back.disabled = !!walk && stop === 0
     next.classList.toggle('finish', !!end)
-    next.textContent = end ? 'Fertig ✓' : '→'
-    next.setAttribute('aria-label', end ? 'Rundgang abschließen' : 'Nächster Ort')
+    next.textContent = end ? u.finish : '→'
+    next.setAttribute('aria-label', end ? u.finishAria : u.nextAria)
   }
   let timeout = 0
   function wake() {
@@ -97,53 +105,32 @@ async function open() {
     if (!ui('aside').hidden) return
     timeout = window.setTimeout(() => controls.classList.add('quiet'), walk ? 12500 : 5200)
   }
-  for (const event of ['pointermove', 'keydown', 'focusin', 'click']) addEventListener(event, wake)
+  for (const event of ['pointermove', 'keydown', 'focusin', 'click'])
+    addEventListener(event, () => {
+      if (seen.rest > 45) {
+        seen.rest = 0
+        dirty = true
+      }
+      wake()
+    })
   wake()
   const p = camera.position
   let streetStart = ''
   const landingHint = ui('#landing-hint')
   let landingTimer = 0
   let level = 0
-  let carriage:
-    | { id: number; start: number; end: number; time: number; paused: boolean; from: XYZ }
-    | undefined
-  const shaftHere = () =>
-    shafts.findIndex(
-      ([x, z, h]) =>
-        (level === 0 || level === h) && Math.abs(p.x - x) < 1.47 && p.z - z > 1.52 && p.z - z < 4.78,
-    )
-  function rideDown(dt: number) {
-    if (!carriage || carriage.paused || dialog.open) return
-    const trip = carriage
-    const [x, z] = shafts[trip.id]
-    const t = (trip.time += dt * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2 : 1))
-    const ease = (a: number, b: number) => {
-      const u = Math.max(0, Math.min(1, (t - a) / (b - a)))
-      return u * u * (3 - 2 * u)
-    }
-    const travel = 3 + Math.abs(trip.end - trip.start) / 2.7
-    const door =
-      ease(0.38, 1) - ease(2.26, 2.93) + ease(travel, travel + 0.65) - ease(travel + 1.96, travel + 2.62)
-    level = trip.start + (trip.end - trip.start) * ease(3, travel)
-    const approach = ease(0, 0.54),
-      enter = ease(1, 2.21),
-      leave = ease(travel + 0.69, travel + 1.91)
-    p.set(
-      trip.from[0] + (x - trip.from[0]) * approach,
-      1.67 + level,
-      trip.from[2] + (z + 2.46 - trip.from[2]) * approach - 2.46 * (enter - leave),
-    )
-    if (!look.locked) camera.rotation.set(-0.07, Math.PI * ease(2.21, 3.95), 0, 'YXZ')
-    pipeline.setLowerLift(trip.id, level, door)
-    dirty = true
-    if (t >= travel + 2.62) {
-      carriage = undefined
-      pipeline.setLowerLift(-1, 0, 0)
+  const lowerLift = createLowerLift({
+    camera,
+    dialog,
+    setLowerLift: pipeline.setLowerLift,
+    onDirty: () => (dirty = true),
+    onArrive(x, z, next) {
+      level = next
       keys.clear()
-      markLocation(level < 0 ? belowName(p.x, p.z, level) : outdoors())
-      ui('#number').textContent = level < 0 ? 'Untergeschoss · ' + level + ' m' : 'Freie Erkundung'
-    }
-  }
+      markLocation(level < 0 ? belowName(x, z, level) : outdoors())
+      ui('#number').textContent = level < 0 ? uiText().underground + ' · ' + level + ' m' : uiText().freeExplore
+    },
+  })
   const setFlight = (flight: boolean, falling = false) => {
     landingHint.hidden = true
     // Taking off in the middle of a fall starts from there.
@@ -156,7 +143,7 @@ async function open() {
       p.y = level + 1.67 + elevation(p.x, p.z)
       if (falling) gait.drop(height - p.y)
     }
-    ui('#mode span').textContent = fly ? 'Fliegen' : 'Gehen'
+    ui('#mode span').textContent = fly ? uiText().flyMode : uiText().walkMode
     ui('#mode').title = fly ? 'Leertaste steigt · Strg sinkt · F lässt dich fallen' : 'Fliegen (F) · Leertaste springt'
     ui('#mode').setAttribute('aria-label', 'Flugmodus')
     ui('#mode').setAttribute('aria-pressed', String(fly))
@@ -173,7 +160,7 @@ async function open() {
   function takeControl() {
     if (guided) {
       arrival.classList.remove('travelling')
-      enter.innerHTML = 'Hineingehen <span aria-hidden="true">↑</span>'
+      enter.innerHTML = uiText().enter + ' <span aria-hidden="true">↑</span>'
     }
     guided = false
     frameApproach = false
@@ -195,8 +182,12 @@ async function open() {
     camera.updateProjectionMatrix()
   }
   const outdoors = () => (Math.max(Math.abs(p.x), Math.abs(p.z + 45)) < 130 ? 'Rund um die Basilika' : 'Unterwegs')
-  function markLocation(title: string) {
-    ui('h1').textContent = title
+  let currentRawTitle = route[0][0]
+  let currentStation = 0
+  function markLocation(title: string, station = -1) {
+    currentRawTitle = title
+    currentStation = station
+    ui('h1').textContent = station >= 0 ? stationTitle(station) : tr(title)
     showStop()
     document
       .querySelectorAll('#links [data-index]')
@@ -225,127 +216,73 @@ async function open() {
   // Fingers do not need the name of a key.
   const hint = (text: string) => (touch ? text.replace(/\s*·\s*E$/, '') : text)
   // The organ in the presbytery. Its sound is only fetched when somebody sits down.
-  let organ: Organist | undefined
-  let bench: Promise<unknown> | undefined
-  let before: { at: XYZ; yaw: number; pitch: number; fov: number } | undefined
-  const byOrgan = () =>
-    !fly && !walk && !guided && !escort && level === 0 && !organ?.seated && Math.abs(p.x - desk.x) < 2.6 && Math.abs(p.z - desk.z - 1.2) < 2.1
-  const player = () =>
-    (bench ??= import('./organ/play').then(({ organist }) => {
-      organ = organist(canvas, camera, pipeline.organ, () => (dirty = true), (dx, dy) => rotate(dx * 0.0021, dy * 0.0021))
-      organ.quit.onclick = () => rise()
-    }))
-  // The toccata greets everybody who comes in, until somebody stops it.
-  let inside = false,
-    unwanted = false
-  function welcome() {
-    if (!curtain.hidden) return
-    const share = level < 0 ? 0 : enclosure(p.x, p.y + (fly ? 0 : gait.lift), p.z)
-    if (inside ? share > 0.05 : share < 0.7) return
-    inside = !inside
-    if (!inside || unwanted || organ?.playing || organ?.seated) return
-    void player().then(
-      () => {
-        if (inside && !organ!.seated) organ!.greet()
-        dirty = true
-      },
-      (error) => {
-        bench = undefined
-        console.warn(error)
-      },
-    )
-  }
-  function sit() {
-    const from = p.clone()
-    // At the keys the visitor plays.
-    if (organ?.greeting) organ.stop()
-    void player().then(
-      () => {
-        // Whoever has moved on while the sound was loading stays there.
-        if (organ!.seated || p.distanceTo(from) > 2) return
-        look.release()
-        takeControl()
-        keys.clear()
-        showTime(false)
-        before = { at: p.toArray(), yaw: camera.rotation.y, pitch: camera.rotation.x, fov: camera.fov }
-        p.set(seat.x, seat.y, seat.z)
-        camera.rotation.set(-0.4, 0, 0, 'YXZ')
-        camera.fov = innerWidth < innerHeight ? 74 : 62
-        camera.updateProjectionMatrix()
-        markLocation('Orgel')
-        passage.hidden = true
-        ui('main').hidden = false
-        organ!.sit()
-        canvas.focus()
-        dirty = true
-      },
-      (error) => {
-        bench = undefined
-        console.warn(error)
-      },
-    )
-  }
-  function rise(back = true) {
-    if (!organ?.seated) return
-    organ.rise()
-    if (back && before) {
-      p.set(...before.at)
-      camera.rotation.set(before.pitch, before.yaw, 0, 'YXZ')
-      camera.fov = before.fov
-      camera.updateProjectionMatrix()
-    }
-    before = undefined
-    dirty = true
-    canvas.focus()
-  }
+  const organSeat = createOrganSeat({
+    canvas,
+    camera,
+    consoleAction: pipeline.organ,
+    curtain: ui('aside'),
+    main: ui('main'),
+    passage,
+    onDirty: () => (dirty = true),
+    rotate: (yaw, pitch) => rotate(yaw, pitch),
+    onSitPrepare() {
+      look.release()
+      takeControl()
+      keys.clear()
+      showTime(false)
+    },
+    onMarkOrgan: () => markLocation('Orgel'),
+    getState: () => ({ fly, walk: !!walk, guided, escorting: !!escort, level, lift: gait.lift }),
+  })
   function showPassage() {
+    const organ = organSeat.organ
     if (organ?.seated) {
       // A jump by menu or link leaves the bench behind.
-      if (Math.hypot(p.x - seat.x, p.y - seat.y, p.z - seat.z) > 0.01) rise(false)
+      if (Math.hypot(p.x - seat.x, p.y - seat.y, p.z - seat.z) > 0.01) organSeat.rise(false)
       else return
     }
-    if (!carriage && !escort && (byOrgan() || (organ?.playing && !nearby()))) {
+    const u = uiText()
+    if (!lowerLift.active && !escort && (organSeat.byOrgan() || (organ?.playing && !nearby()))) {
       passage.hidden = false
-      passage.textContent = hint(byOrgan() ? 'Orgel spielen  ·  E' : '♪ ' + organ!.title + '  ·  Stopp')
+      passage.textContent = hint(
+        organSeat.byOrgan() ? u.playOrgan + '  ·  E' : '♪ ' + organ!.title + '  ·  ' + u.stop,
+      )
       return
     }
-    const lift = shaftHere()
-    if (carriage || (!escort && !fly && lift >= 0)) {
+    const lift = lowerLift.shaftHere(level)
+    if (lowerLift.active || (!escort && !fly && lift >= 0)) {
       passage.hidden = false
-      const text = carriage
-        ? carriage.paused
-          ? 'Weiterfahren · E'
-          : 'Aufzug   ' + Math.round(level) + ' m   ·   Pause'
+      const text = lowerLift.active
+        ? lowerLift.paused
+          ? u.continueRide + ' · E'
+          : u.liftUp60.split('↑')[0].trim() + '   ' + Math.round(level) + ' m   ·   ' + u.pause
         : level < 0
-          ? 'Aufzug ↑ Oberfläche · E'
+          ? u.liftUpSurface + ' · E'
           : lift === 2
-            ? 'Aufzug ↓ Metro · E'
-            : 'Aufzug ↓ Krypta und Museum · E'
+            ? u.liftDownMetro + ' · E'
+            : u.liftDownCrypt + ' · E'
       passage.textContent = hint(text)
       return
     }
     const offer = escort ? undefined : nearby()
     const label = hint(escort?.riding
       ? escort.paused
-        ? 'Weiterfahren · E'
-        : 'Aufzug ↑  ' + Math.round(level) + ' m  ·  Pause'
+        ? u.continueRide + ' · E'
+        : u.liftUp60.split('60')[0].trim() + '  ' + Math.round(level) + ' m  ·  ' + u.pause
       : escort
-        ? (escort.stairs ? 'Treppe' : 'Zu Fuß') + ' · ' + goal!.name + '  ·  Stopp'
+        ? (escort.stairs ? u.stairs : u.onFootShort) + ' · ' + tr(goal!.name) + '  ·  ' + u.stop
         : offer
           ? (Math.abs(p.x) > 23 && level > 0
-              ? 'Abstieg ins Querschiff'
+              ? u.descentTransept
               : offer.height === bridge
-                ? 'Aufzug ↑ 60 m'
-                : offer.name) + '  ·  E'
+                ? u.liftUp60
+                : tr(offer.name)) + '  ·  E'
           : '')
     if (passage.hidden !== !label) passage.hidden = !label
     if (label && passage.textContent !== label) passage.textContent = label
   }
   function halt() {
-    if (carriage) {
-      carriage = undefined
-      pipeline.setLowerLift(-1, 0, 0)
-    }
+    lowerLift.halt()
     if (escort && goal) {
       markLocation(level > 0 ? (Math.abs(p.x) > 23 ? 'Glockenturm' : 'Wendeltreppe') : 'Freie Erkundung')
     }
@@ -357,12 +294,11 @@ async function open() {
     passage.hidden = true
   }
   function guideTo(dest: Destination) {
-    if (fly || escort?.riding || carriage) return
+    if (fly || escort?.riding || lowerLift.active) return
     const legs = journey([p.x, p.z], level, dest, fabric.bounds)
     if (!legs) {
       panel('foot')
-      ui('#explain').textContent =
-        'Hier ist zu wenig Platz für die Wegführung. Geh ein paar Schritte vom Rand weg und wähle das Ziel erneut.'
+      ui('#explain').textContent = uiText().footNoRoom
       return
     }
     takeControl()
@@ -375,30 +311,20 @@ async function open() {
     goal = dest
     escort = new Escort(legs, pipeline.setLift)
     markLocation(dest.name)
-    ui('#number').textContent = 'Unterwegs zu Fuß'
+    ui('#number').textContent = uiText().onFootSub
     showPassage()
     dirty = true
   }
   function action() {
-    const id = shaftHere()
-    if (!carriage && !escort && byOrgan()) return sit()
-    if (!carriage && !escort && organ?.playing && !nearby() && id < 0) {
-      unwanted = true
-      organ.stop()
-    }
-    else if (carriage) carriage.paused = !carriage.paused
+    const id = lowerLift.shaftHere(level)
+    if (!lowerLift.active && !escort && organSeat.byOrgan()) return organSeat.sit()
+    if (!lowerLift.active && !escort && organSeat.organ?.playing && !nearby() && id < 0) {
+      organSeat.decline()
+    } else if (lowerLift.active) lowerLift.togglePause()
     else if (id >= 0 && !escort && !fly) {
       keys.clear()
       takeControl()
-      carriage = {
-        id,
-        start: level,
-        end: level === 0 ? shafts[id][2] : 0,
-        time: 0,
-        paused: false,
-        from: p.toArray(),
-      }
-      dirty = true
+      lowerLift.start(id, level)
     } else if (escort?.riding) escort.paused = !escort.paused
     else if (escort) halt()
     else {
@@ -411,12 +337,13 @@ async function open() {
   passage.onclick = action
   ui('#all').onclick = () => panel()
   ui('#onfoot').onclick = ui('#directions').onclick = () => panel('foot')
-  for (const d of [...destinations, ...lowerGoals.filter((d) => d.street !== '#eixamplemetro')]) {
+  const targetButtons = [...destinations, ...lowerGoals.filter((d) => d.street !== '#eixamplemetro')].map((d) => {
     const b = document.createElement('button')
-    b.textContent = d.name
+    b.textContent = tr(d.name)
     b.onclick = () => guideTo(d)
     ui('#targets').append(b)
-  }
+    return { b, d }
+  })
 
   const distances = [ui('#street'), ui('#group'), ui('#closeup')]
   const groups = [ui('#hope'), ui('#birth'), ui('#faith')]
@@ -474,7 +401,8 @@ async function open() {
     }
     camera.updateProjectionMatrix()
     setFlight(p.y > 2 && !landing(p.x, p.z, p.y))
-    markLocation(detail ? ['Flucht nach Ägypten', 'Geburt Jesu', 'Maria und Elisabeth'][group] : title)
+    if (detail) markLocation(['Flucht nach Ägypten', 'Geburt Jesu', 'Maria und Elisabeth'][group])
+    else markLocation(route[index][0], index)
     keys.clear()
     showTime(false)
     dialog.close()
@@ -496,7 +424,7 @@ async function open() {
       elapsed = 0
       guided = true
       arrival.classList.add('travelling')
-      enter.textContent = 'Anhalten · Esc'
+      enter.textContent = uiText().stopEsc
       tip.hidden = true
       showTime(false)
     }
@@ -533,17 +461,19 @@ async function open() {
     else if (stop + by === walk.stops.length) leave()
     else if (stop + by >= 0) goToStop(stop + by)
   }
-  for (const [i, trip] of walks.entries()) {
+  const walkCards = walks.map((trip, i) => {
     const b = document.createElement('button')
+    const w = dict().walks[i]
     b.innerHTML = `<img alt="" loading="lazy" src="${import.meta.env.BASE_URL}walks/${trip.cover}.jpg">
-      <span><small>0${i + 1} &nbsp; / &nbsp; 5 Orte</small><strong>${trip.title}</strong>${trip.description}</span>
-      <span class="start">Rundgang starten <span>→</span></span>`
+      <span><small>0${i + 1} &nbsp; / &nbsp; 5</small><strong>${w.title}</strong>${w.description}</span>
+      <span class="start">${uiText().startWalk} <span>→</span></span>`
     b.onclick = () => {
       walk = trip
       goToStop(0)
     }
     ui('#choices').append(b)
-  }
+    return b
+  })
   const showTime = (visible: boolean) => {
     ui('#sun').hidden = !visible
     ui('#clock').setAttribute('aria-expanded', String(visible))
@@ -561,13 +491,13 @@ async function open() {
   function arrive() {
     if (curtain.classList.contains('ready')) {
       curtain.classList.remove('ready')
-      curtain.hidden = start.hidden = ui('#choose').hidden = mapSection.hidden = true
+      curtain.hidden = start.hidden = ui('#choose').hidden = ui('#start-lang').hidden = mapSection.hidden = true
       dialog.append(mapSection)
       wake()
       tipTimer = window.setTimeout(() => (tip.hidden = true), 7300)
     }
     canvas.focus()
-    if (!touch && !organ?.seated) look.grab()
+    if (!touch && !organSeat.organ?.seated) look.grab()
   }
   start.onclick = arrive
   const showCity = atlas(fabric.bounds, jumpTo)
@@ -578,14 +508,14 @@ async function open() {
     keys.clear()
     controls.hidden = false
     showTime(false)
-    if (section === 'places') openDirectory(index, !fly && !escort?.riding && !carriage, streetStart)
+    if (section === 'places') openDirectory(index, !fly && !escort?.riding && !lowerLift.active, streetStart)
     if (section === 'foot') {
       ui('#explain').textContent = fly
-        ? 'Du bist im Flugmodus. Geh mit F an einer freien Stelle zu Boden oder wähle auf der Karte einen Ausgangspunkt.'
-        : escort?.riding || carriage
-          ? 'Beende zuerst die Aufzugfahrt.'
-          : 'Wähle dein Ziel. Du gehst von hier aus los. Umschalt beschleunigt, Esc hält an. Zu den Türmen geht es mit dem Aufzug hinauf und über die Wendeltreppe hinunter.'
-      ui('#targets').hidden = fly || !!escort?.riding || !!carriage
+        ? uiText().footExplainFly
+        : escort?.riding || lowerLift.active
+          ? uiText().footExplainLift
+          : uiText().footExplain
+      ui('#targets').hidden = fly || !!escort?.riding || !!lowerLift.active
     }
     for (const part of dialog.querySelectorAll('section')) part.hidden = part.id !== section
     dialog.setAttribute('aria-label', ui('#' + section + ' h2').textContent!)
@@ -595,10 +525,10 @@ async function open() {
     ui('#close').focus()
   }
   const toggle = () => {
-    if (escort?.riding || carriage) return
+    if (escort?.riding || lowerLift.active) return
     if (!fly && level < 0) {
       landingHint.hidden = false
-      landingHint.textContent = 'Unterirdisch zu Fuß · B für den Rückweg oder C für die Karte'
+      landingHint.textContent = uiText().undergroundFlyHint
       clearTimeout(landingTimer)
       landingTimer = window.setTimeout(() => (landingHint.hidden = true), 3700)
       return
@@ -606,7 +536,7 @@ async function open() {
     halt()
     takeControl()
     if (fly && !onLand(p.x, p.z)) {
-      landingHint.textContent = 'Über dem Meer · Fliege zum Ufer und drücke F.'
+      landingHint.textContent = uiText().seaFlyHint
       landingHint.hidden = false
       clearTimeout(landingTimer)
       landingTimer = window.setTimeout(() => (landingHint.hidden = true), 3200)
@@ -651,6 +581,10 @@ async function open() {
   ui('#walks').onclick = () => panel('selection')
   ui('#all-places').onclick = () => panel()
   ui('#leave').onclick = leave
+  dialog.addEventListener('close', () => {
+    seen.rest = 0
+    dirty = true
+  })
   ui('#close').onclick = () => dialog.close()
   next.onclick = () => step(1)
   back.onclick = () => step(-1)
@@ -658,8 +592,26 @@ async function open() {
   ui('#full').hidden = !document.fullscreenEnabled
   ui('#full').onclick = () =>
     document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
-  const slider = ui<HTMLInputElement>('input')
+  const slider = ui<HTMLInputElement>('#hour')
   const presets = document.querySelectorAll<HTMLButtonElement>('#sun [data-hour]')
+  const seasonButtons = document.querySelectorAll<HTMLButtonElement>('#sun [data-season]')
+  const eraButtons = document.querySelectorAll<HTMLButtonElement>('#sun [data-era]')
+  for (const b of seasonButtons)
+    b.onclick = () => {
+      const next = b.dataset.season as Season
+      for (const other of seasonButtons) other.setAttribute('aria-pressed', String(other === b))
+      pipeline.setSeason(next)
+      dirty = true
+    }
+  function applyEra(next: Era) {
+    for (const other of eraButtons) other.setAttribute('aria-pressed', String(other.dataset.era === next))
+    pipeline.setEra(next)
+    showCity.setEra(next)
+    nearbyPlan.setEra(next)
+    audio.era(next)
+    dirty = true
+  }
+  for (const b of eraButtons) b.onclick = () => applyEra(b.dataset.era as Era)
   for (const b of presets)
     b.onclick = () => {
       manualHour = true
@@ -721,6 +673,7 @@ async function open() {
     camera.fov = T.MathUtils.clamp(camera.fov * factor, minFov, widest(innerWidth / innerHeight))
     camera.updateProjectionMatrix()
     tip.hidden = true
+    photographer.showLens(camera.fov, ui('main').hidden)
     dirty = true
   }
   canvas.onwheel = (e) => {
@@ -782,9 +735,9 @@ async function open() {
       return
     }
     if (!curtain.hidden) return
-    if (organ?.key(e)) return
-    if (organ?.seated) {
-      if (e.code === 'Escape') rise()
+    if (organSeat.organ?.key(e)) return
+    if (organSeat.organ?.seated) {
+      if (e.code === 'Escape') organSeat.rise()
       if (e.code !== 'KeyH') return
     }
     if (e.code === 'Tab' || e.code === 'Escape') {
@@ -818,7 +771,7 @@ async function open() {
       return
     }
     if (e.code === 'Escape') {
-      if (carriage) carriage.paused = !carriage.paused
+      if (lowerLift.active) lowerLift.togglePause()
       else if (escort?.riding) escort.paused = !escort.paused
       else if (escort) halt()
       if (guided) takeControl()
@@ -831,7 +784,10 @@ async function open() {
     tip.hidden = true
     if (e.code === 'KeyT') sound.click()
     if (e.code === 'KeyF') toggle()
-    if (e.code === 'KeyO') void photograph()
+    if (e.code === 'KeyO') {
+      if (e.shiftKey) photographer.toggleGrid()
+      else void photographer.photograph()
+    }
     if (e.code === 'KeyM') panel()
     if (e.code === 'KeyC') return panel('atlas')
     if (e.code === 'KeyG') panel('selection')
@@ -867,13 +823,13 @@ async function open() {
   pad?.flying(fly)
   /** Hop where you stand or walk. Not in the lift, on a guided path or at the organ. */
   function hop() {
-    if (fly || escort || carriage || organ?.seated || !gait.hop()) return
+    if (fly || escort || lowerLift.active || organSeat.organ?.seated || !gait.hop()) return
     tip.hidden = true
     dirty = true
   }
   /** The thumb starts walking: same rules as for the arrow keys. */
   function engage() {
-    if (escort?.riding || carriage) return
+    if (escort?.riding || lowerLift.active) return
     if (escort) halt()
     takeControl()
     showTime(false)
@@ -922,9 +878,9 @@ async function open() {
       if (level < 0 || previous < 0) {
         takeControl()
         const name = level < 0 ? belowName(x, z, level) : 'Basilika · Kryptazugang'
-        if (ui('h1').textContent !== name) markLocation(name)
+        if (currentRawTitle !== name) markLocation(name)
         ui('#number').textContent =
-          level < 0 ? 'Untergeschoss · ' + Math.round(level) + ' m' : 'Freie Erkundung'
+          level < 0 ? uiText().underground + ' · ' + Math.round(level) + ' m' : uiText().freeExplore
         dirty = true
         return
       }
@@ -940,11 +896,11 @@ async function open() {
         }
         if (index === 7 && before >= 7.5 && x < 7.5) {
           index = 2
-          markLocation(route[2][0])
+          markLocation(route[2][0], 2)
         }
         if ((index === 2 || index === 7) && before < 30.9 && x >= 30.9) {
           index = 7
-          markLocation(route[7][0])
+          markLocation(route[7][0], 7)
         }
       }
       if (frameApproach && x <= 0) frameApproach = false
@@ -972,48 +928,31 @@ async function open() {
     if (pipeline.strained && ++strain === 60) overstrained()
     seen.time = seen.count = seen.pauses = 0
   }
-  // A photograph: twice as fine as the screen, saved as a file.
-  let posing = false
-  async function photograph() {
-    if (posing || carriage) return
-    posing = true
-    keys.clear()
-    const shutter = ui<HTMLButtonElement>('#photo')
-    shutter.disabled = true
-    landingHint.textContent = 'Foto wird aufgenommen …'
-    landingHint.hidden = false
-    let note = 'Foto gespeichert'
-    try {
-      // Let the notice appear before the graphics card is busy.
-      await new Promise((next) => setTimeout(next, 60))
-      const blob = await pipeline.photograph(light ? 2560 : 3840, light ? 24 : 64)
-      if (!blob) throw Error('Kein Bild')
-      const link = document.createElement('a')
-      const place = ui('h1').textContent!.toLowerCase().replace(/[^a-zäöüßàèéíòóúç0-9]+/g, '-').replace(/^-|-$/g, '')
-      link.download = `sagrada-${place}-${ui('#clock time').textContent!.replace(':', '-')}.jpg`
-      link.href = URL.createObjectURL(blob)
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(link.href), 30000)
-    } catch (error) {
-      console.warn(error)
-      note = 'Das Foto ist nicht gelungen.'
-    }
-    pipeline.resize()
-    shutter.disabled = false
-    seen.time = seen.count = seen.pauses = 0
-    posing = false
-    dirty = true
-    landingHint.textContent = note
-    setTimeout(() => {
-      if (landingHint.textContent === note) landingHint.hidden = true
-    }, 2600)
-  }
+  // A photograph: twice as fine as the screen, saved as a file, plus focal length and thirds grid.
+  const photographer = createPhotographer({
+    controls,
+    shutter: ui<HTMLButtonElement>('#photo'),
+    hint: landingHint,
+    gridButton: ui<HTMLButtonElement>('#grid-toggle'),
+    placeName: () => ui('h1').textContent!,
+    clockTime: () => ui('#clock time').textContent!,
+    clearKeys: () => keys.clear(),
+    isBusy: () => lowerLift.active,
+    capture: (width, samples) => pipeline.photograph(width, samples),
+    restore: () => pipeline.resize(),
+    onDone() {
+      seen.time = seen.count = seen.pauses = 0
+      dirty = true
+    },
+    toast: (key) => ({ capturing: uiText().photoCapturing, saved: uiText().photoSaved, failed: uiText().photoFailed })[key],
+  })
+  ui('#grid-toggle').onclick = () => photographer.toggleGrid()
   ui('#photo').onclick = () => {
-    void photograph()
+    void photographer.photograph()
     canvas.focus()
   }
   function frame(now: number) {
-    if (posing) {
+    if (photographer.posing) {
       last = now
       requestAnimationFrame(frame)
       return
@@ -1026,7 +965,7 @@ async function open() {
     const dt = Math.min((now - last) / 1000, 0.07)
     const x = p.x,
       z = p.z
-    if (carriage) rideDown(dt)
+    if (lowerLift.active) level = lowerLift.rideDown(dt, level, !!pressed('ShiftLeft', 'ShiftRight'), look.locked)
     else if (escort) {
       if (!dialog.open && !escort.paused) {
         level = escort.advance(
@@ -1047,7 +986,7 @@ async function open() {
           markLocation(d.name)
           if (streetStart)
             ui('#number').textContent =
-              level < 0 ? 'Untergeschoss · ' + level + ' m' : 'Freie Erkundung'
+              level < 0 ? uiText().underground + ' · ' + level + ' m' : uiText().freeExplore
           wake()
         }
       }
@@ -1066,16 +1005,23 @@ async function open() {
     if (!fly && gait.advance(Math.hypot(p.x - x, p.z - z), dt, audio.step) && (hopping || !reducedMotion.matches))
       dirty = true
     if (hopping && !gait.airborne) touchDown()
-    welcome()
+    organSeat.welcome()
     last = now
     if (pipeline.organ.advance(dt)) dirty = true
     if (dirty) {
-      organ?.follow()
+      organSeat.organ?.follow()
       nearbyPlan.follow(p.x, p.z, camera.rotation.y, level)
     }
     const still = reducedMotion.matches
-    if (dirty) settling = 40
-    if (dirty || !still || settling > 0) {
+    if (dirty) {
+      settling = 40
+      seen.rest = 0
+    }
+    const covered = dialog.open || curtain.classList.contains('ready')
+    const undergroundStill = !fly && level < 0 && p.y < -2
+    const longIdle = seen.rest > 45 && lapse === undefined && !organSeat.organ?.playing
+    const animate = !still && !covered && !undergroundStill && !longIdle
+    if (dirty || animate || (!dialog.open && settling > 0)) {
       if (dirty) {
         fabric.updateDetails(p, camera.fov, pipeline.detail)
         audio.follow()
@@ -1099,7 +1045,7 @@ async function open() {
     requestAnimationFrame(frame)
   }
   const resize = () => {
-    if (posing) return
+    if (photographer.posing) return
     pipeline.resize()
     dirty = true
   }
@@ -1117,7 +1063,7 @@ async function open() {
     camera.lookAt(...target)
     setFlight(false)
     markLocation(name)
-    ui('#number').textContent = 'Freie Erkundung'
+    ui('#number').textContent = uiText().freeExplore
     tip.hidden = true
   }
   function fromMap(hash: string) {
@@ -1133,7 +1079,7 @@ async function open() {
     camera.rotation.set(-0.055, yaw, 0, 'YXZ')
     setFlight(false)
     markLocation(outdoors())
-    ui('#number').textContent = 'Freie Erkundung'
+    ui('#number').textContent = uiText().freeExplore
     tip.hidden = true
     return true
   }
@@ -1153,7 +1099,7 @@ async function open() {
     if (site) camera.lookAt(...site[3])
     else camera.rotation.set(-0.09, 0, 0, 'YXZ')
     markLocation(site ? site[0] : belowName(x, z, level))
-    ui('#number').textContent = 'Untergeschoss · ' + depth + ' m'
+    ui('#number').textContent = uiText().underground + ' · ' + depth + ' m'
     tip.hidden = true
     return true
   }
@@ -1165,7 +1111,7 @@ async function open() {
       p.set(desk.x + 2.1, 1.67, desk.z + 1.7)
       camera.lookAt(-4.3, 2.9, -82)
       tip.hidden = true
-      sit()
+      organSeat.sit()
       return
     }
     if (location.hash === '#stadtkarte') {
@@ -1205,6 +1151,7 @@ async function open() {
       tip.hidden = true
     } else if (study) {
       const [station, [name, eye, target], lens, hour] = study
+      if (location.hash === '#paternoster' || location.hash === '#credo') applyEra('complete')
       setHour(hour)
       visit(station)
       takeControl()
@@ -1234,7 +1181,7 @@ async function open() {
         if (x === 0) {
           index = 2
           takeControl()
-          markLocation(route[2][0])
+          markLocation(route[2][0], 2)
         } else if (x < 28.9) markLocation('Querschiff')
         else markLocation(x < 36 ? 'Schwelle' : 'Mittelportal')
       }
@@ -1271,7 +1218,94 @@ async function open() {
   loading.finish()
   curtain.append(mapSection)
   curtain.classList.add('ready')
-  start.hidden = ui('#choose').hidden = mapSection.hidden = false
+  const langSelect = ui<HTMLSelectElement>('#lang')
+  const startLangButtons = document.querySelectorAll<HTMLButtonElement>('#start-lang button')
+  function applyLang(lang: Lang) {
+    const d = dict(lang)
+    const u = d.ui
+    langSelect.value = lang
+    for (const b of startLangButtons) b.setAttribute('aria-pressed', String(b.dataset.lang === lang))
+    ui('aside small').textContent = u.curtainSub
+    if (!curtain.classList.contains('ready')) status.textContent = u.curtainLoading
+    start.textContent = u.start
+    ui('#choose').textContent = u.choose
+    enter.innerHTML = (guided ? u.stopEsc : u.enter + ' <span aria-hidden="true">↑</span>')
+    ui('#reliefs').textContent = u.reliefs
+    ui('#onfoot').textContent = u.onfoot
+    ui('#hope').textContent = u.hope
+    ui('#birth').textContent = u.birth
+    ui('#faith').textContent = u.faith
+    ui('#street').textContent = u.street
+    ui('#group').textContent = u.group
+    ui('#closeup').textContent = u.closeup
+    ui('label[for="hour"]').textContent = u.timeLabel
+    ui('#sun [data-hour="7.5"]').textContent = u.morning
+    ui('#sun [data-hour="12"]').textContent = u.noon
+    ui('#sun [data-hour="16.5"]').textContent = u.evening
+    ui('#sun [data-hour="21"]').textContent = u.night
+    ui('#lapse').textContent = u.lapse
+    ui('#rain').textContent = u.rain
+    ui('#sun [data-season="rundgang"]').textContent = u.seasonRundgang
+    ui('#sun [data-season="winter"]').textContent = u.seasonWinter
+    ui('#sun [data-season="equinox"]').textContent = u.seasonEquinox
+    ui('#sun [data-season="sommer"]').textContent = u.seasonSommer
+    ui('#sun [data-era="2026"]').textContent = u.era2026
+    ui('#sun [data-era="complete"]').textContent = u.eraComplete
+    ui('#menu').lastChild!.textContent = u.menu
+    ui('#walks').lastChild!.textContent = u.walks
+    ui('#leave').setAttribute('aria-label', u.leaveAria)
+    ui('#mode span').textContent = fly ? u.flyMode : u.walkMode
+    back.setAttribute('aria-label', u.backAria)
+    ui('#open-atlas').setAttribute('aria-label', u.map)
+    ui('#show-map').lastChild!.textContent = u.map
+    ui('#directions').lastChild!.textContent = u.directions
+    ui('#find-place').setAttribute('placeholder', u.searchPlaceholder)
+    ui('#find-place').setAttribute('aria-label', u.searchPlaceholder)
+    ui('#areas-back').textContent = u.areasBack
+    ui('#more summary').firstChild!.textContent = u.details + ' '
+    ui('#no-match').textContent = u.noMatch
+    ui('#places small').textContent = u.placesSub
+    ui('#places h2').textContent = u.placesTitle
+    ui('#atlas header small').textContent = u.atlasSub
+    ui('#selection > small').textContent = u.selectionSub
+    ui('#selection h2').textContent = u.selectionTitle
+    ui('#selection > p').textContent = u.selectionIntro
+    ui('#all-places').textContent = u.allPlaces + ' \u00a0 →'
+    ui('#foot small').textContent = u.footSub
+    ui('#foot h2').textContent = u.footTitle
+    ui('#all').textContent = u.footLink
+    ui('#instructions small').textContent = u.instrSub
+    ui('#instructions h2').textContent = u.instrTitle
+    ui('#instructions > p').textContent = u.instrIntro
+    ui('#picture button[value="sharp"]').innerHTML = `<b>${u.sharpTitle}</b>${u.sharpDesc}`
+    ui('#picture button[value="fluid"]').innerHTML = `<b>${u.fluidTitle}</b>${u.fluidDesc}`
+    ui('#langs span').textContent = u.langLabel
+    ui('#tiers span').textContent = u.tierLabel
+    tierChoice.options[0].text = chosen() ? u.tierAuto : u.tierAuto + ' (' + tier + ')'
+    ui('#grid-toggle').textContent = u.gridToggle
+    ui('#tip .for-mouse').textContent = u.tipMouse
+    ui('#tip .for-touch').textContent = u.tipTouch
+    ui('#look-tip').textContent = u.lookTip
+    sound.title = sound.getAttribute('aria-pressed') === 'true' ? u.soundOffTitle : u.soundTitle
+    ui('#photo').title = u.photoTitle
+    for (const [i, card] of walkCards.entries()) {
+      const w = d.walks[i]
+      card.querySelector('strong')!.textContent = w.title
+      card.querySelector('span')!.childNodes[2].textContent = w.description
+      card.querySelector('.start')!.firstChild!.textContent = u.startWalk + ' '
+    }
+    for (const { b, d: dest } of targetButtons) b.textContent = tr(dest.name)
+    showStop()
+    if (level < 0) ui('#number').textContent = u.underground + ' · ' + Math.round(level) + ' m'
+    else if (streetStart && !walk) ui('#number').textContent = u.freeExplore
+    showPassage()
+    ui('h1').textContent = currentStation >= 0 ? stationTitle(currentStation) : tr(currentRawTitle)
+  }
+  for (const b of startLangButtons) b.onclick = () => setLang(b.dataset.lang as Lang)
+  langSelect.onchange = () => setLang(langSelect.value as Lang)
+  onLangChange(applyLang)
+  if (getLang() !== 'de') applyLang(getLang())
+  start.hidden = ui('#choose').hidden = ui('#start-lang').hidden = mapSection.hidden = false
   showCity(p.x, p.z, camera.rotation.y, level)
   start.focus()
   // Behind the start screen there is time to fetch what stands behind the visitor.
@@ -1300,7 +1334,10 @@ async function open() {
       dataset.complete = ''
       // Phones translate the night only if somebody asks for it.
       // Translating holds up the picture, so wait until nobody is moving.
-      if (!light) void quiet().then(() => pipeline.prepareNight())
+      if (!light) {
+        void quiet().then(() => pipeline.prepareNight())
+        setTimeout(() => pipeline.warmUnderground(), 800)
+      }
       if (light) for (const wait of [1500, 20000, 60000]) setTimeout(() => void pipeline.release(), wait)
     })
 }

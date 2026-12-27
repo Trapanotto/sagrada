@@ -1,6 +1,6 @@
 import { registration, type Key, type Registration } from './action.ts'
 import { toccata, movements, scorePage } from './toccata.ts'
-import { franck, buxtehude, type Staff } from './editions.ts'
+import { franck, buxtehude, ichRuf, type Staff } from './editions.ts'
 import type { Manual } from './spec.ts'
 import type { Score } from '../sound/player.ts'
 
@@ -221,6 +221,26 @@ const chorale = recital(
   false,
 )
 
+const ichRufScore = recital(
+  ichRuf,
+  ['Swell', 'Choir', 'Pedal'],
+  4 * 384,
+  [
+    [1, 0],
+    [4, 15.2],
+    [7, 30.8],
+    [10, 46.2],
+    [13, 62.0],
+    [14, 68.5],
+  ],
+  [
+    [1, registration([11, 18, 77, 98, 102, 113])],
+    [7, registration([11, 18, 75, 77, 98, 102, 113])],
+    [10, registration([9, 11, 18, 77, 98, 102, 108, 113])],
+  ],
+  true,
+)
+
 export interface Work {
   composer: string
   opus: string
@@ -262,6 +282,15 @@ export const works: Work[] = [
     score: chorale.score,
     chapters: { I: 0, II: chorale.at(6), III: chorale.at(12), IV: chorale.at(20) },
     page: (t) => 'buxtehude' + (t >= chorale.at(12) ? 2 : 1),
+  },
+  {
+    composer: 'J. S. Bach',
+    title: ['Ich ruf zu dir', 'Ich ruf zu dir'],
+    opus: 'BWV 639',
+    manual: 'Swell',
+    score: ichRufScore.score,
+    chapters: { I: 0, II: ichRufScore.at(4), III: ichRufScore.at(7), IV: ichRufScore.at(10) },
+    page: () => 'bach639',
   },
 ]
 export const chapterAt = (work: Work, seconds: number) =>

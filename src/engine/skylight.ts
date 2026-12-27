@@ -6,6 +6,16 @@ const width = 512,
   height = 256
 const small = 32
 
+/** Decode one IEEE-754 binary16 value into a JS number. */
+function halfToFloat(h: number): number {
+  const s = (h & 0x8000) >> 15
+  const e = (h & 0x7c00) >> 10
+  const f = h & 0x03ff
+  if (e === 0) return (s ? -1 : 1) * 2 ** -14 * (f / 1024)
+  if (e === 31) return f ? NaN : (s ? -1 : 1) * Infinity
+  return (s ? -1 : 1) * 2 ** (e - 15) * (1 + f / 1024)
+}
+
 /**
  * Light from the picture of the sky. The same sky that is drawn behind the city
  * is painted onto a chart, once for each time of day. From it come the blurred
@@ -26,17 +36,75 @@ export function skylight(gl: WebGL2RenderingContext, prefilter: ReturnType<typeo
   }
   const raw = chart(Math.log2(width) + 1),
     blurred = chart(levels)
-  const attach = (t: WebGLTexture, level: number) => {
+  const attach = (t: WebGLTexture, level: number, w = width >> level, h = height >> level) => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, level)
-    gl.viewport(0, 0, width >> level, height >> level)
+    gl.viewport(0, 0, w, h)
   }
+  const w = small,
+    h = small / 2,
+    count = w * h * 4
+  const floatColor = !!gl.getExtension('EXT_color_buffer_float')
+  attach(raw, 0)
+  const implFormat = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_FORMAT)
+  const implType = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  let readType: number
+  let staging: Float32Array | Uint16Array | Uint8Array
+  let fallback: WebGLTexture | null = null
+  if (hdr && (floatColor || (implFormat === gl.RGBA && implType === gl.FLOAT))) {
+    readType = gl.FLOAT
+    staging = new Float32Array(count)
+  } else if (hdr && implFormat === gl.RGBA && implType === gl.HALF_FLOAT) {
+    readType = gl.HALF_FLOAT
+    staging = new Uint16Array(count)
+  } else {
+    readType = gl.UNSIGNED_BYTE
+    staging = new Uint8Array(count)
+    if (hdr) {
+      fallback = gl.createTexture()!
+      unbound()
+      gl.bindTexture(gl.TEXTURE_2D, fallback)
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    }
+  }
+  const pixels = new Float32Array(count)
+  const pbo = gl.createBuffer()!
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo)
+  gl.bufferData(gl.PIXEL_PACK_BUFFER, staging.byteLength, gl.STREAM_READ)
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+  let pending: WebGLSync | null = null
   const harmonics = new Float32Array(27)
+  function decode() {
+    if (staging instanceof Float32Array) pixels.set(staging)
+    else if (staging instanceof Uint16Array)
+      for (let i = 0; i < count; i++) pixels[i] = halfToFloat(staging[i])
+    else for (let i = 0; i < count; i++) pixels[i] = staging[i] / 255
+    harmonics.set(project(pixels, w, h))
+  }
+  function poll() {
+    if (!pending) return false
+    const status = gl.clientWaitSync(pending, 0, 0)
+    if (status === gl.TIMEOUT_EXPIRED) return false
+    gl.deleteSync(pending)
+    pending = null
+    if (status === gl.WAIT_FAILED) return false
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo)
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, staging)
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+    decode()
+    return true
+  }
   return {
     map: blurred,
     harmonics,
+    poll,
     /** `paint` draws the sky as a chart into the bound framebuffer. */
-    bake(paint: () => void, fullscreen: () => void) {
+    bake(paint: () => void, fullscreen: () => void, defer = false) {
       attach(raw, 0)
       paint()
       unbound()
@@ -51,18 +119,31 @@ export function skylight(gl: WebGL2RenderingContext, prefilter: ReturnType<typeo
         fullscreen()
       }
       // Project a small copy onto the first nine spherical harmonics.
-      const level = Math.log2(width / small)
-      attach(raw, level)
-      const w = small,
-        h = small / 2
-      const pixels = new Float32Array(w * h * 4)
-      if (hdr) gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, pixels)
-      else {
-        const bytes = new Uint8Array(w * h * 4)
-        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, bytes)
-        bytes.forEach((v, i) => (pixels[i] = v / 255))
+      if (fallback) {
+        attach(fallback, 0, w, h)
+        paint()
+      } else {
+        attach(raw, Math.log2(width / small))
       }
-      harmonics.set(project(pixels, w, h))
+      if (defer) {
+        poll()
+        if (pending) {
+          gl.deleteSync(pending)
+          pending = null
+        }
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo)
+        gl.readPixels(0, 0, w, h, gl.RGBA, readType, 0)
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+        pending = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+      } else {
+        if (pending) {
+          gl.deleteSync(pending)
+          pending = null
+        }
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+        gl.readPixels(0, 0, w, h, gl.RGBA, readType, staging)
+        decode()
+      }
     },
   }
 }

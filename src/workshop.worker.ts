@@ -1,32 +1,9 @@
 import type { BufferAttribute, BufferGeometry } from 'three'
-import { attendant } from './attendants'
-import { readBusts, type Busts } from './busts'
-import { corpus } from './corpus'
-import { ornament, skin, windows } from './crust'
-import { thicket } from './doors'
+import type { Busts } from './busts'
+import { readBusts } from './busts'
+import { carveTrade } from './carvers'
 import { distantGeometry } from './fabric'
-import { nativity } from './nativity'
-import type { Piece } from './pieces'
-import { sidePortal } from './portals'
-import { figure, type Being } from './summits'
-import { casting } from './threshold'
-import { lattice } from './towers'
-import { westPart } from './westfront'
 
-/** Everything the workshop can carve. The key is the name that piece() asks for. */
-const trades: Record<string, (what: string, busts: () => Busts) => Piece> = {
-  door: (side) => casting(Number(side)),
-  gate: (name) => thicket(name.startsWith('hope'), name.endsWith('-1') ? -1 : 1),
-  attendant: (i, busts) => attendant(Number(i), busts()),
-  flight: (_, busts) => sidePortal(true, busts()),
-  visitation: (_, busts) => sidePortal(false, busts()),
-  nativity,
-  being: (kind) => figure(kind as Being),
-  crust: (part) => ({ skin, ornament, windows })[part as 'skin']!(),
-  corpus,
-  lattice,
-  passion: westPart,
-}
 export type Parcel = {
   name: string
   attributes: Record<string, { array: Float32Array<ArrayBuffer>; size: number }>
@@ -54,8 +31,7 @@ port.onmessage = ({ data: { name, portraits } }) => {
     if (portraits) busts = await readBusts(portraits)
     if (!name) return
     try {
-      const [trade, what] = name.split('/')
-      const made = trades[trade](what, () => busts!)
+      const made = carveTrade(name, () => busts!)
       const single = 'isBufferGeometry' in made
       const parcels = Object.fromEntries(
         Object.entries(single ? { '': made as BufferGeometry } : (made as Record<string, BufferGeometry>)).map(

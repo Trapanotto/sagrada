@@ -3,11 +3,8 @@ import type { Busts } from './busts'
 import { cypress } from './cypress'
 import { pinnacle, spire } from './pinnacles'
 import { flanks } from './flanks'
-import { attendant } from './attendants'
 import type { Stoneworks } from './stoneworks'
 import { thresholds } from './threshold'
-import { sidePortal } from './portals'
-import { nativity } from './nativity'
 import { Masonry } from './masonry'
 import { gates } from './ornament'
 import { crust, porch } from './crust'
@@ -127,9 +124,9 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
       }
       f.arch(m.ivory, [s * 22.5, 30, z], [s * 7.5, 43, z], [s * 11, 31, z], 0.36)
     }
-  const figures: ReturnType<typeof attendant>[] = []
+  const figures: T.BufferGeometry[] = []
   for (let i = 0; i < 8; i++) {
-    figures.push(piece('attendant/' + i, () => attendant(i, busts)))
+    figures.push(piece<T.BufferGeometry>('attendant/' + i))
   }
   for (const face of [-1, 0, 1]) {
     const a = (face * Math.PI) / 2
@@ -173,9 +170,7 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
     }
     for (const x of [-porch, 0, porch]) {
       if (x) f.box(m.iron, p(x, 2.8, 0.75), [3.2, 5.6, 0.33], a)
-      f.add(m.carved, x === 0
-          ? piece('nativity', nativity)
-          : piece(x < 0 ? 'flight' : 'visitation', () => sidePortal(x < 0, busts)), p(x, 13.46, 3.5), [1, 1, 1], a)
+      f.add(m.carved, piece<T.BufferGeometry>(x === 0 ? 'nativity' : x < 0 ? 'flight' : 'visitation'), p(x, 13.46, 3.5), [1, 1, 1], a)
     }
     cypress(f, m, (x, y, d) => p(x, y + 29.3, d - 1.6))
   }

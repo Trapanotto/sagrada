@@ -1,7 +1,8 @@
 import { BufferAttribute, BufferGeometry } from 'three'
+import { readBusts } from './busts'
 import { ahead } from './engine/levels'
 import { distantGeometry } from './fabric'
-import { deliver } from './pieces'
+import { deliver, hasPiece } from './pieces'
 import { westParts } from './westfront'
 import { lattices } from './towers'
 import type { Delivery, Parcel } from './workshop.worker'
@@ -14,6 +15,7 @@ const early = ['corpus/', 'crust/ornament', 'door/-1', 'door/1', 'crust/skin', '
   .concat(['hope-1', 'hope1', 'faith-1', 'faith1'].map((name) => 'gate/' + name))
   .concat('crust/windows')
 const withFaces = ['flight', 'visitation', ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => 'attendant/' + i)]
+const allJobs = [...early, ...withFaces]
 
 function unwrap({ name, attributes, index, far }: Parcel) {
   const g = new BufferGeometry()
@@ -32,20 +34,36 @@ function unwrap({ name, attributes, index, far }: Parcel) {
 
 /**
  * Carve the sculptures in several threads while the other files arrive.
- * Whatever a thread fails to deliver is carved by the building itself.
+ * Whatever a thread fails to deliver is carved on demand from the lazy fallback chunk.
  */
 export function workshop(portraits: Promise<ArrayBuffer>, progress: (fraction: number) => void) {
   const cores = navigator.hardwareConcurrency || 4
   const count = Math.max(1, Math.min(6, cores - 2))
   const jobs = [...early]
-  let open = early.length + withFaces.length
+  let open = allJobs.length
   const total = open
-  return new Promise<void>((finish) => {
+  return new Promise<void>((finish, reject) => {
     const workers: Worker[] = []
     const idle = new Set<Worker>()
+    let closed = false
     const close = () => {
+      if (closed) return
+      closed = true
       for (const w of workers) w.terminate()
-      finish()
+      const missing = allJobs.filter((name) => !hasPiece(name))
+      if (!missing.length) return finish()
+      void Promise.all([import('./carvers'), portraits.then(readBusts)])
+        .then(([{ carveTrade, useCarvers }, busts]) => {
+          useCarvers(busts)
+          for (const name of missing) {
+            const made = carveTrade(name, () => busts)
+            const list = 'isBufferGeometry' in made ? [made as BufferGeometry] : Object.values(made as Record<string, BufferGeometry>)
+            for (const g of list) ahead(g)
+            deliver(name, made)
+          }
+          finish()
+        })
+        .catch(reject)
     }
     const next = (w: Worker) => {
       const name = jobs.shift()

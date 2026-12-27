@@ -89,7 +89,8 @@ function floorShadows(h: number) {
   return map
 }
 export function lowerWorld() {
-  const f = new Fabric()
+  const surfaceFabric = new Fabric()
+  let f = surfaceFabric
   const box = (c: number, p: XYZ, size: XYZ, rot = 0, kind = 0) => f.box(pigment(c, kind), p, size, rot)
   const rod = (c: number, p: XYZ, q: XYZ, r: number, k = 0) => f.line(pigment(c, k), p, q, r)
   const ball = (c: number, p: XYZ, size: XYZ, k = 0) => f.jewel(pigment(c, k), p, size)
@@ -129,15 +130,6 @@ export function lowerWorld() {
     const mat = new T.MeshStandardMaterial({ name: 'sublevel', map, roughness: 7 })
     f.add(mat, sheet, [x, y, z], [w, w * 0.25, 1], a)
   }
-  const shadows = new Map([
-    [-10, floorShadows(-10)],
-    [-18, floorShadows(-18)],
-  ])
-  const floor = (x: number, z: number, w: number, d: number, h: number, c: number, k: number) => {
-    const mat = pigment(c, k).clone()
-    mat.map = shadows.get(h)!
-    f.box(mat, [x, h - 0.106, z], [w, 0.212, d])
-  }
   const lamp = (x: number, y: number, z: number, r = 0.18) => {
     disc(brass, [x, y + 0.086, z], r * 1.64, 0.154, 2)
     disc(0xffdfa7, [x, y - 0.02, z], r, 0.095, 4)
@@ -162,6 +154,135 @@ export function lowerWorld() {
       )
     }
   }
+
+  // Stage 1: build only surface entrances, spiral stairwells and elevator shafts.
+  for (const s of [-1, 1]) {
+    letter('Cripta   ↑', 'Sagrada Família', s * 21, -0.255 + 2.17, spiralZ - 2.06, 2.47)
+    const x = s * 21
+    const shape = new T.Shape()
+    shape.absarc(0, 0, 2.812, -PI / 34, PI / 34, false)
+    shape.absarc(0, 0, 0.67, PI / 34, -PI / 34, true)
+    shape.closePath()
+    const tread = closedStone(shape, 10 / 68, 4)
+    tread.rotateX(-PI / 2)
+    // At the upper doorway the last turn is ten metres below the approach.
+    // A sector joins the paving to the first tread, mirrored on the west.
+    const landing = new T.Shape()
+    landing.absarc(0, 0, 2.834, -0.235, 0.235, false)
+    landing.absarc(0, 0, 0.67, 0.235, -0.235, true)
+    landing.closePath()
+    const slab = closedStone(landing, 0.19).rotateX(-PI / 2)
+    f.add(pigment(cream), slab, [x, -0.192, spiralZ], [1, 1, 1], s * 0.235 - PI / 2)
+    disc(stone, [x, -4.44, spiralZ], 0.761, 11.23)
+    for (let j = 0; j < 68; j++) {
+      const y = (-j * 10) / 68
+      const a = stairs(s, y, 2.73),
+        b = stairs(s, y - 10 / 68, 2.73)
+      f.add(pigment(cream), tread, [x, y - 10 / 68, spiralZ], [1, 1, 1], s * (y - 5 / 68) * PI * 0.4 - PI / 2)
+      rod(oak, [a[0], y + 0.94, a[1]], [b[0], y + 0.793, b[1]], 0.05, 1)
+      rod(iron, [a[0], y, a[1]], [a[0], y + 0.95, a[1]], 0.024)
+      const c = stairs(s, y, 0.79)
+      rod(brass, [c[0], y + 0.005, c[1]], [a[0], y + 0.005, a[1]], 0.013, 2)
+      if (j % 8 === 0) lamp(c[0], y + 0.81, c[1], 0.113)
+    }
+    const pt = (i: number, y: number): XYZ => [x + 2.86 * sin(i), y, spiralZ + 2.86 * cos(i)]
+    for (let j = 0; j < 40; j++) {
+      const a = 0.344 + (j * (tau - 0.688)) / 40,
+        b = a + (tau - 0.688) / 40
+      rod(iron, pt(a, -0.073), pt(a, 1.06), 0.038)
+      rod(brass, pt(a, 1.06), pt(b, 1.06), 0.067, 2)
+      box(stone, pt((a + b) / 2, -5.05), [0.432, 9.86, 0.149], (a + b) / 2)
+    }
+  }
+  const surfaceScene = new T.Scene()
+  const moving: T.InstancedMesh[] = [],
+    actuators: ((active: number, h: number, open: number) => void)[] = []
+  const cube = new T.BoxGeometry()
+  function movingBox(
+    x: number,
+    z: number,
+    y: number,
+    w: number,
+    h: number,
+    d: number,
+    c: number,
+    id: number,
+    door = 0,
+    deck?: number,
+    k = 2,
+  ) {
+    const mesh = new T.InstancedMesh(cube, pigment(c, k), 1)
+    const mat = new T.Matrix4().makeScale(w, h, d)
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    moving.push(mesh)
+    actuators.push((active, height, open) => {
+      const car = deck === undefined
+      mesh.count = car && active !== id ? 0 : 1
+      if (!mesh.count) return
+      const offset = active === id && (car || Math.abs(height - deck!) < 0.02) ? open * door * 0.868 : 0
+      mesh.setMatrixAt(0, mat.setPosition(x + offset, y + (car ? height : 0), z))
+      mesh.instanceMatrix.needsUpdate = true
+      mesh.computeBoundingSphere()
+    })
+  }
+  for (const [id, [x, z, h]] of shafts.entries()) {
+    const height = 3.27 - h
+    box(iron, [x, h + 0.5 * height, z - 1.43], [3, height, 0.14], 0, 2)
+    box(iron, [x, 3.2, z], [3.2, 0.24, 3.13], 0, 2)
+    for (const s of [-1, 1]) {
+      box(green, [x + s * 1.44, h + 0.5 * height, z], [0.16, height, 3], 0, 2)
+      box(iron, [x + s * 1.15, h + 0.5 * height, z + 1.398], [0.598, height, 0.176], 0, 2)
+      box(brass, [x + s * 0.864, h + 0.5 * height, z + 1.5], [0.055, height, 0.066], 0, 2)
+      for (const v of [0, h]) {
+        movingBox(x + s * 0.424, z + 1.386, v + 1.22, 0.846, 2.44, 0.071, stone, id, s, v)
+        box(brass, [x + s * 1.142, v + 1.25, z + 1.5], [0.171, 0.357, 0.054], 0, 2)
+      }
+      movingBox(x + s * 0.432, z + 1.18, 1.22, 0.86, 2.44, 0.069, brass, id, s)
+      movingBox(x + s * 1.215, z, 1.2, 0.1, 2.47, 2.48, oak, id, 0, undefined, 1)
+      movingBox(x + s * 1.1, z, 1.01, 0.065, 0.078, 2.25, brass, id)
+    }
+    movingBox(x, z - 1.146, 1.2, 2.44, 2.51, 0.085, green, id)
+    movingBox(x, z, 2.478, 2.44, 0.072, 2.49, white, id, 0, undefined, 4)
+    movingBox(x, z, -0.05, 2.46, 0.1, 2.88, stone, id)
+    box(iron, [x, h * 0.5 + 1.225, z + 1.351], [1.74, -h - 2.45, 0.081])
+    for (const v of [0, h]) {
+      box(green, [x, v + 2.78, z + 1.407], [2.86, 0.686, 0.19])
+      letter(
+        v ? 'Sortida ↑' : h === -10 ? 'Cripta  ·  Museu' : 'M   Eixample',
+        v ? 'Oberfläche   ·   E' : 'Ascensor   ·   E',
+        x,
+        v + 2.79,
+        z + 1.528,
+        2.36,
+      )
+    }
+  }
+  surfaceFabric.mount(surfaceScene)
+  const setLowerLift = (id: number, h: number, open: number) => {
+    for (const fn of actuators) fn(id, h, open)
+  }
+  setLowerLift(-1, 0, 0)
+  const surfaceFixed = surfaceScene.children as T.InstancedMesh[]
+  for (const mesh of surfaceFixed) {
+    mesh.computeBoundingBox()
+    mesh.computeBoundingSphere()
+  }
+  const entrances = [...surfaceFixed.filter((mesh) => mesh.boundingBox!.max.y >= -0.25), ...moving]
+
+  // Stage 2: lazily build crypt, museum, metro platforms, canal and contact-shadow canvases.
+  let allParts: T.InstancedMesh[] | undefined
+  function buildRooms() {
+    if (allParts) return allParts
+    f = new Fabric()
+    const shadows = new Map([
+      [-10, floorShadows(-10)],
+      [-18, floorShadows(-18)],
+    ])
+    const floor = (x: number, z: number, w: number, d: number, h: number, c: number, k: number) => {
+      const mat = pigment(c, k).clone()
+      mat.map = shadows.get(h)!
+      f.box(mat, [x, h - 0.106, z], [w, 0.212, d])
+    }
   // The nave fits the chord of the seven-sided chevet. The smaller vaults
   // rise beside the central dome and meet its bundled shafts.
   floor(0, -82.5, 40, 35, -10, cream, 3)
@@ -583,7 +704,6 @@ export function lowerWorld() {
     }
     letter('Museu   →', 'Taller de models', s * 14, -7.8, -64.783, 3.18)
     letter('Cripta', '←   Museu   ·   Taller   →', s * 4, -7.79, -64.786, 3.54)
-    letter('Cripta   ↑', 'Sagrada Família', s * 21, -0.255 + 2.17, spiralZ - 2.06, 2.47)
   }
   // Weighted funicular model. Consecutive links sag to the load point.
   for (let j = -3; j <= 3; j++) {
@@ -615,42 +735,7 @@ export function lowerWorld() {
       box(dark, [x, -5.02, z], [0.108, 0.185, 6.98])
       lamp(x, -5.184, z, 0.293)
     }
-  for (const s of [-1, 1]) {
-    const x = s * 21
-    const shape = new T.Shape()
-    shape.absarc(0, 0, 2.812, -PI / 34, PI / 34, false)
-    shape.absarc(0, 0, 0.67, PI / 34, -PI / 34, true)
-    shape.closePath()
-    const tread = closedStone(shape, 10 / 68, 4)
-    tread.rotateX(-PI / 2)
-    // At the upper doorway the last turn is ten metres below the approach.
-    // A sector joins the paving to the first tread, mirrored on the west.
-    const landing = new T.Shape()
-    landing.absarc(0, 0, 2.834, -0.235, 0.235, false)
-    landing.absarc(0, 0, 0.67, 0.235, -0.235, true)
-    landing.closePath()
-    const slab = closedStone(landing, 0.19).rotateX(-PI / 2)
-    f.add(pigment(cream), slab, [x, -0.192, spiralZ], [1, 1, 1], s * 0.235 - PI / 2)
-    disc(stone, [x, -4.44, spiralZ], 0.761, 11.23)
-    for (let j = 0; j < 68; j++) {
-      const y = (-j * 10) / 68
-      const a = stairs(s, y, 2.73),
-        b = stairs(s, y - 10 / 68, 2.73)
-      f.add(pigment(cream), tread, [x, y - 10 / 68, spiralZ], [1, 1, 1], s * (y - 5 / 68) * PI * 0.4 - PI / 2)
-      rod(oak, [a[0], y + 0.94, a[1]], [b[0], y + 0.793, b[1]], 0.05, 1)
-      rod(iron, [a[0], y, a[1]], [a[0], y + 0.95, a[1]], 0.024)
-      const c = stairs(s, y, 0.79)
-      rod(brass, [c[0], y + 0.005, c[1]], [a[0], y + 0.005, a[1]], 0.013, 2)
-      if (j % 8 === 0) lamp(c[0], y + 0.81, c[1], 0.113)
-    }
-    const pt = (i: number, y: number): XYZ => [x + 2.86 * sin(i), y, spiralZ + 2.86 * cos(i)]
-    for (let j = 0; j < 40; j++) {
-      const a = 0.344 + (j * (tau - 0.688)) / 40,
-        b = a + (tau - 0.688) / 40
-      rod(iron, pt(a, -0.073), pt(a, 1.06), 0.038)
-      rod(brass, pt(a, 1.06), pt(b, 1.06), 0.067, 2)
-      box(stone, pt((a + b) / 2, -5.05), [0.432, 9.86, 0.149], (a + b) / 2)
-    }
+    for (const s of [-1, 1]) {
     for (let j = 0; j < 48; j++) {
       const z = -71 - (j + 0.5) / 3,
         y = -10 - (j + 1) / 6
@@ -674,7 +759,7 @@ export function lowerWorld() {
     box(white, [37 * s, -13, -96], [4, 0.22, 18])
     floor(37 * s, -96, 4, 18, -18, stone, 6)
     letter('Metro   ↓', 'Sagrada Família', 37 * s, -6.3, -89.77, 3.71)
-  }
+    }
   // Platforms, a lit service walkway alongside the tracks and a vaulted drain.
   floor(71, -112, 236, 14, -18, stone, 6)
   box(iron, [71, -18.01, -116.6], [236, 0.04, 4.31])
@@ -736,78 +821,23 @@ export function lowerWorld() {
     lamp(-56, -13.77, z, 0.214)
   }
 
-  const scene = new T.Scene()
-  const moving: T.InstancedMesh[] = [],
-    actuators: ((active: number, h: number, open: number) => void)[] = []
-  const cube = new T.BoxGeometry()
-  function movingBox(
-    x: number,
-    z: number,
-    y: number,
-    w: number,
-    h: number,
-    d: number,
-    c: number,
-    id: number,
-    door = 0,
-    deck?: number,
-    k = 2,
-  ) {
-    const mesh = new T.InstancedMesh(cube, pigment(c, k), 1)
-    const mat = new T.Matrix4().makeScale(w, h, d)
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    moving.push(mesh)
-    actuators.push((active, height, open) => {
-      const car = deck === undefined
-      mesh.count = car && active !== id ? 0 : 1
-      if (!mesh.count) return
-      const offset = active === id && (car || Math.abs(height - deck!) < 0.02) ? open * door * 0.868 : 0
-      mesh.setMatrixAt(0, mat.setPosition(x + offset, y + (car ? height : 0), z))
-      mesh.instanceMatrix.needsUpdate = true
+    const roomsScene = new T.Scene()
+    f.mount(roomsScene)
+    const roomMeshes = roomsScene.children as T.InstancedMesh[]
+    for (const mesh of roomMeshes) {
+      mesh.computeBoundingBox()
       mesh.computeBoundingSphere()
-    })
-  }
-  for (const [id, [x, z, h]] of shafts.entries()) {
-    const height = 3.27 - h
-    box(iron, [x, h + 0.5 * height, z - 1.43], [3, height, 0.14], 0, 2)
-    box(iron, [x, 3.2, z], [3.2, 0.24, 3.13], 0, 2)
-    for (const s of [-1, 1]) {
-      box(green, [x + s * 1.44, h + 0.5 * height, z], [0.16, height, 3], 0, 2)
-      box(iron, [x + s * 1.15, h + 0.5 * height, z + 1.398], [0.598, height, 0.176], 0, 2)
-      box(brass, [x + s * 0.864, h + 0.5 * height, z + 1.5], [0.055, height, 0.066], 0, 2)
-      for (const v of [0, h]) {
-        movingBox(x + s * 0.424, z + 1.386, v + 1.22, 0.846, 2.44, 0.071, stone, id, s, v)
-        box(brass, [x + s * 1.142, v + 1.25, z + 1.5], [0.171, 0.357, 0.054], 0, 2)
-      }
-      movingBox(x + s * 0.432, z + 1.18, 1.22, 0.86, 2.44, 0.069, brass, id, s)
-      movingBox(x + s * 1.215, z, 1.2, 0.1, 2.47, 2.48, oak, id, 0, undefined, 1)
-      movingBox(x + s * 1.1, z, 1.01, 0.065, 0.078, 2.25, brass, id)
     }
-    movingBox(x, z - 1.146, 1.2, 2.44, 2.51, 0.085, green, id)
-    movingBox(x, z, 2.478, 2.44, 0.072, 2.49, white, id, 0, undefined, 4)
-    movingBox(x, z, -0.05, 2.46, 0.1, 2.88, stone, id)
-    box(iron, [x, h * 0.5 + 1.225, z + 1.351], [1.74, -h - 2.45, 0.081])
-    for (const v of [0, h]) {
-      box(green, [x, v + 2.78, z + 1.407], [2.86, 0.686, 0.19])
-      letter(
-        v ? 'Sortida ↑' : h === -10 ? 'Cripta  ·  Museu' : 'M   Eixample',
-        v ? 'Oberfläche   ·   E' : 'Ascensor   ·   E',
-        x,
-        v + 2.79,
-        z + 1.528,
-        2.36,
-      )
-    }
+    allParts = [...surfaceFixed, ...roomMeshes, ...moving]
+    return allParts
   }
-  f.mount(scene)
-  const setLowerLift = (id: number, h: number, open: number) => {
-    for (const fn of actuators) fn(id, h, open)
+  return {
+    entrances,
+    moving,
+    parts: () => allParts ?? buildRooms(),
+    warm: () => {
+      if (!allParts) buildRooms()
+    },
+    setLowerLift,
   }
-  setLowerLift(-1, 0, 0)
-  const fixed = scene.children as T.InstancedMesh[]
-  const entrances = fixed.filter((mesh) => {
-    mesh.computeBoundingBox()
-    return mesh.boundingBox!.max.y >= -0.25
-  })
-  return { parts: [...fixed, ...moving], entrances: [...entrances, ...moving], setLowerLift }
 }

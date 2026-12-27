@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Ground } from './ground'
+import { Ground, type Era } from './ground'
 
 export const distantGeometry = new WeakMap<T.BufferGeometry, T.BufferGeometry>()
 export type XYZ = [number, number, number]
@@ -85,8 +85,23 @@ const farSphere = new T.SphereGeometry(1, 8, 6)
 const tube = new T.CylinderGeometry(1, 1, 1, 12)
 const up = vec(0, 1, 0)
 export class Fabric {
-  private groups = new Map<T.Material, Map<T.BufferGeometry, T.Matrix4[]>>()
-  readonly bounds = new Ground()
+  private groups = new Map<T.Material, Map<T.BufferGeometry, Map<Era | undefined, T.Matrix4[]>>>()
+  readonly bounds: Ground
+  private currentEra?: Era
+  constructor(bounds = new Ground()) {
+    this.bounds = bounds
+  }
+  inEra(era: Era, fn: () => void) {
+    const prev = this.currentEra
+    this.currentEra = era
+    this.bounds.inEra(era, () => {
+      try {
+        fn()
+      } finally {
+        this.currentEra = prev
+      }
+    })
+  }
   add(
     material: T.Material,
     geometry: T.BufferGeometry,
@@ -96,8 +111,10 @@ export class Fabric {
   ) {
     let group = this.groups.get(material)
     if (!group) this.groups.set(material, (group = new Map()))
-    let matrices = group.get(geometry)
-    if (!matrices) group.set(geometry, (matrices = []))
+    let eras = group.get(geometry)
+    if (!eras) group.set(geometry, (eras = new Map()))
+    let matrices = eras.get(this.currentEra)
+    if (!matrices) eras.set(this.currentEra, (matrices = []))
     const q = typeof rotation === 'number' ? new T.Quaternion().setFromAxisAngle(up, rotation) : rotation
     matrices.push(new T.Matrix4().compose(vec(...position), q, vec(...scale)))
     return matrices[matrices.length - 1]
@@ -161,34 +178,36 @@ export class Fabric {
   }
   mount(scene: T.Scene) {
     for (const [material, group] of this.groups)
-      for (const [shape, matrices] of group) {
-        for (const batch of batches(shape, matrices)) {
-          const mesh = new T.InstancedMesh(shape, material, batch.length)
-          batch.forEach((m, i) => mesh.setMatrixAt(i, m))
-          const far = distantGeometry.get(shape)
-          if (far) {
-            mesh.computeBoundingBox()
-            mesh.computeBoundingSphere()
-            mesh.userData.nearest = shape
-            this.reliefs.push({
-              mesh,
-              near: shape,
-              far,
-              bounds: mesh.boundingBox!,
-            })
+      for (const [shape, eras] of group)
+        for (const [era, matrices] of eras) {
+          for (const batch of batches(shape, matrices)) {
+            const mesh = new T.InstancedMesh(shape, material, batch.length)
+            batch.forEach((m, i) => mesh.setMatrixAt(i, m))
+            if (era) mesh.userData.era = era
+            const far = distantGeometry.get(shape)
+            if (far) {
+              mesh.computeBoundingBox()
+              mesh.computeBoundingSphere()
+              mesh.userData.nearest = shape
+              this.reliefs.push({
+                mesh,
+                near: shape,
+                far,
+                bounds: mesh.boundingBox!,
+              })
+            }
+            if (shape === sphere) {
+              mesh.computeBoundingBox()
+              mesh.computeBoundingSphere()
+              const radius = batch.reduce((r, m) => Math.max(r, m.getMaxScaleOnAxis()), 0)
+              this.details.push({ mesh, bounds: mesh.boundingBox!, radius })
+            }
+            mesh.castShadow =
+              !shape.userData.sheer && !material.transparent && !(material instanceof T.MeshBasicMaterial)
+            mesh.receiveShadow = true
+            scene.add(mesh)
           }
-          if (shape === sphere) {
-            mesh.computeBoundingBox()
-            mesh.computeBoundingSphere()
-            const radius = batch.reduce((r, m) => Math.max(r, m.getMaxScaleOnAxis()), 0)
-            this.details.push({ mesh, bounds: mesh.boundingBox!, radius })
-          }
-          mesh.castShadow =
-            !shape.userData.sheer && !material.transparent && !(material instanceof T.MeshBasicMaterial)
-          mesh.receiveShadow = true
-          scene.add(mesh)
         }
-      }
     this.groups.clear()
   }
 }

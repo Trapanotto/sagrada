@@ -50,6 +50,16 @@
           <button id="lapse" aria-pressed="false" title="Ein Tag in 90 Sekunden (Z)">Zeitraffer</button>
           <button id="rain" aria-pressed="false">Nach dem Regen</button>
         </div>
+        <div class="seasons" role="group" aria-label="Sonnenbahn">
+          <button data-season="rundgang" aria-pressed="true">Rundgang</button>
+          <button data-season="winter" aria-pressed="false">Winter</button>
+          <button data-season="equinox" aria-pressed="false">Frühling</button>
+          <button data-season="sommer" aria-pressed="false">Sommer</button>
+        </div>
+        <div class="era" role="group" aria-label="Glorienfassade">
+          <button data-era="2026" aria-pressed="true">Baustelle 2026</button>
+          <button data-era="complete" aria-pressed="false">Vollendet</button>
+        </div>
       </section>
       <footer>
         <div aria-live="polite">
@@ -196,7 +206,15 @@
           <button value="sharp" aria-pressed="true"><b>Scharf</b>Volle Auflösung, bei Bedarf ruhige 30 Bilder pro Sekunde</button>
           <button value="fluid" aria-pressed="false"><b>Flüssig</b>Möglichst 60 Bilder pro Sekunde, bei Bedarf weicher</button>
         </div>
-        <label id="tiers">Grafikstufe
+        <label id="langs"><span>Sprache</span>
+          <select id="lang">
+            <option value="de">Deutsch</option>
+            <option value="en">English</option>
+            <option value="es">Español</option>
+            <option value="ca">Català</option>
+          </select>
+        </label>
+        <label id="tiers"><span>Grafikstufe</span>
           <select id="tier">
             <option value="">Automatisch</option>
             <option value="leicht">Leicht</option>
@@ -205,6 +223,7 @@
             <option value="ultra">Ultra</option>
           </select>
         </label>
+        <button id="grid-toggle" aria-pressed="false">Bildraster (Umschalt+O)</button>
         <dl class="for-touch">
           <dt>Umsehen</dt>
           <dd>Mit einem Finger ziehen</dd>
@@ -280,6 +299,12 @@
       <p role="status">Die Basilika wird aufgebaut</p>
       <button id="start" hidden>Starten</button>
       <div id="choose" hidden>oder auf der Karte wählen, wo es losgeht</div>
+      <div id="start-lang" hidden role="group" aria-label="Sprache">
+        <button data-lang="de" aria-pressed="true">DE</button>
+        <button data-lang="en" aria-pressed="false">EN</button>
+        <button data-lang="es" aria-pressed="false">ES</button>
+        <button data-lang="ca" aria-pressed="false">CA</button>
+      </div>
     </aside>
     <script type="module" src="./src/entry.ts"></script>
   </body>

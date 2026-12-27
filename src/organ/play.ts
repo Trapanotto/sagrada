@@ -7,8 +7,65 @@ import { registration, type Key, type Registration } from './instrument/action.t
 import type { Manual } from './instrument/spec.ts'
 import type { ConsoleAction } from './console'
 import { desk, knobs, leverId, levers, sections } from './layout'
+import { setupMidi } from './midi'
 import { enclosure } from '../footfall'
 import { touch } from '../quality'
+import { getLang, onLangChange, type Lang } from '../i18n'
+
+const organText: Record<Lang, {
+  label: string; register: string; quit: string; quitTitle: string; manual: string; registration: string;
+  ownMix: string; autoMix: string; piece: string; chapter: string; place: string; volume: string;
+  swell: string; swellTitle: string; tremulant: string; memory: string; keep: string; keepTitle: string;
+  play: string; pause: string; lower: string; higher: string; empty: string; recall: string;
+  noAudio: string; midiIdle: string; midiReady: string; midiOff: string;
+  manuals: Record<Manual, string>; presets: string[];
+}> = {
+  de: {
+    label: 'Orgel spielen', register: 'Register', quit: 'Aufstehen', quitTitle: 'Aufstehen (Esc)',
+    manual: 'Klaviatur', registration: 'Registrierung', ownMix: 'Eigene Mischung', autoMix: 'Register zum Stück',
+    piece: 'Stück', chapter: 'Abschnitt', place: 'Stelle im Stück', volume: 'Lautstärke',
+    swell: 'Schwellwerk', swellTitle: 'Schweller', tremulant: 'Tremulant', memory: 'Eigene Speicher',
+    keep: 'Merken', keepTitle: 'Danach einen Platz wählen', play: 'Vorspielen', pause: 'Anhalten',
+    lower: 'Eine Oktave tiefer (←)', higher: 'Eine Oktave höher (→)', empty: 'Leer', recall: 'Speicher ',
+    noAudio: 'Ton nicht verfügbar', midiIdle: 'MIDI-Tastatur verbinden', midiReady: 'MIDI bereit', midiOff: 'MIDI nicht verfügbar',
+    manuals: { Great: 'Hauptwerk', Swell: 'Schwellwerk', Pedal: 'Pedal', Choir: 'Positiv', Solo: 'Solo' },
+    presets: ['Grundstimmen', 'Flöten', 'Schwebung', 'Prinzipalchor', 'Trompete solo', 'Volles Werk'],
+  },
+  en: {
+    label: 'Play the organ', register: 'Stops', quit: 'Stand up', quitTitle: 'Stand up (Esc)',
+    manual: 'Manual', registration: 'Registration', ownMix: 'Custom stops', autoMix: 'Score registration',
+    piece: 'Piece', chapter: 'Section', place: 'Position', volume: 'Volume',
+    swell: 'Swell box', swellTitle: 'Swell pedal', tremulant: 'Tremulant', memory: 'Presets',
+    keep: 'Store', keepTitle: 'Select a slot next', play: 'Play piece', pause: 'Pause',
+    lower: 'One octave lower (←)', higher: 'One octave higher (→)', empty: 'Empty', recall: 'Slot ',
+    noAudio: 'Audio unavailable', midiIdle: 'Connect MIDI keyboard', midiReady: 'MIDI ready', midiOff: 'MIDI unavailable',
+    manuals: { Great: 'Great', Swell: 'Swell', Pedal: 'Pedal', Choir: 'Choir', Solo: 'Solo' },
+    presets: ['Foundations', 'Flutes', 'Celeste', 'Principal Chorus', 'Solo Trumpet', 'Full Organ'],
+  },
+  es: {
+    label: 'Tocar el órgano', register: 'Registros', quit: 'Levantarse', quitTitle: 'Levantarse (Esc)',
+    manual: 'Teclado', registration: 'Registración', ownMix: 'Mezcla propia', autoMix: 'Registros de la obra',
+    piece: 'Obra', chapter: 'Sección', place: 'Posición', volume: 'Volumen',
+    swell: 'Expresivo', swellTitle: 'Pedal expresivo', tremulant: 'Trémolo', memory: 'Memorias',
+    keep: 'Guardar', keepTitle: 'Elige luego una ranura', play: 'Reproducir', pause: 'Pausar',
+    lower: 'Una octava más grave (←)', higher: 'Una octava más aguda (→)', empty: 'Vacío', recall: 'Memoria ',
+    noAudio: 'Audio no disponible', midiIdle: 'Conectar teclado MIDI', midiReady: 'MIDI listo', midiOff: 'MIDI no disponible',
+    manuals: { Great: 'Órgano mayor', Swell: 'Expresivo', Pedal: 'Pedal', Choir: 'Positivo', Solo: 'Solo' },
+    presets: ['Fundamentales', 'Flautas', 'Celeste', 'Coro de principales', 'Trompeta solista', 'Pleno'],
+  },
+  ca: {
+    label: 'Tocar l’orgue', register: 'Registres', quit: 'Aixecar-se', quitTitle: 'Aixecar-se (Esc)',
+    manual: 'Teclat', registration: 'Registració', ownMix: 'Barreja pròpia', autoMix: 'Registres de l’obra',
+    piece: 'Obra', chapter: 'Secció', place: 'Posició', volume: 'Volum',
+    swell: 'Expressiu', swellTitle: 'Pedal expressiu', tremulant: 'Trèmolo', memory: 'Memòries',
+    keep: 'Desar', keepTitle: 'Tria després un espai', play: 'Reproduir', pause: 'Pausar',
+    lower: 'Una octava més greu (←)', higher: 'Una octava més aguda (→)', empty: 'Buit', recall: 'Memòria ',
+    noAudio: 'Àudio no disponible', midiIdle: 'Connectar teclat MIDI', midiReady: 'MIDI a punt', midiOff: 'MIDI no disponible',
+    manuals: { Great: 'Orgue major', Swell: 'Expressiu', Pedal: 'Pedal', Choir: 'Positiu', Solo: 'Solo' },
+    presets: ['Fonamentals', 'Flautes', 'Celeste', 'Cor de principals', 'Trompeta solista', 'Ple'],
+  },
+}
+const ot = () => organText[getLang()]
 
 type Hall = [name: string, stops: number[], links: string[]]
 const presets: Hall[] = [
@@ -110,7 +167,11 @@ export function organist(canvas: HTMLCanvasElement, camera: PerspectiveCamera, a
     tremulant.setAttribute('aria-pressed', String(current.trem.includes('Swell')))
     cells.forEach((b, i) => {
       b.disabled = !memory[i + 1] && keep.getAttribute('aria-pressed') !== 'true'
-      b.title = memory[i + 1] ? 'Speicher ' + (i + 1) + ' abrufen' : 'Leer'
+      b.title = memory[i + 1]
+        ? getLang() === 'de'
+          ? 'Speicher ' + (i + 1) + ' abrufen'
+          : ot().recall + (i + 1)
+        : ot().empty
     })
     choice.value = run && automatic ? 'auto' : preset < 0 ? 'own' : String(preset)
     awake()
@@ -251,8 +312,64 @@ export function organist(canvas: HTMLCanvasElement, camera: PerspectiveCamera, a
     volume = loud.valueAsNumber
     send()
   }
-  const quit = element('button', bar, 'Aufstehen')
-  quit.title = 'Aufstehen (Esc)'
+  const sustained = new Set<number>()
+  const pendingOff = new Map<string, number>()
+  const midiButton = element('button', bar, 'MIDI', 'midi')
+  const quit = element('button', bar, ot().quit)
+  quit.title = ot().quitTitle
+  const midi = setupMidi(midiButton, {
+    getManual: () => manual,
+    title(state, names) {
+      const t = ot()
+      if (state === 'ready') return names.length ? 'MIDI: ' + names.join(', ') : t.midiReady
+      if (state === 'unavailable') return t.midiOff
+      return t.midiIdle
+    },
+    onAction(action) {
+      if (action.kind === 'noteOn') {
+        pendingOff.delete(action.owner)
+        play(action.owner, action.key)
+      } else if (action.kind === 'noteOff') {
+        const ch = Number(action.owner.split(':')[1])
+        if (sustained.has(ch)) pendingOff.set(action.owner, ch)
+        else play(action.owner)
+      } else if (action.kind === 'sustain') {
+        if (action.on) sustained.add(action.channel)
+        else {
+          sustained.delete(action.channel)
+          for (const [owner, ch] of [...pendingOff]) {
+            if (ch === action.channel) {
+              pendingOff.delete(owner)
+              play(owner)
+            }
+          }
+        }
+      } else if (action.kind === 'swell') {
+        takeOver()
+        reg = { ...reg, shutters: { ...reg.shutters, Swell: action.value } }
+        if (!run) own = reg
+        swell.valueAsNumber = action.value
+        send()
+      } else if (action.kind === 'tremulant') {
+        takeOver()
+        reg = { ...reg, trem: action.on ? ['Swell'] : [] }
+        if (!run) own = reg
+        audio.unlock()
+        send()
+        showStops()
+      } else if (action.kind === 'allNotesOff') {
+        for (const [owner] of [...pendingOff]) if (owner.startsWith(action.prefix)) pendingOff.delete(owner)
+        for (const owner of [...held.keys()]) if (owner.startsWith(action.prefix)) play(owner)
+      } else if (action.kind === 'preset') {
+        preset = action.index
+        reg = own = registration(presets[preset][1], presets[preset][2])
+        automatic = false
+        audio.unlock()
+        send()
+        showStops()
+      }
+    },
+  })
 
   const stops = element('div', panel, '', 'stops')
   stops.hidden = true
@@ -268,21 +385,21 @@ export function organist(canvas: HTMLCanvasElement, camera: PerspectiveCamera, a
   }
   // Swell box, tremulant and four places for registrations of one's own.
   const extras = element('div', stops)
-  element('small', extras, 'Schwellwerk')
+  const swellLabel = element('small', extras, ot().swell)
   const swell = element('input', extras)
   swell.type = 'range'
   swell.min = '0'
   swell.max = '1'
   swell.step = '.01'
-  swell.title = 'Schweller'
-  swell.setAttribute('aria-label', 'Schweller')
+  swell.title = ot().swellTitle
+  swell.setAttribute('aria-label', ot().swellTitle)
   swell.oninput = () => {
     takeOver()
     reg = { ...reg, shutters: { ...reg.shutters, Swell: swell.valueAsNumber } }
     if (!run) own = reg
     send()
   }
-  const tremulant = element('button', extras, 'Tremulant')
+  const tremulant = element('button', extras, ot().tremulant)
   tremulant.onclick = () => {
     takeOver()
     reg = { ...reg, trem: reg.trem.includes('Swell') ? [] : ['Swell'] }
@@ -290,7 +407,7 @@ export function organist(canvas: HTMLCanvasElement, camera: PerspectiveCamera, a
     send()
     showStops()
   }
-  element('small', extras, 'Eigene Speicher')
+  const memLabel = element('small', extras, ot().memory)
   let memory: Record<string, Registration> = {}
   try {
     memory = JSON.parse(localStorage.getItem('orgel-speicher') ?? '{}') ?? {}
@@ -506,9 +623,40 @@ export function organist(canvas: HTMLCanvasElement, camera: PerspectiveCamera, a
     }
   }
   audio.onError = () => {
-    time.textContent = 'Ton nicht verfügbar'
+    time.textContent = ot().noAudio
   }
+  function localizeOrgan() {
+    const t = ot()
+    panel.setAttribute('aria-label', t.label)
+    keysBox.setAttribute('aria-label', t.manual)
+    manualNames.forEach(([id], i) => (manualButtons[i].title = t.manuals[id] + ' (' + (i + 1) + ')'))
+    choice.setAttribute('aria-label', t.registration)
+    t.presets.forEach((name, i) => (choice.options[i].text = name))
+    choice.options[t.presets.length].text = t.ownMix
+    choice.options[t.presets.length + 1].text = t.autoMix
+    more.textContent = t.register
+    list.setAttribute('aria-label', t.piece)
+    chapter.setAttribute('aria-label', t.chapter)
+    place.setAttribute('aria-label', t.place)
+    loud.title = t.volume
+    loud.setAttribute('aria-label', t.volume)
+    quit.textContent = t.quit
+    quit.title = t.quitTitle
+    swellLabel.textContent = t.swell
+    swell.title = t.swellTitle
+    swell.setAttribute('aria-label', t.swellTitle)
+    tremulant.textContent = t.tremulant
+    memLabel.textContent = t.memory
+    keep.textContent = t.keep
+    keep.title = t.keepTitle
+    lower.title = t.lower
+    higher.title = t.higher
+    midi.refresh()
+    showTime()
+  }
+  onLangChange(localizeOrgan)
   choose('Great')
+  if (getLang() !== 'de') localizeOrgan()
   showTime()
   showStops()
 
@@ -541,6 +689,7 @@ export function organist(canvas: HTMLCanvasElement, camera: PerspectiveCamera, a
     sit() {
       seated = true
       panel.hidden = false
+      midi.autoConnect()
       this.follow()
       showStops()
     },
@@ -563,6 +712,20 @@ export function organist(canvas: HTMLCanvasElement, camera: PerspectiveCamera, a
         return true
       }
       if (e.repeat) return e.code.startsWith('Arrow')
+      if (e.shiftKey && /^Digit[1-4]$/.test(e.code)) {
+        const slot = Number(e.code[5])
+        if (memory[slot]) {
+          takeOver()
+          reg = memory[slot]
+          preset = -1
+          if (!run) own = reg
+          audio.unlock()
+          send()
+          showStops()
+        }
+        e.preventDefault()
+        return true
+      }
       if (/^Digit[123]$/.test(e.code)) choose(manualNames[Number(e.code[5]) - 1][0])
       else if (e.code === 'ArrowLeft') shift(-1)
       else if (e.code === 'ArrowRight') shift(1)

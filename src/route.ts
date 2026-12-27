@@ -78,6 +78,8 @@ export const studies: Record<string, [number, Station, number, number]> = {
   '#eixample': [11, route[11], 68, 16.5],
   '#nacht': [7, ['Geburtsfassade bei Nacht', [108, 1.67, -60], [10, 40, -60]], 62, 21],
   '#lichter': [11, ['Lichter der Stadt', [146, 155, -173], [0, 71, -36]], 55, 21.5],
+  '#paternoster': [6, ['Pater-Noster-Portal', [0, 2.6, 12.2], [0, 5.8, 1.0]], 62, 12.25],
+  '#credo': [6, ['Credo-Giebel der Glorie', [3.2, 15.5, 36], [0, 41, 3]], 54, 15.5],
 }
 export function free(x: number, z: number, world: Ground) {
   return onLand(x, z) && world.clear(x, z)

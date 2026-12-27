@@ -1,6 +1,7 @@
-import type { Ground, Point } from './ground'
+import type { Era, Ground, Point } from './ground'
 import { landingPoint } from './teleport'
 import { sites, upperRooms, lowerRooms, apse, ribs, lowerLanding } from './below'
+import { dict, onLangChange, stationTitle, tr, uiText } from './i18n'
 import './atlas.css'
 
 /** A drawn plan of the basilica and its two squares, not a survey. Units are metres. */
@@ -12,11 +13,13 @@ const rect = (l: number, t: number, w: number, d: number, r: number, kind: strin
   `<rect x="${l}" y="${t}" width="${w}" height="${d}" rx="${r}" class="${kind}"/>`
 const dot = (x: number, z: number, r: number, kind: string) => `<circle cx="${x}" cy="${z}" r="${r}" class="${kind}"/>`
 
-const surface = () => {
+const surface = (era: Era = '2026') => {
   const blocks = [-155, 45].map((z) => [-150, -44, 62].map((x) => rect(x, z === 45 ? 30 : z, 88, 37, 8, 'block')).join(''))
   const columns = []
   for (let z = -8; z > -45; z -= 7.5) for (const x of [-15, -7.5, 7.5, 15]) columns.push(dot(x, z, 0.9, 'column'))
   for (let i = 0; i < 7; i++) columns.push(dot(15 * Math.cos((i * Math.PI) / 6), -75 - 15 * Math.sin((i * Math.PI) / 6), 0.9, 'column'))
+  const gloryCols = era === 'complete' ? [-20, -13.6, -6.6, 6.6, 13.6, 20].map((x) => dot(x, 8.4, 0.9, 'column')).join('') : ''
+  const gloryTowers = era === 'complete' ? [-15, -7.5, 7.5, 15].map((x) => dot(x, -2, 3.1, 'tower')).join('') : ''
   return (
     blocks.join('') +
     mirror((s) => rect(s < 0 ? -155 : 110, -103, 45, 106, 8, 'block')) +
@@ -25,8 +28,10 @@ const surface = () => {
     '<path class="church" d="M-22 0V-45H-31V-75H-22A22 22 0 0 1 22-75H31V-45H22V0Z"/>' +
     '<path class="aisle" d="M0-2V-88M-29-60H29"/>' +
     columns.join('') +
+    gloryCols +
     // Four bell towers at each finished front, six more over the crossing and the apse.
     mirror((s) => [-15, -7.5, 7.5, 15].map((z) => dot(s * 28, z - 60, 3.1, 'tower')).join('')) +
+    gloryTowers +
     mirror((s) => dot(s * 9, -69, 3, 'tower') + dot(s * 9, -51, 3, 'tower')) +
     dot(0, -60, 4.6, 'tower') +
     dot(0, -79, 3.6, 'tower') +
@@ -103,6 +108,11 @@ export function minimap(open: () => void) {
     wanted = localStorage.getItem('karte') !== 'aus'
   } catch {}
   return {
+    setEra(era: Era) {
+      plans[0].art = surface(era)
+      shown = undefined
+      before = ''
+    },
     toggle() {
       wanted = !wanted
       before = ''
@@ -143,6 +153,12 @@ export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
   const decks = [...document.querySelectorAll<HTMLButtonElement>('#decks button')]
   let plan = plans[0],
     visitor = { x: 0, z: 0, yaw: 0, h: 0 }
+  function labelOf(hash: string, fallback: string) {
+    const m = /^#ort\/(\d+)$/.exec(hash)
+    if (m) return stationTitle(Number(m[1]) - 1)
+    if (hash === '#platz') return stationTitle(7)
+    return tr(fallback)
+  }
   function show(h: number) {
     plan = plans.find((p) => p.h === h)!
     const [left, top, w, d] = plan.box
@@ -159,7 +175,7 @@ export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
     labels.replaceChildren(
       ...plan.labels.map(([hash, title, x, z]) => {
         const b = document.createElement('button')
-        b.textContent = title
+        b.textContent = labelOf(hash, title)
         b.dataset.hash = hash
         b.style.left = (100 * (x - left)) / w + '%'
         b.style.top = (100 * (z - top)) / d + '%'
@@ -167,11 +183,16 @@ export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
         return b
       }),
     )
-    for (const b of decks) b.setAttribute('aria-pressed', String(Number(b.dataset.h) === h))
-    byId('atlas').querySelector('h2')!.textContent = plan.title
+    const dd = dict()
+    for (const b of decks) {
+      b.textContent = dd.decks[b.dataset.h!] ?? b.textContent
+      b.setAttribute('aria-pressed', String(Number(b.dataset.h) === h))
+    }
+    byId('atlas').querySelector('h2')!.textContent = dd.deckTitles[String(h)] ?? plan.title
     note.hidden = true
   }
   for (const b of decks) b.onclick = () => show(Number(b.dataset.h))
+  onLangChange(() => show(plan.h))
   // Any free spot on the plan works as well.
   map.onclick = (e) => {
     const matrix = map.getScreenCTM()
@@ -180,12 +201,18 @@ export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
     const p = plan.h ? lowerLanding(x, y, plan.h) : landingPoint(ground, x, y)
     if (p) jump(p, plan.h ? `#ug/${-plan.h}/${p[0].toFixed(2)}/${p[1].toFixed(2)}` : undefined)
     else {
-      note.textContent = 'Hier ist kein Platz. Wähle eine freie Stelle.'
+      note.textContent = uiText().mapNoRoom
       note.hidden = false
     }
   }
-  return (x: number, z: number, yaw: number, level = 0) => {
+  const update = (x: number, z: number, yaw: number, level = 0) => {
     visitor = { x, z, yaw, h: deckAt(level) }
     show(visitor.h)
   }
+  return Object.assign(update, {
+    setEra(era: Era) {
+      plans[0].art = surface(era)
+      show(plan.h)
+    },
+  })
 }

@@ -1,4 +1,5 @@
 import { seed } from './fabric'
+import type { Era } from './ground'
 import { enclosure } from './footfall'
 import { chirps, cricket, lengthOf, sing, song, voices } from './nature'
 import { Vector3, type PerspectiveCamera } from 'three'
@@ -134,8 +135,21 @@ function soundscape(ctx: AudioContext) {
       value += amp * Math.cos(2 * Math.PI * 293.66 * ratio * t) * Math.exp(-fade * t)
     return value * (1 - Math.exp(-213 * t)) * Math.min(1, 8.6 - t)
   })
+  // Lower D3 bourdon bell in the completed Glory belfry answering Nativity antiphonally.
+  const bourdon = buffer(9.6, (t) => {
+    let value = 0
+    for (const [ratio, amp, fade] of bellModes)
+      value += amp * Math.cos(2 * Math.PI * 146.83 * ratio * t) * Math.exp(-fade * 0.85 * t)
+    return value * (1 - Math.exp(-160 * t)) * Math.min(1, 9.6 - t)
+  })
+  let currentEra: Era = '2026'
+  let answer = 0
   function strike() {
     voice(bell, place(25, 67, -51, 28), outdoors, 0.137)
+    if (currentEra === 'complete') {
+      clearTimeout(answer)
+      answer = window.setTimeout(() => voice(bourdon, place(7.5, 62, -2, 30), outdoors, 0.16), 1350)
+    }
   }
   const first = setTimeout(strike, 2350),
     repeat = setInterval(strike, 53000)
@@ -177,6 +191,28 @@ function soundscape(ctx: AudioContext) {
     const b = buffer(10, (t) => cricket(t, pitch, beat))
     voice(b, place(x, 0.4, z, 5), night, 0.05, 1, true)
   }
+  // Seamless post-rain eaves droplets and damp foliage bed (duration >= 10.5 s).
+  const rainBus = bus(0)
+  rainBus.connect(outdoors)
+  let dampLow = 0,
+    dampHigh = 0,
+    dropEnv = 0,
+    dropPitch = 1600
+  const rainBed = buffer(10.5, (t) => {
+    const n = noise()
+    dampLow += 0.03 * (n - dampLow)
+    dampHigh += 0.22 * (n - dampHigh)
+    if (random() < 0.00045) {
+      dropEnv = 0.7 + 0.3 * random()
+      dropPitch = 1250 + random() * 2100
+    }
+    dropEnv *= 0.9986
+    const patter = (dampHigh - dampLow) * 0.24
+    const drip = dropEnv * 0.18 * Math.sin(6.2832 * dropPitch * t)
+    return (patter + drip) * Math.min(1, t * 4, (10.5 - t) * 4)
+  })
+  voice(rainBed, place(56, 3.2, -58, 12), rainBus, 1, 1, true)
+  voice(rainBed, place(-44, 3.2, -54, 12), rainBus, 0.85, 0.93, true)
   // Small waves between the stones of the pond.
   let slow = 0,
     quick = 0
@@ -259,11 +295,19 @@ function soundscape(ctx: AudioContext) {
     audible(enabled: boolean) {
       master.gain.setTargetAtTime(enabled ? 0.83 : 0, ctx.currentTime, 0.021)
     },
+    rain(on: boolean) {
+      rainBus.gain.setTargetAtTime(on ? 0.22 : 0, ctx.currentTime, 0.45)
+    },
+    era(next: Era) {
+      currentEra = next
+      if (next !== 'complete') clearTimeout(answer)
+    },
     dispose() {
       clearTimeout(first)
       clearInterval(repeat)
       clearTimeout(waiting)
       clearTimeout(toll)
+      clearTimeout(answer)
       void ctx.close()
     },
   }
@@ -279,9 +323,10 @@ const bellModes = [
   [4.177, 0.057, 3.13],
 ]
 
-export function acoustics(button: HTMLButtonElement, camera: PerspectiveCamera) {
+export function acoustics(button: HTMLButtonElement, camera: PerspectiveCamera, label?: (enabled: boolean) => string) {
   let sound: ReturnType<typeof soundscape> | undefined
   let rain = false
+  let era: Era = '2026'
   let context: AudioContext | undefined
   let enabled = false,
     timeout = 0,
@@ -295,7 +340,7 @@ export function acoustics(button: HTMLButtonElement, camera: PerspectiveCamera) 
     } else if (context) timeout = window.setTimeout(() => void context?.suspend(), 185)
     sound?.audible(play)
     button.setAttribute('aria-pressed', String(enabled))
-    button.title = enabled ? 'Ton ausschalten (T)' : 'Raumklang einschalten (T)'
+    button.title = label ? label(enabled) : enabled ? 'Ton ausschalten (T)' : 'Raumklang einschalten (T)'
   }
   button.disabled = !window.AudioContext
   button.onclick = () => {
@@ -303,6 +348,8 @@ export function acoustics(button: HTMLButtonElement, camera: PerspectiveCamera) 
       context = new AudioContext({ latencyHint: 'interactive' })
       sound = soundscape(context)
       sound.time(hour, true)
+      sound.rain(rain)
+      sound.era(era)
     }
     enabled = !enabled
     update()
@@ -327,6 +374,11 @@ export function acoustics(button: HTMLButtonElement, camera: PerspectiveCamera) 
     },
     rain(on: boolean) {
       rain = on
+      sound?.rain(on)
+    },
+    era(next: Era) {
+      era = next
+      sound?.era(next)
     },
   }
 }

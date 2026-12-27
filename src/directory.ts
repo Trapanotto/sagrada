@@ -1,5 +1,6 @@
 import { route, studies, beyond } from './route'
 import { destinations, type Destination } from './directions'
+import { dict, onLangChange, stationTitle, tr, uiText } from './i18n'
 
 // A location belongs to one area. Detail cameras inherit their host station.
 export const areas = [
@@ -41,51 +42,20 @@ export function directory(
     open.prepend(number)
     open.title = name + ' direkt ansehen'
     const goal = destinations.find((d) => d.index === i && d.name === name)
-    const foot = goal ? button(row, 'Zu Fuß', () => walk(goal)) : undefined
-    foot?.setAttribute('aria-label', 'Zu Fuß · ' + name)
+    const foot = goal ? button(row, uiText().onFootShort, () => walk(goal)) : undefined
+    foot?.setAttribute('aria-label', uiText().onFootShort + ' · ' + name)
     list.append(row)
-    return { row, open, foot, i, text: normalize(name) }
+    return { row, open, number, foot, i, text: normalize(name) }
   }
   const details = Object.entries(studies)
     .filter(([, [i]]) => i !== beyond)
     .map(([hash, [i, [name]]]) => {
       const el = button(find('studies'), name, () => study(hash))
-      return { el, i, text: normalize(name) }
+      return { el, i, raw: name, text: normalize(name) }
     })
-  let canWalk = true
-  function show(area?: (typeof areas)[number]) {
-    const query = normalize(search.value.trim())
-    const home = !area && !query
-    gallery.hidden = !home
-    results.hidden = home
-    const matches = (i: number, text: string) => {
-      if (area) return area.places.includes(i)
-      if (!query) return false
-      const group = areas.find((a) => a.places.includes(i))!
-      const haystack = text + ' ' + normalize(group.title + ' ' + group.tags)
-      return query.split(/\s+/).every((word) => haystack.includes(word))
-    }
-    let count = 0,
-      closeups = 0
-    stations.forEach(({ row, text, foot, i }) => {
-      row.hidden = !matches(i, text)
-      if (!row.hidden) count++
-      if (foot) foot.hidden = !canWalk
-    })
-    for (const { el, i, text } of details) {
-      el.hidden = !matches(i, text)
-      if (!el.hidden) closeups++
-    }
-    list.hidden = !count
-    more.hidden = !closeups
-    more.open = Boolean(query && closeups)
-    find('detail-count').textContent = String(closeups)
-    find('area-name').textContent = area?.title ?? count + closeups + ' Treffer'
-    find('no-match').hidden = count + closeups > 0
-  }
-  for (const area of areas) {
+  const tiles = areas.map((area, areaIdx) => {
     const tile = button(gallery, '', () => {
-      show(area)
+      show(areaIdx)
       back.focus()
     })
     const cover = new Image()
@@ -93,8 +63,62 @@ export function directory(
     cover.loading = 'lazy'
     cover.src = import.meta.env.BASE_URL + 'bereiche/' + area.cover + '.webp'
     const label = document.createElement('span')
-    label.textContent = area.title
+    label.textContent = dict().areas[areaIdx].title
     tile.append(cover, label)
+    return label
+  })
+  let canWalk = true
+  let activeArea: number | undefined
+  function refreshLabels() {
+    const d = dict()
+    const u = d.ui
+    tiles.forEach((label, idx) => (label.textContent = d.areas[idx].title))
+    stations.forEach((s) => {
+      const label = stationTitle(s.i)
+      s.open.replaceChildren(s.number, label)
+      s.open.title = label
+      if (s.foot) {
+        s.foot.textContent = u.onFootShort
+        s.foot.setAttribute('aria-label', u.onFootShort + ' · ' + label)
+      }
+    })
+    details.forEach((entry) => (entry.el.textContent = tr(entry.raw)))
+    show(activeArea)
+  }
+  function show(areaIdx?: number) {
+    activeArea = areaIdx
+    const area = areaIdx !== undefined ? areas[areaIdx] : undefined
+    const query = normalize(search.value.trim())
+    const home = !area && !query
+    gallery.hidden = !home
+    results.hidden = home
+    const d = dict()
+    const matches = (i: number, deText: string, localText: string) => {
+      if (area) return area.places.includes(i)
+      if (!query) return false
+      const gIdx = areas.findIndex((a) => a.places.includes(i))
+      const group = areas[gIdx]
+      const localGroup = d.areas[gIdx]
+      const haystack = normalize(deText + ' ' + localText + ' ' + group.title + ' ' + group.tags + ' ' + localGroup.title + ' ' + localGroup.tags)
+      return query.split(/\s+/).every((word) => haystack.includes(word))
+    }
+    let count = 0,
+      closeups = 0
+    stations.forEach(({ row, text, foot, i }) => {
+      row.hidden = !matches(i, text, stationTitle(i))
+      if (!row.hidden) count++
+      if (foot) foot.hidden = !canWalk
+    })
+    for (const { el, i, raw, text } of details) {
+      el.hidden = !matches(i, text, tr(raw))
+      if (!el.hidden) closeups++
+    }
+    list.hidden = !count
+    more.hidden = !closeups
+    more.open = Boolean(query && closeups)
+    find('detail-count').textContent = String(closeups)
+    find('area-name').textContent = areaIdx !== undefined ? d.areas[areaIdx].title : String(count + closeups)
+    find('no-match').hidden = count + closeups > 0
   }
   function reset() {
     search.value = ''
@@ -117,6 +141,8 @@ export function directory(
       first?.click()
     }
   }
+  onLangChange(refreshLabels)
+  refreshLabels()
   return (index: number, walking: boolean, street: string) => {
     canWalk = walking
     stations.forEach(({ open, i }) => open.setAttribute('aria-current', String(i === index && !street)))

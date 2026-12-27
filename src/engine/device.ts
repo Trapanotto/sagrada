@@ -3,7 +3,7 @@ import type { BufferAttribute, BufferGeometry, InstancedMesh, Texture, Vector3 }
 import { helpers, levelsOf, settledShape, type Level } from './levels'
 import { distantGeometry } from '../fabric'
 import { quality } from '../quality'
-import { SRGBColorSpace, MirroredRepeatWrapping, RepeatWrapping, HalfFloatType } from 'three'
+import { SRGBColorSpace, MirroredRepeatWrapping, RepeatWrapping, HalfFloatType, RedFormat } from 'three'
 
 type GL = WebGL2RenderingContext
 
@@ -150,13 +150,17 @@ export function geometryStore(gl: GL, changed: () => void = () => {}) {
   type Bucket = {
     mesh: InstancedMesh
     shape: BufferGeometry
-    /** Written every frame by the scene itself. */
+    /** True only for animated meshes registered via ride(). */
     moving: boolean
+    /** True for DynamicDrawUsage world-static proximity pools. */
+    streamed: boolean
     holes: boolean
     members: Part[]
     frame: number
     from: number[]
     count: number[]
+    streamFrom: number
+    streamCount: number
   }
   /** The camera a choice was made for. */
   type View = { planes: Float32Array; x: number; y: number; z: number; pixels: number; strict: boolean; checked: number; state: number; edition: number }
@@ -206,10 +210,14 @@ export function geometryStore(gl: GL, changed: () => void = () => {}) {
     dirty = Infinity
   }
   const buckets = new Map<string, Bucket>()
-  function bucketFor(mesh: InstancedMesh, g: BufferGeometry, holes: boolean, moving: boolean) {
-    const key = [g.id, (mesh.material as { id: number }).id, holes, moving && mesh.id].join()
+  function bucketFor(mesh: InstancedMesh, g: BufferGeometry, holes: boolean, moving: boolean, streamed = false) {
+    const key = [g.id, (mesh.material as { id: number }).id, holes, (moving || streamed) && mesh.id].join()
     let b = buckets.get(key)
-    if (!b) buckets.set(key, (b = { mesh, shape: g, moving, holes, members: [], frame: -1, from: [], count: [] }))
+    if (!b)
+      buckets.set(
+        key,
+        (b = { mesh, shape: g, moving, streamed, holes, members: [], frame: -1, from: [], count: [], streamFrom: 0, streamCount: 0 }),
+      )
     return b
   }
   const chosen: Bucket[] = []
@@ -312,11 +320,18 @@ export function geometryStore(gl: GL, changed: () => void = () => {}) {
   let arena = new Uint32Array(131072)
   let filled = 0
   const shared = gl.createBuffer()!
+  // World-static proximity pools copy their frustum-visible matrices into one buffer per pass.
+  let streamCapacity = 2048
+  let streamArena = new Float32Array(streamCapacity * 16)
+  let streamFilled = 0
+  const streamBuffer = gl.createBuffer()!
+  const streamLayouts = new Map<number, Layout>()
+  const streamSpheres = new WeakMap<InstancedMesh, { version: number; count: number; geometry: BufferGeometry; data: Float32Array }>()
   type Layout = { vao: WebGLVertexArrayObject; from: number }
   const own = new WeakMap<InstancedMesh, Map<number, Layout>>()
   const pooled = new Map<number, Layout>()
-  function vertexArray(mesh: InstancedMesh, g: BufferGeometry, pool: boolean) {
-    let variants = pool ? pooled : own.get(mesh)
+  function vertexArray(mesh: InstancedMesh, g: BufferGeometry, mode: 'pool' | 'stream' | 'own') {
+    let variants = mode === 'pool' ? pooled : mode === 'stream' ? streamLayouts : own.get(mesh)
     if (!variants) own.set(mesh, (variants = new Map()))
     const known = variants.get(g.id)
     if (known) {
@@ -333,11 +348,18 @@ export function geometryStore(gl: GL, changed: () => void = () => {}) {
       gl.enableVertexAttribArray(i)
       gl.vertexAttribPointer(i, attr.itemSize, gl.FLOAT, false, 0, 0)
     }
-    if (pool) {
+    if (mode === 'pool') {
       gl.bindBuffer(gl.ARRAY_BUFFER, shared)
       gl.enableVertexAttribArray(8)
       gl.vertexAttribIPointer(8, 1, gl.UNSIGNED_INT, 0, 0)
       gl.vertexAttribDivisor(8, 1)
+    } else if (mode === 'stream') {
+      gl.bindBuffer(gl.ARRAY_BUFFER, streamBuffer)
+      for (let i = 0; i < 4; i++) {
+        gl.enableVertexAttribArray(4 + i)
+        gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, 64, i * 16)
+        gl.vertexAttribDivisor(4 + i, 1)
+      }
     } else {
       bind(gl.ARRAY_BUFFER, mesh.instanceMatrix)
       for (let i = 0; i < 4; i++) {
@@ -373,7 +395,7 @@ export function geometryStore(gl: GL, changed: () => void = () => {}) {
   /** Line up the chosen copies, all of one shape and level next to each other. */
   function arrange() {
     for (const b of chosen) {
-      if (b.moving) continue
+      if (b.moving || b.streamed) continue
       cursor.fill(0)
       let total = 0
       for (const { now } of b.members)
@@ -430,6 +452,7 @@ export function geometryStore(gl: GL, changed: () => void = () => {}) {
     /** With a slot, choices are kept from frame to frame. Strict ones hold for one position only. */
     begin(frustum: Frustum, lens?: Lens, pass?: Slot, strict = false) {
       filled = 0
+      streamFilled = 0
       chosen.length = 0
       slot = pass
       frustum.planes.forEach(({ normal: n, constant }, i) => planes.set([n.x, n.y, n.z, constant], i * 4))
@@ -455,11 +478,62 @@ export function geometryStore(gl: GL, changed: () => void = () => {}) {
       holes: boolean,
       hidden?: (bound: Sphere) => boolean,
     ) {
-      if (mesh.instanceMatrix.usage === DynamicDrawUsage) {
+      if (rides.has(mesh)) {
+        if (!mesh.count) return
         let own = movers.get(mesh)
         if (!own) movers.set(mesh, (own = new Map()))
         let b = own.get(g.id)
-        if (!b) own.set(g.id, (b = bucketFor(mesh, g, holes, true)))
+        if (!b) own.set(g.id, (b = bucketFor(mesh, g, holes, true, false)))
+        enlist(b)
+        return
+      }
+      if (mesh.instanceMatrix.usage === DynamicDrawUsage) {
+        if (!mesh.count) return
+        if (!g.boundingSphere) g.computeBoundingSphere()
+        let cached = streamSpheres.get(mesh)
+        if (
+          !cached ||
+          cached.version !== mesh.instanceMatrix.version ||
+          cached.count !== mesh.count ||
+          cached.geometry !== g
+        ) {
+          const data = new Float32Array(mesh.count * 4)
+          for (let i = 0; i < mesh.count; i++) {
+            mesh.getMatrixAt(i, matrix)
+            sphere.copy(g.boundingSphere!).applyMatrix4(matrix)
+            data.set([sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius], i * 4)
+          }
+          cached = { version: mesh.instanceMatrix.version, count: mesh.count, geometry: g, data }
+          streamSpheres.set(mesh, cached)
+        }
+        const spheres = cached.data
+        const src = mesh.instanceMatrix.array
+        const start = streamFilled
+        nextInstance: for (let i = 0; i < mesh.count; i++) {
+          const o = i * 4
+          const x = spheres[o],
+            y = spheres[o + 1],
+            z = spheres[o + 2],
+            r = spheres[o + 3]
+          for (let k = 0; k < 24; k += 4)
+            if (planes[k] * x + planes[k + 1] * y + planes[k + 2] * z + planes[k + 3] < -r)
+              continue nextInstance
+          if (streamFilled >= streamCapacity) {
+            streamCapacity *= 2
+            const larger = new Float32Array(streamCapacity * 16)
+            larger.set(streamArena)
+            streamArena = larger
+          }
+          const to = streamFilled * 16,
+            from = i * 16
+          for (let m = 0; m < 16; m++) streamArena[to + m] = src[from + m]
+          streamFilled++
+        }
+        const visible = streamFilled - start
+        if (!visible) return
+        const b = bucketFor(mesh, g, holes, false, true)
+        b.streamFrom = start
+        b.streamCount = visible
         enlist(b)
         return
       }
@@ -605,6 +679,9 @@ export function geometryStore(gl: GL, changed: () => void = () => {}) {
       }
       return any
     },
+    isRide: (mesh: InstancedMesh) => rides.has(mesh),
+    isStreamed: (mesh: InstancedMesh) => mesh.instanceMatrix.usage === DynamicDrawUsage && !rides.has(mesh),
+    moved: (mesh: InstancedMesh) => rides.get(mesh)?.moved ?? false,
     /** Everything chosen since begin(), ready to draw. */
     upload(): readonly Bucket[] {
       arrange()
@@ -613,27 +690,45 @@ export function geometryStore(gl: GL, changed: () => void = () => {}) {
         gl.bindBuffer(gl.ARRAY_BUFFER, shared)
         gl.bufferData(gl.ARRAY_BUFFER, arena, gl.STREAM_DRAW, 0, filled)
       }
+      if (streamFilled) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, streamBuffer)
+        gl.bufferData(gl.ARRAY_BUFFER, streamArena, gl.STREAM_DRAW, 0, streamFilled * 16)
+      }
       return chosen
     },
-    draw({ mesh, shape: g, moving, from, count }: Bucket, pass: ReturnType<typeof program>) {
+    draw({ mesh, shape: g, moving, streamed, streamFrom, streamCount, from, count }: Bucket, pass: ReturnType<typeof program>) {
       pass.int('shelf', shelfUnit)
-      pass.int('shelved', Number(!moving))
+      pass.int('shelved', Number(!moving && !streamed))
       pass.int('rides', Number(moving && rides.has(mesh)))
       if (moving) {
+        if (!mesh.count) return
         if (versions.get(mesh.instanceMatrix) !== mesh.instanceMatrix.version) {
           bind(gl.ARRAY_BUFFER, mesh.instanceMatrix)
           gl.bufferSubData(gl.ARRAY_BUFFER, 0, mesh.instanceMatrix.array as BufferSource)
           versions.set(mesh.instanceMatrix, mesh.instanceMatrix.version)
         }
-        vertexArray(mesh, g, false)
+        vertexArray(mesh, g, 'own')
         emit(g, mesh.count)
+        return
+      }
+      if (streamed) {
+        if (!streamCount) return
+        const layout = vertexArray(mesh, g, 'stream')
+        if (layout.from !== streamFrom) {
+          layout.from = streamFrom
+          gl.bindBuffer(gl.ARRAY_BUFFER, streamBuffer)
+          const baseByte = streamFrom * 64
+          for (let i = 0; i < 4; i++)
+            gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, 64, baseByte + i * 16)
+        }
+        emit(g, streamCount)
         return
       }
       const { levels } = levelsOf(g, helper)
       for (let level = 0; level <= levels.length; level++) {
         if (!count[level]) continue
         const shape = level ? levels[level - 1].shape : g
-        const layout = vertexArray(mesh, shape, true)
+        const layout = vertexArray(mesh, shape, 'pool')
         // The depth and colour passes draw from the same place.
         if (layout.from !== from[level]) {
           layout.from = from[level]
@@ -670,7 +765,11 @@ export function textures(gl: GL) {
       gl.texImage2D(target, 0, gl.RGBA16F, img.width, img.height, 0, gl.RGBA, gl.HALF_FLOAT, img.data)
     else if (asset instanceof DataTexture)
       gl.texImage2D(target, 0, gl.RGBA8, img.width, img.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, img.data)
-    else
+    else if (asset.format === RedFormat) {
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+      gl.texImage2D(target, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, img)
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    } else
       gl.texImage2D(
         target,
         0,
@@ -711,15 +810,26 @@ export function textures(gl: GL) {
         gl.bindTexture(target, tex)
         unbound()
       }
+      const red = asset.format === RedFormat
       bind()
-      gl.texStorage2D(target, levels, asset.colorSpace === SRGBColorSpace ? gl.SRGB8_ALPHA8 : gl.RGBA8, width, height)
+      gl.texStorage2D(
+        target,
+        levels,
+        red ? gl.R8 : asset.colorSpace === SRGBColorSpace ? gl.SRGB8_ALPHA8 : gl.RGBA8,
+        width,
+        height,
+      )
       for (let y = 0; y < height; y += rows) {
         await pause()
         // Browsers convert a whole picture even for a part of it, so cut it first.
         const strip = await createImageBitmap(image, 0, y, width, Math.min(rows, height - y))
         bind()
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-        gl.texSubImage2D(target, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, strip)
+        if (red) {
+          gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+          gl.texSubImage2D(target, 0, 0, y, gl.RED, gl.UNSIGNED_BYTE, strip)
+          gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+        } else gl.texSubImage2D(target, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, strip)
         strip.close()
       }
       await pause()

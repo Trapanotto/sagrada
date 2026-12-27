@@ -6,7 +6,7 @@ import * as T from 'three'
 
 const vite = await createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
-  server: { middlewareMode: true, hmr: false },
+  server: { middlewareMode: true, hmr: false, ws: false },
   appType: 'custom',
 })
 const load = (id) => vite.ssrLoadModule('/src/' + id + '.ts')
@@ -35,6 +35,8 @@ const { meter } = await load('meter')
 const { familySculpture } = await load('familia')
 const { readBusts } = await load('busts')
 const busts = await readBusts(asset('portraits'))
+const { useCarvers } = await load('carvers')
+useCarvers(busts)
 const entrance = await stoneworks(asset('portal'), asset('familia'))
 const { Gait, enclosure } = await load('footfall')
 const { approach } = await load('approach')
@@ -51,6 +53,7 @@ const { streetFurniture } = await load('streetFurniture')
 const { parkedVehicles } = await load('parkedVehicles')
 const { streetTrees } = await load('streetTrees')
 const { lattice } = await load('towers')
+const { buildGlory } = await load('glory')
 await vite.close()
 
 const model = new Fabric()
@@ -1115,4 +1118,29 @@ test('Vereinfachte Zylinder bleiben an ihrem Platz', () => {
     assert.ok(Math.abs(shape.boundingBox.min.y) < 1e-6 && Math.abs(shape.boundingBox.max.y - 1) < 1e-6)
   }
   assert.equal(levelsOf(new T.CylinderGeometry(1, 1, 5, 18).rotateZ(1)).levels.length, 0)
+})
+
+test('Vollendete Glorienfassade hat vier Türme, gültige Netze und offenen Zugang', () => {
+  const meshes = buildGlory(palette, model.bounds)
+  assert.ok(meshes.length > 0)
+  let tops = 0
+  for (const mesh of meshes) {
+    assert.equal(mesh.userData.era, 'complete')
+    const g = mesh.geometry
+    assert.ok(g.attributes.position.array.every(Number.isFinite), g.name)
+    if (g.attributes.normal) assert.ok(g.attributes.normal.array.every(Number.isFinite), g.name)
+    if (g.index) assert.ok(g.index.array.every((i) => i < g.attributes.position.count), g.name)
+    if (mesh.boundingBox && mesh.boundingBox.max.y > 95) tops += mesh.count
+  }
+  assert.ok(tops >= 4, 'Expected at least 4 tall Glory bell tower meshes, got ' + tops)
+  model.bounds.setEra('complete')
+  try {
+    // Formerly fenced construction yard opens, while the central portal stays walkable.
+    assert.equal(free(15, 12.5, model.bounds), true)
+    assert.equal(free(6.6, 8.4, model.bounds), false)
+    const [x, z] = slide(0, 25, 0, -25, model.bounds)
+    assert.ok(Math.hypot(x, z) < 0.01, JSON.stringify([x, z]))
+  } finally {
+    model.bounds.setEra('2026')
+  }
 })

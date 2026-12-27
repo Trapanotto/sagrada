@@ -188,6 +188,7 @@ export function works(f: Fabric, m: Palette) {
   closure(f, m)
   tracery(f, m, 0, 18.87, 5.85, 12)
   for (const s of [-1, 1]) tracery(f, m, 10.91 * s, 19.213, 2.6, 8)
+  f.inEra('2026', () => {
   const rand = seed(2026)
   const tube = 0.032
   // Bonding stones left projecting where the narthex will be tied in.
@@ -325,4 +326,5 @@ export function works(f: Fabric, m: Palette) {
     f.add(paint, steel, [at[0], 0.6, at[2]], [1, 1, 1], turn)
     f.add(m.iron, dark, [at[0], 0.6, at[2]], [1, 1, 1], turn)
   }
+  })
 }

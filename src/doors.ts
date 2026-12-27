@@ -1,5 +1,7 @@
 import * as T from 'three'
-import { type XYZ, seed } from './fabric'
+import { Carving } from './carving'
+import { flower } from './sculpture'
+import { circle, type XYZ, seed } from './fabric'
 
 /**
  * The side doors of the Nativity front are bronze thickets in natural colours:
@@ -139,4 +141,80 @@ export function thicket(hope: boolean, wing: number) {
     }
   }
   return c.geometry('Seitentor / ' + (hope ? 'Hoffnung' : 'Glaube') + wing, 40)
+}
+
+// Ivy pressed into a bronze door. The local normal points into the opening.
+// Use independent moulds with a dark bed, rolled edges and burnished veins.
+export function casting(side: number) {
+  const c = new Carving(),
+    rng = seed(7313 + side * 13)
+  for (let i = -3; i <= 3; i++) {
+    const vine = (v: number): XYZ => [
+      i * 0.368 + 0.092 * sin(v * 14 + i * 4.3 + side * 2.2) + 0.061 * cos(26 * v),
+      -0.69 + v * 5.573,
+      0.082 + 0.033 * cos(27 * v + i),
+    ]
+    c.vein(
+      Array.from({ length: 32 }, (_, k) => vine(k / 31)),
+      0.052,
+      0.819,
+      0.214,
+      9,
+      0.069,
+    )
+    for (let j = 0; j < 34; j++) {
+      const t = (j + rng() * 0.66) / 34
+      const [x, y, z] = vine(t)
+      const s = (j + i) % 2 ? 1 : -1
+      const angle = s * (0.49 + rng() * 1.593)
+      const r = 0.169 + rng() * 0.189
+      const curl = rng() * 0.037,
+        inclination = rng() * 0.056
+      const leaf = (u: number, v: number): XYZ => {
+        const a = 2 * u - 1
+        const w =
+          a *
+          r *
+          0.588 *
+          sin(PI * v) ** 0.72 *
+          (1.0 + 0.16 * cos(14 * v - 1.9) + 0.089 * sin(30 * v) + 0.051 * cos(73 * v))
+        const d = v * r + 0.027 * sin(v * PI) * a - 0.09 * r * sin(PI * v * 2.7) * abs(a) ** 2
+        return [
+          x + w * cos(angle) + d * sin(angle),
+          y + d * cos(angle) - w * sin(angle),
+          z +
+            inclination * v +
+            0.077 * sin(v * PI * 0.94) -
+            0.192 * abs(w) +
+            curl * a * a * sin(v * PI * 1.74) +
+            0.007 * cos(v * 29 - abs(a) * 3) * sin(v * PI),
+        ]
+      }
+      c.grid(14, 22, 0.583 + rng() * 0.4, leaf)
+      c.vein([leaf(0.5, 0), leaf(0.5, 0.33), leaf(0.5, 0.63), leaf(0.5, 1)], 0.008, 1.66, 0.107, 6)
+      for (const edge of [-1, 1])
+        for (const step of [0.16, 0.315, 0.477, 0.633]) {
+          c.grid(
+            4,
+            6,
+            1.345,
+            (u, t) => {
+              const v = step + t * 0.26
+              const p = leaf(0.5 + edge * t * (0.405 + 0.033 * sin(4 * t)), v)
+              const radius = 0.0037 * (1 - t * 0.92)
+              return [
+                p[0] + radius * cos(circle * u) * sin(angle),
+                p[1] + radius * cos(circle * u) * cos(angle),
+                p[2] + radius * sin(circle * u),
+              ]
+            },
+            true,
+          )
+        }
+      if ((i + j) % 4 === 1) {
+        flower(c, [x, y + 0.058, z + 0.082], 0.068 + 0.072 * rng(), j, 1.48, 5)
+      }
+    }
+  }
+  return c.geometry('Efeurelief')
 }
