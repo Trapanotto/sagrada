@@ -156,7 +156,7 @@ try {
     await capture('-inside')
     const sound = await page.evaluate(() => ({ steps: audioProbe.steps, peak: audioProbe.peak }))
     console.log('Audio', sound)
-    assert.ok(sound.steps >= 40 && sound.steps <= 48 && sound.peak > 0.001 && sound.peak < 1)
+    assert.ok(sound.steps >= 24 && sound.steps <= 32 && sound.peak > 0.001 && sound.peak < 1)
     await page.keyboard.press('t')
     await page.waitForFunction(() => audioProbe.context.state === 'suspended')
     assert.equal(await page.$eval('#sound', (b) => b.ariaPressed), 'false')

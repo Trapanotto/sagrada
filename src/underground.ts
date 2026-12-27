@@ -2,6 +2,9 @@ import * as T from 'three'
 import { Fabric, closedStone, seed, type XYZ } from './fabric'
 import { apse, barriers, ribs, shafts, spiralZ, stairs } from './below'
 import type { Point } from './ground'
+import { buildMetro } from './metro'
+import { buildCrypt } from './crypt'
+import { buildMuseum } from './museum'
 
 const { PI, sin, cos, hypot } = Math
 const tau = PI * 2
@@ -350,68 +353,6 @@ export function lowerWorld() {
         1,
       )
   }
-  for (const [i, a] of ribs.slice(0, -1).entries()) {
-    const b = ribs[i + 1],
-      m = (a + b) / 2
-    const [x, z] = apse(m, 19.51),
-      rot = -m
-    const at = (u: number, y: number, v = 0): XYZ => [
-      x + cos(m) * u - sin(m) * v,
-      y,
-      z + sin(m) * u + cos(m) * v,
-    ]
-    box(sand, at(0, -5.48, -0.21), [9.2, 9.07, 0.46], rot)
-    for (const u of [-2, 0, 2]) {
-      const high = u === 0 ? 4.98 : 4.17
-      tile(0xffffff, at(u, -8.12 + high / 2, 0.063), 1.737, high, rot, 5)
-      for (const side of [-1, 1]) {
-        rod(cream, at(u + side * 0.884, -8.28, 0.14), at(u + side * 0.884, -8.12 + high - 1.25, 0.14), 0.104)
-        curve(
-          cream,
-          at(u + side * 0.884, -8.12 + high - 1.25, 0.14),
-          at(u, -8.12 + high, 0.14),
-          at(u + side * 0.891, -8.12 + high - 0.51, 0.14),
-          0.097,
-        )
-      }
-      for (let j = 1; j <= 4; j++)
-        rod(iron, at(u - 0.82, -8.12 + j * 0.71, 0.097), at(u + 0.82, -8.12 + j * 0.71, 0.097), 0.022)
-      box(cream, at(u, -8.21, 0.16), [1.99, 0.18, 0.47], rot)
-    }
-    arch(apse(a, 16), apse(b, 16), -5.62, 3.47, 0.265)
-    arch(apse(a, 10.85), apse(b, 10.85), -5.19, 2.97, 0.245)
-    const crown = apse(m, 13.43)
-    for (const p of [apse(a, 10.85), apse(b, 10.85), apse(a, 16), apse(b, 16)]) {
-      curve(cream, [p[0], -5.36, p[1]], [crown[0], -1.88, crown[1]], [p[0], -2.1, p[1]], 0.108)
-    }
-    disc(brass, [crown[0], -1.96, crown[1]], 0.34, 0.24, 2)
-    const [u, v] = apse(m, 15.55)
-    rod(brass, [u, -2.18, v], [u, -5, v], 0.024, 2)
-    lamp(u, -5.07, v, 0.26)
-  }
-  for (const a of ribs) {
-    const [x, z] = apse(a, 10.85)
-    for (const t of [-0.135, 0, 0.135]) {
-      const p: XYZ = [x + t * cos(a), -5.14, z + t * sin(a)]
-      curve(t ? cream : sand, p, [0, -1.22, -79], [x, -1.18, z], t ? 0.1 : 0.19)
-    }
-    arch([x, z], apse(a, 16), -5.29, 3.32, 0.224)
-  }
-  for (let i = 0; i < 28; i++) {
-    const a = (i * tau) / 28
-    const r = 1.28
-    ball(i % 2 ? brass : cream, [r * sin(a), -1.525, -79 + r * cos(a)], [0.21, 0.133, 0.225], 2)
-  }
-  for (const [r, y, c] of [
-    [1.31, -1.27, cream],
-    [1.19, -1.45, brass],
-    [1.07, -1.547, 0x354f63],
-    [0.36, -1.59, brass],
-  ])
-    disc(c, [0, y, -79], r, 0.13, 2)
-  for (const x of [-18.9, -13, -8, -4, 4, 8, 13, 18.9]) {
-    curve(cream, [x, -5.1, -68.44], [0, -1.27, -79], [x, -1.65, -69], 0.16)
-  }
   const random = seed(1934)
   function basilicaModel(x: number, z: number, y: number, s: number) {
     const stone = 0xe2d4bf
@@ -465,276 +406,10 @@ export function lowerWorld() {
       const height = Math.abs(z + 65) < 0.01 ? 8.93 : 5.2
       box(cream, [x, h + height / 2, z], [w, height, d])
       for (const y of [0.28, 3.22, 4.67]) box(sand, [x, h + y, z], [w + 0.088, 0.146, d + 0.088])
-    } else if (kind === 'column' || kind === 'pilaster') {
-      const ht = kind === 'column' && hypot(x, z + 79) > 14 ? 4.32 : 4.78
-      disc(cream, [x, h + ht * 0.5, z], 0.392, ht)
-      for (let j = 0; j < 8; j++) {
-        const a = (j * PI) / 4,
-          dx = sin(a),
-          dz = cos(a)
-        disc(j % 2 ? sand : cream, [x + 0.36 * dx, h + ht / 2, z + 0.36 * dz], 0.117, ht)
-        ball(brass, [x + 0.51 * dx, h + ht - 0.17, z + 0.51 * dz], [0.102, 0.273, 0.105], 2)
-        for (const s of [-1, 1])
-          rod(
-            cream,
-            [x + 0.39 * dx, h + ht - 0.67, z + 0.39 * dz],
-            [x + 0.69 * dx + 0.12 * s * dz, h + ht - 0.11, z + 0.69 * dz - 0.12 * s * dx],
-            0.065,
-          )
-      }
-      for (const [v, rad, y, col] of [
-        [0.12, 0.674, 0.24, stone],
-        [0.31, 0.573, 0.14, sand],
-        [0.44, 0.522, 0.09, cream],
-        [ht - 0.68, 0.483, 0.12, brass],
-        [ht - 0.12, 0.646, 0.13, sand],
-        [ht, 0.73, 0.115, cream],
-        [ht + 0.09, 0.766, 0.06, brass],
-      ])
-        disc(col, [x, h + v, z], rad, y, col === brass ? 2 : 0)
-    } else if (kind === 'pew') {
-      for (const [y, depth, width, height] of [
-        [0.447, 0, 0.484, 0.086],
-        [0.717, -0.238, 0.062, 0.51],
-        [0.977, -0.238, 0.096, 0.082],
-        [0.159, 0.268, 0.15, 0.059],
-      ])
-        box(oak, [x, h + y, z + depth], [w, height, width], 0, 1)
-      for (const j of [-1, 0, 1]) {
-        box(dark, [x + j * (w / 2 - 0.064), h + 0.46, z], [0.086, 0.92, 0.51], 0, 1)
-        box(oak, [x + j * (w / 2 - 0.064), h + 0.92, z], [0.134, 0.073, 0.552], 0, 1)
-      }
-    } else if (kind === 'grave' || kind === 'altar' || kind === 'table' || kind === 'chapel') {
-      const grave = kind === 'grave',
-        a = kind === 'chapel' ? -Math.atan2(x, -z - 79) : 0
-      const height = grave ? 0.195 : 0.912
-      box(
-        grave ? stone : cream,
-        [x, h + height / 2, z],
-        [w * (grave ? 0.965 : 0.85), height, d * (grave ? 0.965 : 0.85)],
-        a,
-      )
-      box(grave ? 0x473c38 : ivory, [x, h + height, z], [w, 0.14, d], a)
-      box(brass, [x, h + height - 0.09, z], [w * 0.97, 0.04, d * 0.97], a, 2)
-      if (grave) {
-        const mat = new T.MeshStandardMaterial({ name: 'sublevel', roughness: 7 })
-        const c = document.createElement('canvas')
-        c.width = 640
-        c.height = 880
-        const ctx = c.getContext('2d')!
-        ctx.fillStyle = '#39332e'
-        ctx.fillRect(0, 0, 640, 880)
-        ctx.strokeStyle = '#c7a76d'
-        ctx.lineWidth = 5
-        for (const i of [12, 24]) ctx.strokeRect(i, i, 640 - 2 * i, 880 - 2 * i)
-        ctx.fillStyle = '#f5deb3'
-        ctx.textAlign = 'center'
-        ctx.font = '160px Georgia'
-        ctx.fillText('✝', 320, 260)
-        ctx.font = 'bold 56px Georgia'
-        ctx.fillText(x < 0 ? 'ANTONI GAUDÍ' : 'J. M. BOCABELLA', 320, 454, 560)
-        ctx.font = '38px Georgia'
-        ctx.fillText(x < 0 ? '1852   ·   1926' : '1815   ·   1892', 320, 571)
-        ctx.fillText('R. I. P.', 320, 759)
-        mat.map = new T.CanvasTexture(c)
-        mat.map.colorSpace = T.SRGBColorSpace
-        f.add(
-          mat,
-          sheet,
-          [x, h + 0.269, z],
-          [w * 0.92, d * 0.94, 1],
-          new T.Quaternion().setFromEuler(new T.Euler(-PI / 2, 0, PI)),
-        )
-        letter(
-          x < 0 ? 'Mare de Déu del Carme' : 'Sant Crist',
-          x < 0 ? 'Antoni Gaudí' : 'Josep M. Bocabella',
-          x,
-          -7.98,
-          -65.195,
-          3.41,
-          PI,
-          '#513a2c',
-        )
-        cross(x, -6.28, -65.49, 1.92)
-        for (const side of [-1, 1]) {
-          const u = x + side * 0.842
-          disc(brass, [u, -9.72, z + 1.124], 0.126, 0.051, 2)
-          disc(0x931a0f, [u, -9.596, z + 1.124], 0.092, 0.214, 1)
-          disc(ivory, [u, -9.492, z + 1.124], 0.078, 0.025)
-          ball(0xffad43, [u, -9.415, z + 1.124], [0.031, 0.084, 0.031], 4)
-        }
-      } else {
-        for (const j of [-1, 1]) {
-          const u = x + cos(a) * j * w * 0.34,
-            v = z - sin(a) * j * w * 0.34
-          disc(brass, [u, h + 1.18, v], 0.081, 0.38, 2)
-          disc(ivory, [u, h + 1.47, v], 0.055, 0.26)
-          ball(0xffb53a, [u, h + 1.67, v], [0.041, 0.112, 0.04], 4)
-        }
-        if (kind === 'chapel')
-          saint(
-            x,
-            -9.01,
-            z,
-            1.18,
-            [green, red, 0x385171, 0x734826][Math.round((Math.abs(a) * 7) / PI) % 4],
-            a + PI,
-          )
-      }
-    } else if (kind === 'case' || kind === 'bench' || kind === 'mould' || kind === 'parking') {
-      if (kind === 'parking' || (kind === 'bench' && x < 0)) {
-        const c = [0xc1b9b5, 0x3e4e59, 0x923c2b][Math.floor(random() * 3)]
-        box(c, [x, h + 0.617, z], [4.42, 0.71, 1.82], 0, 2)
-        box(0x30404a, [x, h + 1.126, z], [2.55, 0.628, 1.6], 0, 2)
-        box(c, [x, h + 1.466, z], [2.62, 0.093, 1.63], 0, 2)
-        for (const a of [-1, 1])
-          for (const b of [-1, 1]) {
-            rod(
-              iron,
-              [x + a * 1.427, h + 0.31, z + b * 0.737],
-              [x + a * 1.427, h + 0.31, z + b * 0.963],
-              0.314,
-            )
-            box(ivory, [x + a * 2.216, h + 0.66, z + b * 0.63], [0.03, 0.19, 0.39], 0, 4)
-          }
-        box(ivory, [x, h + 0.011, z + 1.54], [5, 0.018, 0.1])
-        continue
-      }
-      const table = kind !== 'case'
-      box(table ? oak : cream, [x, h + 0.9, z], [w, 0.123, d], 0, table ? 1 : 0)
-      box(table ? iron : green, [x, h + 0.44, z], [w - 0.288, 0.877, d - 0.29])
-      box(brass, [x, h + 0.78, z], [w - 0.23, 0.071, d - 0.23], 0, 2)
-      if (!table) {
-        const exhibit = (z === -57 || z === -31 ? 0 : 1) + (x > 0 ? 1 : 0)
-        const label = ['El temple', 'Les columnes', 'Els arcs'][exhibit]
-        for (const side of [-1, 1])
-          letter(label, 'Obrador de Gaudí', x, h + 0.5, z + side * (d * 0.5 - 0.134), 1.56, side < 0 ? PI : 0)
-        if (exhibit === 0) basilicaModel(x, z, h + 0.967, 0.81)
-        else if (exhibit === 1) {
-          for (let i = -1; i <= 1; i++) {
-            const u = x + i * 1.04,
-              y = h + 2.19 - 0.19 * Math.abs(i)
-            disc(sand, [u, h + 1.042, z], 0.228, 0.167)
-            rod(white, [u, h + 1.073, z], [u, y, z], 0.122)
-            ball(ivory, [u, y, z], [0.16, 0.253, 0.16])
-            for (const dx of [-1, 1])
-              for (const dz of [-1, 1]) {
-                rod(ivory, [u, y, z], [u + 0.38 * dx, h + 2.871, z + 0.522 * dz], 0.063)
-                rod(white, [u + 0.38 * dx, h + 2.871, z + 0.522 * dz], [u, h + 2.9, z], 0.039)
-              }
-          }
-        } else
-          for (let i = -4; i <= 4; i++) {
-            const u = x + i * 0.37
-            arch([u, z - 0.732], [u, z + 0.732], h + 0.982, 1.76 - i * i * 0.047, 0.056, white)
-          }
-        for (const i of [-1, 1])
-          for (const j of [-1, 1])
-            rod(
-              brass,
-              [x + w * 0.49 * i, h + 0.956, z + d * 0.48 * j],
-              [x + w * 0.49 * i, h + 3.086, z + d * 0.48 * j],
-              0.023,
-              2,
-            )
-        box(iron, [x, h + 3.109, z], [w, 0.078, d])
-        lamp(x, h + 2.968, z, 0.237)
-      } else
-        for (let i = 0; i < 6; i++) {
-          const u = x + (random() - 0.5) * (w - 1.1),
-            v = z + (random() - 0.5) * (d - 0.56)
-          if (i === 1) basilicaModel(u, v, h + 0.97, 0.44)
-          else if (i % 2) disc(white, [u, h + 1.103, v], 0.121, 0.32)
-          else
-            for (let j = 0; j < 5; j++)
-              box(j % 2 ? cream : white, [u, h + 0.989 + j * 0.034, v], [0.792, 0.031, 0.48], random() * 0.37)
-        }
-    } else if (kind === 'pump' || kind === 'oak') {
-      for (const s of [-1, 1]) {
-        const u = x + s * 1.024
-        if (kind === 'pump') {
-          disc(green, [u, h + 1.314, z], 0.716, 2.56, 2)
-          for (const y of [0.189, 2.526]) disc(iron, [u, h + y, z], 0.76, 0.12, 2)
-          rod(brass, [u, h + 2.5, z], [u, h + 4.39, z], 0.13, 2)
-        } else {
-          box(oak, [u, h + 1.566, z], [1.97, 3.13, 2.14], 0, 1)
-          for (let j = 0; j < 5; j++) box(brass, [u, h + 0.34 + 0.565 * j, z], [2.005, 0.055, 2.185], 0, 2)
-        }
-      }
     }
   }
-
-  // Five recesses on the straight wall, including the Carmel chapel.
-  for (const [a, b] of [
-    [-18.9, -13],
-    [-8, -4],
-    [-4, 4],
-    [4, 8],
-    [13, 18.9],
-  ]) {
-    arch([a, -68.44], [b, -68.44], -5.18, Math.min(3.25, (b - a) * 0.65), 0.231)
-  }
-  for (let i = -3; i <= 3; i++) {
-    const x = i * 0.874,
-      peak = -4.41 - 0.46 * Math.abs(i)
-    box(i % 2 ? oak : dark, [x, (-9 + peak) / 2, -65.39], [0.844, peak + 9, 0.281], 0, 1)
-    box(brass, [x, peak, -65.4], [0.935, 0.138, 0.36], 0, 2)
-    rod(brass, [x + 0.425, -9.13, -65.59], [x + 0.425, peak + 0.063, -65.59], 0.052, 2)
-    ball(brass, [x, peak + 0.175, -65.39], [0.074, 0.191, 0.074], 2)
-  }
-  for (let j = 0; j < 31; j++) {
-    const a = (j * tau) / 31
-    rod(
-      brass,
-      [0.34 * cos(a), -6.44 + 0.34 * sin(a), -65.64],
-      [1.58 * cos(a), -6.44 + 1.55 * sin(a), -65.64],
-      0.021,
-      2,
-    )
-  }
-  saint(-1.05, -8.94, -66.47, 1.65, 0x436780)
-  saint(1.05, -8.94, -66.47, 1.78, red)
-  saint(0, -8.91, -66.72, 1.14, white)
-  cross(0, -5.36, -66.02, 2.6)
-  for (const s of [-1, 1]) {
-    for (let j = 0; j < 14; j++) {
-      const p: XYZ = [s * (2.29 + random() * 0.79), -8.85 + random() * 0.33, -66.71 - random() * 0.82]
-      disc(0xecce96, p, 0.05, 0.352)
-      ball(0xffab30, [p[0], p[1] + 0.238, p[2]], [0.039, 0.102, 0.038], 4)
-    }
-    letter('Museu   →', 'Taller de models', s * 14, -7.8, -64.783, 3.18)
-    letter('Cripta', '←   Museu   ·   Taller   →', s * 4, -7.79, -64.786, 3.54)
-  }
-  // Weighted funicular model. Consecutive links sag to the load point.
-  for (let j = -3; j <= 3; j++) {
-    const x = j * 1.064
-    rod(dark, [x, -5.29, -38.97], [x, -5.29, -33.89], 0.067)
-    for (let i = -2; i <= 2; i++) {
-      const z = -36.43 + i * 1.18
-      const p: XYZ = [x * 0.76, -8.95 + 0.16 * Math.abs(j) + 0.17 * Math.abs(i), z]
-      for (const s of [-1, 1]) rod(brass, [x, -5.29, z + 0.32 * s], p, 0.014, 2)
-      ball(oak, p, [0.127, 0.2, 0.127], 1)
-      if (j < 3)
-        curve(
-          iron,
-          p,
-          [x * 0.76 + 0.808, p[1] + 0.16 * Math.sign(j + 0.1), z],
-          [x * 0.76 + 0.408, p[1] - 0.65, z],
-          0.017,
-        )
-    }
-  }
-  for (const z of [-38.97, -33.89]) rod(oak, [-3.36, -5.29, z], [3.36, -5.29, z], 0.083)
-  box(iron, [0, -9.76, -36.43], [8.03, 0.48, 5.69])
-  for (const x of [-1.22, 1.22]) rod(brass, [x, -9.57, -39.2], [x, -8.36, -39.2], 0.042, 2)
-  box(oak, [0, -8.67, -39.24], [3.15, 0.83, 0.119], 0, 1)
-  letter('La maqueta funicular', 'Modell aus Schnüren und Gewichten', 0, -8.67, -39.31, 3.05, PI)
-  letter('Taller de models', 'Sagrada Família   ·   Obrador', 19.78, -6.22, -49.55, 3.65, -PI / 2)
-  for (const x of [-31, -11, 0, 11, 31])
-    for (let z = -60; z < -25; z += 7) {
-      box(dark, [x, -5.02, z], [0.108, 0.185, 6.98])
-      lamp(x, -5.184, z, 0.293)
-    }
+  buildCrypt({ f, sheet, tube, ring, box, rod, ball, disc, halo, curve, tile, lamp, cross, arch, letter, pigment, saint, random })
+  buildMuseum({ f, sheet, tube, box, rod, ball, disc, curve, arch, letter, basilicaModel, pigment, random })
     for (const s of [-1, 1]) {
     for (let j = 0; j < 48; j++) {
       const z = -71 - (j + 0.5) / 3,
@@ -754,54 +429,22 @@ export function lowerWorld() {
         box(stone, [-39, -13.48, -95], [0.22, 1.36, 4])
       } else box(stone, [37 * s + side * 2, -15.4, -96], [0.22, 5.2, 18])
     }
-    for (const v of [-96, -102]) lamp(37 * s, -13.29, v)
-    box(stone, [37 * s, -14, -71], [3.29, 8, 0.24])
+    for (const v of [-96, -102]) {
+      box(0x3d424b, [37 * s, -13.14, v], [2.4, 0.08, 0.24], 0, 2)
+      box(0xf4f9ff, [37 * s, -13.19, v], [2.25, 0.04, 0.14], 0, 4)
+    }
+    box(0x3b3d42, [37 * s, -14, -71], [3.29, 8, 0.24], 0, 0)
+    box(0xc01e2e, [37 * s, -13.42, -105.05], [4.1, 0.52, 0.14], 0, 2)
     box(white, [37 * s, -13, -96], [4, 0.22, 18])
-    floor(37 * s, -96, 4, 18, -18, stone, 6)
-    letter('Metro   ↓', 'Sagrada Família', 37 * s, -6.3, -89.77, 3.71)
+    floor(37 * s, -96, 4, 18, -18, 0xb9b4aa, 6)
+    // Slim wall-mounted T-mobilitat validator bars along the corridor edges (keeps walkway fully clear).
+    for (const side of [-1, 1]) {
+      box(0x3d424b, [37 * s + side * 1.72, -17.46, -104.2], [0.16, 1.08, 0.34], 0, 2)
+      box(0x24e06b, [37 * s + side * 1.72, -16.9, -104.2], [0.12, 0.05, 0.24], 0, 4)
     }
-  // Platforms, a lit service walkway alongside the tracks and a vaulted drain.
-  floor(71, -112, 236, 14, -18, stone, 6)
-  box(iron, [71, -18.01, -116.6], [236, 0.04, 4.31])
-  for (const z of [-117.4, -115.8]) box(0xaaa19b, [71, -17.81, z], [236, 0.134, 0.105], 0, 2)
-  for (let x = -46; x < 189; x += 0.87) box(dark, [x, -17.917, -116.6], [0.217, 0.117, 2.76], 0, 1)
-  box(0xdca649, [71, -17.985, -114.45], [236, 0.029, 0.362])
-  box(cream, [71, -15.4, -119], [236, 5.24, 0.312])
-  for (const [l, r] of [
-    [-47, -39],
-    [-35, 35],
-    [39, 189],
-  ])
-    box(cream, [(l + r) / 2, -15.4, -105], [r - l, 5.24, 0.23])
-  box(iron, [71, -12.8, -112], [236, 0.31, 14], 0, piercedSlab)
-  for (const x of [-47, 189]) box(stone, [x, -15.4, -112], [0.28, 5.32, 14])
-  for (let x = -44; x < 188; x += 6) {
-    box(white, [x, -13.173, -111.81], [0.396, 0.162, 13.78])
-    box(0xf9ffe9, [x, -13.34, -110.49], [4.18, 0.095, 0.21], 0, 4)
-    const tunnel = x > 46 && x < 140
-    if (tunnel) {
-      curve(iron, [x, -18, -105.6], [x, -13.31, -112], [x, -13.2, -105.6], 0.164)
-      curve(iron, [x, -18, -118.5], [x, -13.31, -112], [x, -13.2, -118.5], 0.164)
-    } else {
-      box(red, [x, -15.6, -118.771], [6, 0.947, 0.196])
-      if (x % 18 === 10 || x % 18 === -8)
-        letter(
-          x < 100 ? 'Sagrada Família' : 'Eixample',
-          'M   ·   Barcelona',
-          x,
-          -15.61,
-          -118.66,
-          3.68,
-          0,
-          '#89281e',
-        )
+    letter('Metro   ↓', 'M · L2 · L5 · Sagrada Família', 37 * s, -6.3, -89.77, 3.71)
     }
-  }
-  for (const {
-    box: [x, , z],
-    kind,
-  } of barriers)
-    if (kind === 'post') disc(red, [x + 0.355, -15.4, z + 0.355], 0.31, 5.13)
+  buildMetro({ f, sheet, tube, box, rod, ball, disc, curve, floor, pigment, piercedSlab })
   // Continuous western connector into the brick water gallery.
   floor(-56, -62, 8, 74, -18, sand, 6)
   floor(-45.5, -95, 13, 4, -18, stone, 6)

@@ -62,7 +62,9 @@ export class Gait {
     }
     this.knees = this.knees < 0.01 ? 0 : MathUtils.damp(this.knees, 0, 11, dt)
     const moving = distance > 1e-5
-    const stride = 0.835 + MathUtils.smoothstep(distance / Math.max(0.001, dt), 2.32, 6.15) * 0.847
+    const speed = distance / Math.max(0.001, dt)
+    const stride =
+      0.835 + MathUtils.smoothstep(speed, 2.32, 6.15) * 0.847 + MathUtils.smoothstep(speed, 6.15, 11.25) * 1.1
     this.phase += distance / stride
     while (this.phase >= 1) {
       this.phase--

@@ -853,9 +853,9 @@ async function open() {
     const side = pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft') + thumb.side
     const fwd = guided ? 1 : pressed('KeyW', 'ArrowUp') - pressed('KeyS', 'ArrowDown') + thumb.forward
     const vertical = fly ? pressed('Space', 'KeyE') - pressed('ControlLeft', 'ControlRight', 'KeyQ') + thumb.climb : 0
-    const walkingSpeed = guided ? Math.min(2.32, 0.36 + elapsed * 2, Math.sqrt(4 * Math.max(0, p.x))) : 2.05
+    const walkingSpeed = guided ? Math.min(2.32, 0.36 + elapsed * 2, Math.sqrt(4 * Math.max(0, p.x))) : 4.5
     const speed =
-      (dt * (fly ? 11 : walkingSpeed) * (pressed('ShiftLeft', 'ShiftRight') || Math.hypot(thumb.side, thumb.forward) > 0.98 ? 3 : 1)) /
+      (dt * (fly ? 11 : walkingSpeed) * (pressed('ShiftLeft', 'ShiftRight') || Math.hypot(thumb.side, thumb.forward) > 0.98 ? (fly ? 3 : 2.5) : 1)) /
       Math.max(1, Math.hypot(side, fwd, vertical))
     const dx = guided ? -Math.min(p.x, speed) : (side * Math.cos(yaw) - fwd * Math.sin(yaw)) * speed,
       dz = guided ? 0 : (-fwd * Math.cos(yaw) - side * Math.sin(yaw)) * speed
