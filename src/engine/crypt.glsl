@@ -44,10 +44,12 @@ vec3 belowSurface(vec3 n,vec3 view){
         float lead=1.-smoothstep(.413,.497,max(edge.x,edge.y));
         return pane*(1.41+grain*.62+patina)*(.04+.96*lead);
     }
-    bool tunnel=metro && p.x>46. && p.x<140.;
-    bool canal=metro && p.x< -48.;
+    bool canal=metro && p.x< -48. && p.z> -104.;
+    bool tunnel=metro && !canal && ((p.x>46. && p.x<140.) || p.x< -47.1 || p.x>189.1);
     bool modernMetro=metro && !canal;
     bool museum=abs(p.x)<20. && p.z> -65. && !metro;
+    bool garage=p.x< -20. && p.z> -65. && !metro;
+    bool techRoom=p.x< -20. && p.z<= -65. && !metro;
     if(k==1.)c*=.54+.86*field2(chart*vec2(3.7,62.)+.36*noise);
     if(k==2.)c*=.79+.44*patina;
     if(k==0.||k==3.||k==6.){
@@ -73,7 +75,7 @@ vec3 belowSurface(vec3 n,vec3 view){
     c*=modernMetro?.78+.14*noise+.08*grain+.08*patina+.05*pores:.56+.32*noise+.236*grain+.21*patina+.16*pores;
     vec3 normal=normalize(n+(modernMetro?.024:.088)*vec3(grain-.5,pores-.5,noise-.5));
     float shine=k==11.?96.:k==2.?(modernMetro?64.:56.):modernMetro?(k==6.?34.:k==0.&&!tunnel?28.:14.):museum?(k==6.?26.:16.):12.;
-    vec3 light=(modernMetro?(tunnel?vec3(.14,.16,.19):vec3(.26,.28,.31)):museum?vec3(.22,.20,.18):crypt?vec3(.19,.165,.145):vec3(.18,.16,.14))+n.y*.048;
+    vec3 light=(modernMetro?(tunnel?vec3(.14,.16,.19):vec3(.26,.28,.31)):garage?vec3(.20,.21,.22):techRoom?vec3(.19,.20,.21):museum?vec3(.22,.20,.18):crypt?vec3(.19,.165,.145):vec3(.18,.16,.14))+n.y*.048;
     if(crypt){
        light+=cryptLight(normal,view,vec3(0.,-4.6,-71.)-p,vec3(19.,13.,6.),shine);
        light+=cryptLight(normal,view,vec3(0.,-5.,-84.)-p,vec3(7.,5.5,4.),shine);
@@ -104,6 +106,16 @@ vec3 belowSurface(vec3 n,vec3 view){
        vec3 lum=vec3(1.,.93,.82);
        light+=cryptLight(normal,view,spot-p,lum*9.2,shine);
        light+=cryptLight(normal,view,vec3(.3,1.,.5),lum*.55,shine);
+    }else if(garage){
+       vec3 lamp=vec3(round(p.x/6.)*6.,-5.22,round(p.z/6.)*6.);
+       vec3 lum=vec3(.88,.93,.98);
+       light+=cryptLight(normal,view,lamp-p,lum*8.6,shine);
+       light+=cryptLight(normal,view,vec3(.2,1.,.4),lum*.48,shine);
+    }else if(techRoom){
+       vec3 lamp=vec3(round(p.x/6.)*6.,-5.24,round(p.z/6.)*6.);
+       vec3 lum=vec3(.92,.95,.96);
+       light+=cryptLight(normal,view,lamp-p,lum*8.8,shine);
+       light+=cryptLight(normal,view,vec3(-.3,1.,.4),lum*.48,shine);
     }else{
        vec3 lum=metro?vec3(.73,.906,1.):vec3(1.,.82,.563);
        vec3 lamp=vec3(round(p.x/7.)*7.,metro?-13.69:-5.48,round(p.z/7.)*7.);
@@ -115,9 +127,17 @@ vec3 belowSurface(vec3 n,vec3 view){
        vec2 st=metro?(p.xz+vec2(62.,121.))/vec2(256.,96.):(p.xz+vec2(44.,101.))/vec2(88.,76.);
        light*=(modernMetro?.45+.55*texture(surface,st).r:.15+.85*texture(surface,st).r);
     }
+    if(canal && abs(n.y)<.6)c*=mix(.54,1.,smoothstep(-18.2,-16.6,p.y));
     if(abs(n.y)<.56)light*=.51+.49*smoothstep(.04,1.35,p.y+(metro?18.:10.));
     if(p.y> -4.)light+=vec3(.821,.793,.691)*smoothstep(-4.,1.,p.y);
-    if(k==9.)return vec3(.031,.14,.121)*(.56+noise)+.21*pow(grain,3.);
+    if(k==9.){
+       float r1=field2(p.xz*2.8+vec2(0.,clock*.18));
+       float r2=field2(p.xz*7.4-vec2(clock*.12,clock*.24));
+       float spec=pow(max(0.,r1*r2),3.)*1.65;
+       float lampGlow=smoothstep(.92,.0,abs(fract((p.z+2.)/4.)-.5));
+       vec3 water=vec3(.022,.118,.105)*(.58+.7*noise)+vec3(.18,.44,.40)*spec*lampGlow;
+       return mix(water,vec3(.03,.05,.045),1.-exp(-length(eye-p)*.012));
+    }
     float fresnel=pow(1.-max(0.,dot(view,n)),3.);
     if(k==2.)c+=(modernMetro?.18*vec3(.78,.88,1.):.18*vec3(1.,.82,.56))*fresnel;
     vec3 col=c*light;

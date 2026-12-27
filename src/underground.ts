@@ -5,6 +5,8 @@ import type { Point } from './ground'
 import { buildMetro } from './metro'
 import { buildCrypt } from './crypt'
 import { buildMuseum } from './museum'
+import { buildGarageAndTech } from './garageTech'
+import { buildCanal } from './canal'
 
 const { PI, sin, cos, hypot } = Math
 const tau = PI * 2
@@ -410,6 +412,7 @@ export function lowerWorld() {
   }
   buildCrypt({ f, sheet, tube, ring, box, rod, ball, disc, halo, curve, tile, lamp, cross, arch, letter, pigment, saint, random })
   buildMuseum({ f, sheet, tube, box, rod, ball, disc, curve, arch, letter, basilicaModel, pigment, random })
+  buildGarageAndTech({ f, sheet, tube, box, rod, ball, disc, pigment })
     for (const s of [-1, 1]) {
     for (let j = 0; j < 48; j++) {
       const z = -71 - (j + 0.5) / 3,
@@ -417,6 +420,9 @@ export function lowerWorld() {
       box(cream, [37 * s, y - 0.09, z], [3.33, 0.18, 0.338])
       box(brass, [37 * s, y + 0.004, z + 0.133], [3.22, 0.012, 0.035], 0, 2)
     }
+    // Yellow tactile warning strips at top (y = -10) and bottom (y = -18) stair landings
+    box(0xe3b133, [37 * s, -9.988, -70.65], [3.26, 0.022, 0.34], 0, 2)
+    box(0xe3b133, [37 * s, -17.988, -87.42], [3.26, 0.022, 0.34], 0, 2)
     for (const side of [-1, 1]) {
       const u = 37 * s + side * 1.65
       box(stone, [u, -14, -79], [0.18, 8, 16])
@@ -427,12 +433,25 @@ export function lowerWorld() {
         box(stone, [-39, -15.4, -101], [0.22, 5.2, 8])
         box(stone, [-39, -15.4, -90], [0.22, 5.2, 6])
         box(stone, [-39, -13.48, -95], [0.22, 1.36, 4])
+        // Heavy bolted iron bulkhead portal frame around the x = -39, z = -95 sewer doorway (full 4 m opening clear)
+        box(iron, [-39, -14.18, -95], [0.34, 0.22, 4.18], 0, 2)
+        for (const pz of [-97.02, -92.98]) box(iron, [-39, -16.12, pz], [0.34, 3.82, 0.18], 0, 2)
+        letter('ACCÉS TÈCNIC', 'Clavegueram · 1891', -38.82, -13.52, -95, 2.9, PI / 2, '#153a63')
       } else box(stone, [37 * s + side * 2, -15.4, -96], [0.22, 5.2, 18])
+      // TMB ceramic white & anthracite wainscoting along lower corridor walls
+      if (!(s === -1 && side === -1)) {
+        box(0xe5e2db, [37 * s + side * 1.86, -15.65, -96], [0.05, 4.5, 17.6], 0, 0)
+        box(0x3b3d42, [37 * s + side * 1.84, -17.78, -96], [0.07, 0.44, 17.6], 0, 0)
+        box(0xc01e2e, [37 * s + side * 1.83, -14.12, -96], [0.07, 0.28, 17.6], 0, 2)
+      }
     }
     for (const v of [-96, -102]) {
       box(0x3d424b, [37 * s, -13.14, v], [2.4, 0.08, 0.24], 0, 2)
       box(0xf4f9ff, [37 * s, -13.19, v], [2.25, 0.04, 0.14], 0, 4)
     }
+    // Overhead illuminated corridor wayfinding boxes
+    letter('M · L2 · L5', '← Andana · Sagrada Família', 37 * s, -14.08, -93, 3.1, PI, '#1b1f26')
+    letter('Sortida ↑', 'Cripta · Museu · Eixample', 37 * s, -14.08, -101.2, 3.1, 0, '#0b7a4b')
     box(0x3b3d42, [37 * s, -14, -71], [3.29, 8, 0.24], 0, 0)
     box(0xc01e2e, [37 * s, -13.42, -105.05], [4.1, 0.52, 0.14], 0, 2)
     box(white, [37 * s, -13, -96], [4, 0.22, 18])
@@ -445,24 +464,7 @@ export function lowerWorld() {
     letter('Metro   ↓', 'M · L2 · L5 · Sagrada Família', 37 * s, -6.3, -89.77, 3.71)
     }
   buildMetro({ f, sheet, tube, box, rod, ball, disc, curve, floor, pigment, piercedSlab })
-  // Continuous western connector into the brick water gallery.
-  floor(-56, -62, 8, 74, -18, sand, 6)
-  floor(-45.5, -95, 13, 4, -18, stone, 6)
-  box(stone, [-45.5, -14.1, -95], [13, 0.27, 4])
-  for (const z of [-97, -93]) box(stone, [-45.5, -16, z], [13, 4, 0.18])
-  box(0x19514d, [-56, -18, -59], [3.29, 0.058, 68], 0, 9)
-  for (const x of [-57.7, -54.3]) {
-    rod(iron, [x, -17.12, -25], [x, -17.12, -93], 0.05)
-    for (let z = -26; z > -93; z -= 2) rod(iron, [x, -18, z], [x, -17.12, z], 0.027)
-  }
-  for (const z of [-99, -25]) box(stone, [-56, -15.3, z], [8.18, 5.43, 0.2])
-  box(red, [-60, -15.47, -62], [0.28, 5.14, 74])
-  for (const z of [-98, -59]) box(red, [-52, -15.47, z], [0.28, 5.14, z === -98 ? 2 : 68])
-  box(stone, [-56, -12.98, -62], [8, 0.19, 74])
-  for (let z = -98; z < -25; z += 4) {
-    arch([-59.69, z], [-52.31, z], -15.67, 2.39, 0.21, red)
-    lamp(-56, -13.77, z, 0.214)
-  }
+  buildCanal({ f, sheet, tube, box, rod, ball, disc, curve, arch, floor, lamp })
 
     const roomsScene = new T.Scene()
     f.mount(roomsScene)

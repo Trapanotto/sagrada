@@ -307,18 +307,8 @@ export function buildMuseum(ctx: MuseumCtx) {
         panel(ctx, spectrum, [x, h + 1.88, z + 0.09], w * 0.7, 1.54, 0, true)
         panel(ctx, spectrum, [x, h + 1.88, z - 0.09], w * 0.7, 1.54, PI, true)
       }
-    } else if (kind === 'parking' || (kind === 'bench' && x < 0)) {
-      const c = [0xc1b9b5, 0x3e4e59, 0x923c2b][Math.floor(ctx.random() * 3)]
-      box(c, [x, h + 0.617, z], [4.42, 0.71, 1.82], 0, 2)
-      box(0x30404a, [x, h + 1.126, z], [2.55, 0.628, 1.6], 0, 2)
-      box(c, [x, h + 1.466, z], [2.62, 0.093, 1.63], 0, 2)
-      for (const a of [-1, 1])
-        for (const b of [-1, 1]) {
-          rod(iron, [x + a * 1.427, h + 0.31, z + b * 0.737], [x + a * 1.427, h + 0.31, z + b * 0.963], 0.314)
-          box(ivory, [x + a * 2.216, h + 0.66, z + b * 0.63], [0.03, 0.19, 0.39], 0, 4)
-        }
-      box(ivory, [x, h + 0.011, z + 1.54], [5, 0.018, 0.1])
     } else if (kind === 'bench' || kind === 'mould') {
+      if (kind === 'bench' && x < 0) continue
       // Model workshop benches with angled drafting boards, blueprints, plaster studies & work lamps
       box(oak, [x, h + 0.9, z], [w, 0.12, d], 0, 1)
       box(anthracite, [x, h + 0.44, z], [w - 0.28, 0.87, d - 0.28], 0, 2)
@@ -340,15 +330,10 @@ export function buildMuseum(ctx: MuseumCtx) {
           else box(cream, [u, h + 1.06, v], [0.64, 0.2, 0.42], ctx.random() * 0.4, 0)
         }
       }
-    } else if (kind === 'pump' || kind === 'oak') {
+    } else if (kind === 'oak') {
       for (const s of [-1, 1]) {
         const u = x + s * 1.024
-        if (kind === 'pump') {
-          disc(0x416359, [u, h + 1.314, z], 0.716, 2.56, 2)
-          for (const y of [0.189, 2.526]) disc(iron, [u, h + y, z], 0.76, 0.12, 2)
-          rod(brass, [u, h + 2.5, z], [u, h + 4.39, z], 0.13, 2)
-        } else {
-          // Sacristy oak vestment cabinet with panelled doors, brass pulls, chalices & vestments
+        // Sacristy oak vestment cabinet with panelled doors, brass pulls, chalices & vestments
           box(oak, [u, h + 1.566, z], [1.97, 3.13, 2.14], 0, 1)
           for (let j = 0; j < 5; j++) box(brass, [u, h + 0.34 + 0.565 * j, z], [2.005, 0.055, 2.185], 0, 2)
           for (const face of [-1, 1]) {
@@ -364,7 +349,6 @@ export function buildMuseum(ctx: MuseumCtx) {
           box(chasuble, [u, h + 3.22, z + 0.35], [1.1, 0.16, 0.7], 0, 0)
           disc(brass, [u - 0.48, h + 3.3, z - 0.45], 0.1, 0.32, 2)
           disc(brass, [u + 0.48, h + 3.28, z - 0.45], 0.08, 0.28, 2)
-        }
       }
     }
   }
@@ -459,13 +443,11 @@ export function buildMuseum(ctx: MuseumCtx) {
       ball(ledWarm, [x, -5.34, z], [0.085, 0.055, 0.085], 4)
     }
   }
-  // Keep side-room ceiling strip lighting for workshop & garage
-  for (const x of [-31, 31]) {
-    for (let z = -60; z < -25; z += 7) {
-      box(dark, [x, -5.02, z], [0.108, 0.185, 6.98])
-      disc(brass, [x, -5.1, z], 0.28, 0.12, 2)
-      disc(ledWarm, [x, -5.18, z], 0.2, 0.08, 4)
-    }
+  // East workshop ceiling strip lighting (west garage has dedicated beams & LEDs in garageTech.ts)
+  for (let z = -60; z < -25; z += 7) {
+    box(dark, [31, -5.02, z], [0.108, 0.185, 6.98])
+    disc(brass, [31, -5.1, z], 0.28, 0.12, 2)
+    disc(ledWarm, [31, -5.18, z], 0.2, 0.08, 4)
   }
 
   // 5. Open Workshop (Obrador) east-wall shelving stocked with visible plaster models

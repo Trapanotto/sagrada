@@ -602,12 +602,60 @@ function buildTrain(
   }
 }
 
+function staffDoorCanvas() {
+  const [c, g] = makeCanvas(512, 160)
+  g.fillStyle = '#c01e2e'
+  g.fillRect(0, 0, 512, 160)
+  g.strokeStyle = '#ffffff'
+  g.lineWidth = 6
+  g.strokeRect(10, 10, 492, 140)
+  g.fillStyle = '#ffffff'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.font = 'bold 42px system-ui, sans-serif'
+  g.fillText('PERSONAL TMB', 256, 58)
+  g.font = '600 28px system-ui, sans-serif'
+  g.fillText('Accés restringit · Sortida emerg.', 256, 112)
+  return c
+}
+
+function tunnelPortalSignCanvas() {
+  const [c, g] = makeCanvas(512, 140)
+  g.fillStyle = '#e3b133'
+  g.fillRect(0, 0, 512, 140)
+  g.fillStyle = '#181b20'
+  g.fillRect(10, 10, 492, 120)
+  g.fillStyle = '#e3b133'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.font = 'bold 38px system-ui, sans-serif'
+  g.fillText('TÚNEL · VIA ACTIVA', 256, 50)
+  g.fillStyle = '#ffffff'
+  g.font = '600 26px system-ui, sans-serif'
+  g.fillText('PROHIBIT PASSAR · 750 V', 256, 98)
+  return c
+}
+
+function speedLimitCanvas(kmh: string) {
+  const [c, g] = makeCanvas(256, 256)
+  g.fillStyle = '#c01e2e'
+  g.beginPath(); g.arc(128, 128, 120, 0, PI * 2); g.fill()
+  g.fillStyle = '#f4f6f8'
+  g.beginPath(); g.arc(128, 128, 92, 0, PI * 2); g.fill()
+  g.fillStyle = '#181b20'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.font = 'bold 112px system-ui, sans-serif'
+  g.fillText(kmh, 128, 134)
+  return c
+}
+
 /** Builds the complete high-detail Barcelona TMB Metro level at y = -18. */
 export function buildMetro(ctx: MetroCtx) {
-  // 1. Split floor: terrazzo platform (z = -114.65..-105.0) & recessed track bed (z = -119.0..-114.65)
+  // 1. Split floor: terrazzo platform (z = -114.65..-105.0) & continuous recessed track bed (x = -95..237)
   ctx.floor(71, -109.825, 236, 9.65, -18, terrazzo, 6)
-  // Vertical pit wall dropping cleanly from platform edge to recessed track bed
-  ctx.box(graniteDark, [71, -18.39, -114.68], [236, 0.78, 0.18], 0, 0)
+  // Vertical pit wall dropping cleanly from platform edge below recessed track pit floor (-18.92..-18.00)
+  ctx.box(graniteDark, [71, -18.46, -114.68], [236, 0.92, 0.18], 0, 0)
   // Overhanging granite coping slab & yellow tactile warning strip along platform edge
   ctx.box(graniteDark, [71, -17.995, -114.74], [236, 0.08, 0.34], 0, 0)
   ctx.box(safetyYellow, [71, -17.988, -114.28], [236, 0.022, 0.34], 0, 2)
@@ -615,35 +663,37 @@ export function buildMetro(ctx: MetroCtx) {
     ctx.box(0xcfa026, [x, -17.974, -114.28], [0.5, 0.008, 0.24], 0, 2)
   }
 
-  // Recessed track bed trough, sleepers, rails, fasteners & high-voltage wall cables
-  ctx.box(pitConcrete, [71, -18.82, -116.825], [236, 0.12, 4.35], 0, 0)
-  ctx.box(0x16181c, [71, -18.75, -116.6], [236, 0.04, 0.38], 0, 0) // central drain trough
+  // Continuous recessed track bed trough (x = -95..237), sleepers, rails, fasteners & HV wall cables
+  ctx.box(pitConcrete, [71, -18.84, -116.85], [332, 0.16, 4.6], 0, 0)
+  ctx.box(0x16181c, [71, -18.75, -116.6], [332, 0.04, 0.38], 0, 0) // central drain trough
+  // Dark concrete lower plinth sealing the entire north track wall below tiled zone (-18.94..-17.98)
+  ctx.box(pitConcrete, [71, -18.46, -119.0], [332, 0.96, 0.36], 0, 0)
   for (const rz of [-117.35, -115.85]) {
     // Rail foot, web and polished running head (top y = -18.52)
-    ctx.box(steelDark, [71, -18.69, rz], [236, 0.05, 0.16], 0, 2)
-    ctx.box(steelDark, [71, -18.61, rz], [236, 0.12, 0.05], 0, 2)
-    ctx.box(steel, [71, -18.545, rz], [236, 0.05, 0.09], 0, 2)
+    ctx.box(steelDark, [71, -18.69, rz], [332, 0.05, 0.16], 0, 2)
+    ctx.box(steelDark, [71, -18.61, rz], [332, 0.12, 0.05], 0, 2)
+    ctx.box(steel, [71, -18.545, rz], [332, 0.05, 0.09], 0, 2)
   }
-  for (let x = -46; x < 189; x += 0.78) {
+  for (let x = -94; x < 236; x += 0.78) {
     ctx.box(0x4b4a46, [x, -18.74, -116.6], [0.22, 0.11, 2.38], 0, 0)
     // Rail clip chairs
     for (const rz of [-117.35, -115.85]) {
       ctx.box(steelDark, [x, -18.675, rz], [0.24, 0.035, 0.28], 0, 2)
     }
   }
-  // Trackside red HV cables on concrete brackets along the north track wall
+  // Trackside red HV cables on concrete brackets along the full north track wall
   for (const [cy, col] of [
     [-17.4, tmbRed],
     [-17.18, tmbRed],
     [-16.96, safetyYellow],
   ] as const) {
-    ctx.box(col, [71, cy, -118.76], [236, 0.06, 0.08], 0, 2)
+    ctx.box(col, [71, cy, -118.76], [332, 0.06, 0.08], 0, 2)
   }
 
-  // 2. Overhead rigid catenary (*catenària rígida*) at z = -116.6, y = -14.42
-  ctx.box(steel, [71, -14.34, -116.6], [236, 0.11, 0.14], 0, 2)
-  ctx.box(copper, [71, -14.42, -116.6], [236, 0.03, 0.04], 0, 2)
-  for (let x = -44; x < 188; x += 6) {
+  // 2. Overhead rigid catenary (*catenària rígida*) across station + continuation bores (x = -95..237)
+  ctx.box(steel, [71, -14.34, -116.6], [332, 0.11, 0.14], 0, 2)
+  ctx.box(copper, [71, -14.42, -116.6], [332, 0.03, 0.04], 0, 2)
+  for (let x = -92; x < 236; x += 6) {
     ctx.box(steelDark, [x, -13.62, -116.6], [0.1, 1.38, 0.1], 0, 2)
     ctx.box(0xd9d2c5, [x, -14.12, -116.6], [0.14, 0.26, 0.14], 0, 2) // ceramic insulator
     ctx.box(steelDark, [x, -14.22, -116.6], [0.26, 0.08, 0.34], 0, 2)
@@ -661,7 +711,72 @@ export function buildMetro(ctx: MetroCtx) {
     ctx.box(graniteDark, [(l + r) / 2, -17.78, -105.13], [r - l, 0.44, 0.05], 0, 0)
   }
   ctx.box(ceilingDark, [71, -12.8, -112], [236, 0.31, 14], 0, ctx.piercedSlab)
-  for (const x of [-47, 189]) ctx.box(graniteDark, [x, -15.4, -112], [0.28, 5.32, 14], 0, 0)
+
+  // Platform end bulkheads (z = -114.65..-105) + open track tunnel portals + 48 m continuation bore tunnels
+  const staffSign = staffDoorCanvas()
+  const portalWarn = tunnelPortalSignCanvas()
+  const speed50 = speedLimitCanvas('50')
+  for (const [endX, inward, boreStart, boreEnd] of [
+    [-47, 1, -95, -47],
+    [189, -1, 189, 237],
+  ] as const) {
+    // Full-height tiled platform bulkhead wall (-18.98..-12.74) with skirting & TMB trim
+    ctx.box(tileCream, [endX, -15.86, -109.825], [0.28, 6.24, 9.65], 0, 0)
+    ctx.box(graniteDark, [endX + inward * 0.16, -17.78, -109.825], [0.06, 0.44, 9.65], 0, 0)
+    ctx.box(endX < 0 ? tmbRed : l5Blue, [endX + inward * 0.17, -14.08, -109.825], [0.06, 0.34, 9.4], 0, 2)
+    ctx.box(steel, [endX + inward * 0.16, -15.4, -114.48], [0.08, 5.2, 0.1], 0, 2)
+    // Recessed steel technical staff door
+    const doorX = endX + inward * 0.18
+    ctx.box(steelDark, [doorX, -16.82, -108.6], [0.08, 2.36, 1.32], 0, 2)
+    ctx.box(steel, [doorX + inward * 0.03, -16.84, -108.6], [0.05, 2.22, 1.14], 0, 2)
+    ctx.box(carGlass, [doorX + inward * 0.055, -16.32, -108.6], [0.03, 0.46, 0.38], 0, 11)
+    ctx.box(steelDark, [doorX + inward * 0.06, -16.92, -109.02], [0.08, 0.05, 0.16], 0, 2)
+    panel(ctx, staffSign, [doorX + inward * 0.05, -15.32, -108.6], 1.24, 0.38, inward > 0 ? PI / 2 : -PI / 2, true)
+    // Stainless platform-end safety guardrail keeping passengers clear of track portal
+    const railX = endX + inward * 0.28
+    ctx.rod(steel, [railX, -16.95, -114.55], [railX, -16.95, -113.15], 0.032, 2)
+    ctx.rod(steel, [railX, -17.45, -114.55], [railX, -17.45, -113.15], 0.025, 2)
+    for (const rz of [-114.5, -113.82, -113.15]) {
+      ctx.rod(steelDark, [railX, -18.0, rz], [railX, -16.92, rz], 0.032, 2)
+    }
+    // Concrete track tunnel portal spandrel & jambs framing the open bore
+    ctx.box(pitConcrete, [endX, -13.12, -116.825], [0.42, 0.86, 4.7], 0, 0)
+    ctx.box(pitConcrete, [endX, -15.86, -114.68], [0.42, 6.24, 0.24], 0, 0)
+    ctx.box(pitConcrete, [endX, -15.86, -118.88], [0.42, 6.24, 0.3], 0, 0)
+    panel(ctx, portalWarn, [endX + inward * 0.24, -13.18, -116.6], 1.78, 0.48, inward > 0 ? PI / 2 : -PI / 2, true)
+    // Trackside speed limit disc & portal block signal
+    ctx.f.add(
+      ctx.pigment(steelDark, 2),
+      ctx.tube,
+      [endX + inward * 0.26, -16.05, -114.92],
+      [0.26, 0.06, 0.26],
+      new T.Quaternion().setFromEuler(new T.Euler(0, 0, PI / 2)),
+    )
+    panel(ctx, speed50, [endX + inward * 0.3, -16.05, -114.92], 0.48, 0.48, inward > 0 ? PI / 2 : -PI / 2, true, clockDisc)
+    ctx.rod(steelDark, [endX + inward * 0.8, -18.78, -118.42], [endX + inward * 0.8, -15.6, -118.42], 0.055, 2)
+    ctx.box(0x13161b, [endX + inward * 0.8, -15.72, -118.42], [0.22, 0.92, 0.34], 0, 2)
+    ctx.disc(inward > 0 ? signalRed : signalGreen, [endX + inward * 0.92, -15.5, -118.42], 0.1, 0.04, 4)
+    ctx.disc(inward > 0 ? 0x26322b : 0x352224, [endX + inward * 0.92, -15.92, -118.42], 0.1, 0.04, 0)
+
+    // 48 m sealed continuation bore tunnel (-18.98..-12.65) receding into dark fog
+    const boreLen = boreEnd - boreStart
+    const boreMid = (boreStart + boreEnd) / 2
+    ctx.box(pitConcrete, [boreMid, -15.86, -119.0], [boreLen + 0.4, 6.24, 0.34], 0, 0)
+    ctx.box(pitConcrete, [boreMid, -15.86, -114.65], [boreLen + 0.4, 6.24, 0.28], 0, 0)
+    ctx.box(0x1d2026, [boreMid, -12.78, -116.825], [boreLen + 0.4, 0.32, 4.75], 0, 0)
+    // Pitch-black far bulkhead closing the end of the tunnel bore cleanly
+    const farX = endX < 0 ? boreStart : boreEnd
+    ctx.box(0x080a0d, [farX, -15.86, -116.825], [0.35, 6.32, 4.9], 0, 0)
+    // Precast TBM ribs every 3 m & dim maintenance LEDs every 12 m
+    for (let bx = boreStart + 1.5; bx < boreEnd; bx += 3) {
+      ctx.curve(0x52565e, [bx, -18.7, -114.88], [bx, -13.06, -116.825], [bx, -13.1, -114.88], 0.18, 0)
+      ctx.curve(0x52565e, [bx, -18.7, -118.78], [bx, -13.06, -116.825], [bx, -13.1, -118.78], 0.18, 0)
+    }
+    for (let bx = boreStart + 6; bx < boreEnd - 3; bx += 12) {
+      ctx.box(steelDark, [bx, -13.45, -115.0], [2.2, 0.08, 0.18], 0, 2)
+      ctx.box(ledWhite, [bx, -13.49, -115.06], [2.0, 0.045, 0.09], 0, 4)
+    }
+  }
 
   // Shared high-resolution canvases
   const sfSign = stationSignCanvas('Sagrada Família', [
@@ -723,8 +838,8 @@ export function buildMetro(ctx: MetroCtx) {
       // Emergency escape signage centered cleanly between concrete tunnel ribs (3 m bay)
       if (x === 64 || x === 88 || x === 112) {
         const sx = x + 1.5
-        ctx.box(exitGreen, [sx, -15.9, -105.22], [2.56, 0.58, 0.08], 0, 2)
-        panel(ctx, tunnelDist, [sx, -15.9, -105.28], 2.42, 0.48, PI, true)
+        ctx.box(exitGreen, [sx, -15.9, -105.22], [2.36, 0.56, 0.08], 0, 2)
+        panel(ctx, tunnelDist, [sx, -15.9, -105.28], 2.22, 0.46, PI, true)
         // Twin suspended tunnel jet ventilation fans anchored to ceiling slab
         for (const fz of [-108.4, -111.0]) {
           ctx.box(steelDark, [sx, -13.16, fz], [0.14, 0.42, 0.14], 0, 2)
