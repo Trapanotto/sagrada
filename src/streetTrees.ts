@@ -251,9 +251,11 @@ function grow(id: number) {
     const a = angle + 2.4 * i + random() * 0.43
     const root = trunk[i === 8 ? 8 : 5 + (i % 4)]
     const radius = i === 8 ? 0.226 : (1.73 - 0.086 * i) * (0.871 + 0.231 * random())
-    const h = 4.48 + i * 0.244 + 0.34 * random()
+    // Trees pruned at different dates keep the same silhouette at every LOD.
+    const lift = [0, 0.62, -0.38, 0.27][id % 4]
+    const h = 4.48 + i * 0.244 + 0.34 * random() + lift * (i / 8) + 0.19 * sin(a + angle)
     const elbow = polar(a, radius * 0.568, root.y + 0.499 + random() * 0.39)
-    const end = polar(a + 0.174 * (random() - 0.5), radius, h)
+    const end = polar(a + 0.174 * (random() - 0.5), radius * (1 - 0.22 * lift), h)
     const first = root
       .clone()
       .lerp(elbow, 0.5)

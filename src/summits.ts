@@ -442,8 +442,8 @@ function morningStar(f: Fabric, m: Palette) {
 export function summits(f: Fabric, m: Palette) {
   plinth(f, m, 142.5, 155.5)
   cross(f, m, [0, 155.36, -60])
-  evangelists(f, m)
-  morningStar(f, m)
+  f.atStage(2023, () => evangelists(f, m))
+  f.atStage(2021, () => morningStar(f, m))
   // Walkways tie the four evangelists to the tower of Jesus Christ.
   for (const s of [-1, 1])
     for (const t of [-1, 1])

@@ -19,7 +19,7 @@ const server = await preview({
         if (failure === 'portal' || failure === 'pending') return
         next()
       })
-      server.middlewares.use('/pack/portal.sgz', (_req, res, next) => {
+      server.middlewares.use('/pack/portal-preview.sgz', (_req, res, next) => {
         if (failure === 'portal') return res.writeHead(503).end()
         next()
       })
@@ -38,7 +38,7 @@ try {
     window.Worker = class extends Worker {
       constructor(url, opts) {
         super(url, opts)
-        if (/depot|workshop/.test(url)) window.loadingWorkers.add(this)
+        if (/depot|workshop/.test(opts?.name ?? url)) window.loadingWorkers.add(this)
       }
       terminate() {
         window.loadingWorkers.delete(this)
@@ -114,14 +114,15 @@ try {
     window.workshopAttempts = 0
     window.Worker = class extends Worker {
       constructor(url, opts) {
-        if (/workshop/.test(url) && ++window.workshopAttempts === 2) throw new Error('Worker limit')
+        if (/workshop/.test(opts?.name ?? url) && ++window.workshopAttempts >= 2) throw new Error('Worker limit')
         super(url, opts)
       }
     }
   })
   await Promise.all([page.waitForNavigation(), page.click('#retry')])
   await begin(page)
-  assert.equal(await page.evaluate(() => window.workshopAttempts), 2)
+  // Production workers retry via a data URL when the blob URL is refused.
+  assert.equal(await page.evaluate(() => window.workshopAttempts), 3)
   assert.equal(await page.$eval('#progress', (bar) => bar.ariaValueNow), '100')
   assert.equal(await page.$eval('#percent', (el) => el.textContent), '100 %')
   await page.waitForFunction(() => window.loadingWorkers.size === 0)

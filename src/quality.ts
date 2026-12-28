@@ -118,7 +118,7 @@ const high = {
   slow: 17.6,
   roomy: 13,
   /** Settings of the shaders. */
-  defines: { LAMPS: 24, SLICES: 2, STEPS: 4, CONTACT: 10, MARCH: 26 },
+  defines: { LAMPS: 24, SLICES: 2, STEPS: 4, CONTACT: 10, MARCH: 26, DETAIL: 2 },
 }
 const low: typeof high = {
   // Full HD on a laptop, and more than the eye resolves on a phone.
@@ -146,7 +146,7 @@ const low: typeof high = {
   ],
   slow: 21,
   roomy: 15,
-  defines: { LAMPS: 8, SLICES: 1, STEPS: 3, CONTACT: 6, MARCH: 14 },
+  defines: { LAMPS: 8, SLICES: 1, STEPS: 3, CONTACT: 6, MARCH: 14, DETAIL: 0 },
 }
 /** A laptop with a small graphics card, or a fast phone. */
 const middle: typeof high = {
@@ -161,7 +161,7 @@ const middle: typeof high = {
   turf: 6,
   slow: 19,
   roomy: 14,
-  defines: { LAMPS: 14, SLICES: 1, STEPS: 4, CONTACT: 8, MARCH: 18 },
+  defines: { LAMPS: 14, SLICES: 1, STEPS: 4, CONTACT: 8, MARCH: 18, DETAIL: 1 },
 }
 const ultra: typeof high = {
   ...high,
@@ -171,6 +171,6 @@ const ultra: typeof high = {
   mirrorDetail: 0.8,
   trees: 118,
   turf: 16,
-  defines: { LAMPS: 32, SLICES: 3, STEPS: 6, CONTACT: 14, MARCH: 38 },
+  defines: { LAMPS: 32, SLICES: 3, STEPS: 6, CONTACT: 14, MARCH: 38, DETAIL: 3 },
 }
 export const quality = { leicht: low, mittel: middle, hoch: high, ultra }[tier]

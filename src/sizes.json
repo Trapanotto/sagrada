@@ -48,6 +48,7 @@
   "coarse/sandstone_blocks_08-Rough.webp": 5680,
   "coarse/sandstone_blocks_08-nor_gl.webp": 7406,
   "familia-light.sgz": 3848320,
+  "familia-preview.sgz": 200185,
   "familia.sgz": 7077748,
   "fine/asphalt_01-Diffuse.webp": 163354,
   "fine/asphalt_01-Rough.webp": 3120,
@@ -97,9 +98,12 @@
   "fine/sandstone_blocks_08-Diffuse.webp": 33126,
   "fine/sandstone_blocks_08-Rough.webp": 18320,
   "fine/sandstone_blocks_08-nor_gl.webp": 35006,
+  "portal-preview.sgz": 304490,
   "portal.sgz": 1813900,
   "sky-light.sgz": 349601,
+  "sky-preview.sgz": 37266,
   "sky.sgz": 1443921,
+  "textures.pack": 119708,
   "../atelier/indirect.sgz": 583552,
   "../atelier/portraits.sgz": 182502
 }

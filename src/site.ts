@@ -1,3 +1,4 @@
+import { constructionPlan } from './constructionPlan'
 import { checkBusts, readBusts } from './busts'
 import { westfront } from './westfront'
 import { readField } from './engine/indirect'
@@ -37,12 +38,12 @@ export async function site(meter: Meter, signal?: AbortSignal) {
 
 async function buildSite(meter: Meter, files: Depot) {
   const scene = new Scene()
-  const { palette, ready, refine } = atelier(scene, files)
+  const { palette, ready, refine, fullSky } = atelier(scene, files)
   const size = light ? '-light.sgz' : '.sgz'
   const orders = {
     busts: files.file('../atelier/portraits.sgz', false).then(checkBusts),
-    portal: files.file('portal.sgz'),
-    family: files.file('familia' + size),
+    portal: files.file('portal-preview.sgz'),
+    family: files.file('familia-preview.sgz'),
     field: files.file('../atelier/indirect.sgz', false),
   }
   // Shares of the work before the first picture, measured on a desktop computer.
@@ -63,26 +64,34 @@ async function buildSite(meter: Meter, files: Depot) {
   await breathe()
   files.signal.throwIfAborted()
   const fabric = new Fabric()
-  church(fabric, palette)
+  fabric.atStage(2010, () => church(fabric, palette))
   await step(0.02)
   // The neighbourhood needs no file and none of the sculptures. It fills the wait for them.
   quarter(fabric, palette)
+  constructionPlan(fabric, palette)
   await step(0.05)
   const entrance = await stoneworks(await orders.portal, await orders.family)
   await step(0.12)
   const busts = await readBusts(await orders.busts)
   await sculptures
-  crucifix(fabric, palette)
+  fabric.atStage(2010, () => crucifix(fabric, palette))
   const parts = raise(fabric, palette, entrance, busts)
   while (!parts.next().done) {
     await breathe()
     files.signal.throwIfAborted()
   }
   await step(0.12)
-  westfront(fabric, palette)
+  fabric.atStage(1976, () => westfront(fabric, palette))
   await step(0.05)
   fabric.mount(scene)
   const field = await readField(await orders.field)
   await ready
-  return { scene, fabric, palette, field, refine, close: files.close }
+  async function fullEntrance() {
+    const [portal, family] = await Promise.all([files.file('portal.sgz'), files.file('familia' + size)])
+    const detailed = await stoneworks(portal, family)
+    files.signal.throwIfAborted()
+    fabric.upgradeEntrance(scene, detailed.shapes)
+    palette.familia.userData.atlas = detailed.atlas
+  }
+  return { scene, fabric, palette, field, refine, fullSky, fullEntrance, close: files.close }
 }

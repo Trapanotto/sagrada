@@ -452,6 +452,15 @@ void main(){
         if(abs(point.y)<.016)color*=inlay(point);
     }
     float r=clamp(rough*texture(roughnessMap,st).r,.155,1.);
+#if DETAIL >= 1
+    if(finish==FLOOR&&abs(point.y)<.016){
+        // Foot traffic polishes the nave and transept along their walking axes.
+        float aisle=min(abs(point.x),abs(point.z+60.));
+        float polish=1.-smoothstep(.65,2.65,aisle);
+        float wear=field2(point.xz*vec2(2.8,.68));
+        r=clamp(r+.074*(wear-.5)-.061*polish,.17,.84);
+    }
+#endif
     if(finish==CRAG)r=mix(.26,r,smoothstep(.018,.147,point.y));
     vec3 N=n;
     if(finish==VAULT)goldenVault(uv.y/4.1,color,r);
@@ -673,6 +682,22 @@ void main(){
     float zone=1.-smoothstep(.83,.98,max(max(edge.x,edge.y),edge.z));
     if(zone>0.&&ndl>0.)direct=mix(direct,softVisibility(entranceDepth,entranceVP,point+n*.012,.00003,2.6,8),zone);
     bool sculpture=finish==CARVED||finish==FAMILIA||finish==HONEYSTONE||finish==CHALKSTONE;
+#if DETAIL >= 1
+    if(sculpture||finish==ASHLAR||finish==DRESSED){
+        // Signed normal change along the surface. Suppress subpixel grooves at distance.
+        vec3 dx=dFdx(point),dy=dFdy(point);
+        float footprint=max(length(dx),length(dy));
+        float bend=dot(dFdx(n),dx)/max(dot(dx,dx),1.e-8)+dot(dFdy(n),dy)/max(dot(dy,dy),1.e-8);
+        float hollow=smoothstep(1.5,27.,-bend)*(1.-smoothstep(.008,.068,footprint));
+        color*=mix(vec3(1.),vec3(.73,.68,.62),hollow);
+#if DETAIL >= 2
+        vec2 wall=vec2(point.x*.79+point.z,point.y);
+        float runoff=field2(wall*vec2(3.9,.37)+.83*field2(wall*.76));
+        float crust=smoothstep(.53,.89,runoff)*(1.-inside)*(.55-.31*n.y);
+        color*=mix(vec3(1.),vec3(.82,.76,.69),crust);
+#endif
+    }
+#endif
     if(localShadow) direct=streetSun(direct,n);
     else if(sculpture||finish==LEAF||finish==BARK){
         vec3 q=abs((nicheVP*vec4(point,1.)).xyz);
@@ -703,7 +728,7 @@ void main(){
         float scrap=smoothstep(.3,.7,field2(vec2(point.x*1.9+point.y*1.3,point.z*1.9)));
         vec3 glassy=toSun.x<0.?mix(vec3(1.25,.8,.3),vec3(1.15,.36,.13),scrap):mix(vec3(.34,.86,.8),vec3(.42,.95,.5),scrap);
         vec3 veil=mix(glassy,vec3(1.),max(door,.12));
-        irradiance=mix(irradiance,stain*7.5*hours.y*step(hours.x,.5)+irradiance*mix(.55,.09,step(.5,hours.x))*mix(veil,vec3(1.),min(1.,glare*4.)),inside);
+        irradiance=mix(irradiance,stain*9.4*hours.y*step(hours.x,.5)+irradiance*mix(.55,.09,step(.5,hours.x))*mix(veil,vec3(1.),min(1.,glare*4.)),inside);
     }
     float shelter=1.;
     vec3 f0=mix(vec3(.039),color,metal);
@@ -885,11 +910,18 @@ void main(){
         // coarser one, four taps hide the grid.
         float haze=water?1.1:clamp(5.2*r,.6,4.);
         vec2 spreadUV=vec2(exp2(haze))*.42/vec2(textureSize(mirror,0));
+#if DETAIL >= 2
+        // A grazing view foreshortens the reflected footprint across the aisle.
+        if(!water)spreadUV*=mix(vec2(.67,1.23),vec2(1.),abs(V.y));
+#endif
         // What lies past the foot of a wall is just above it in the picture and can
         // never appear in the floor. Keep the blur from reaching over that line.
         if(!water)q.y-=2.4*spreadUV.y;
         vec3 mirrored=.25*(textureLod(mirror,q+spreadUV,haze).rgb+textureLod(mirror,q-spreadUV,haze).rgb+
               textureLod(mirror,q+vec2(spreadUV.x,-spreadUV.y),haze).rgb+textureLod(mirror,q+vec2(-spreadUV.x,spreadUV.y),haze).rgb);
+#if DETAIL >= 3
+        if(!water)mirrored=mix(mirrored,textureLod(mirror,q,max(.5,haze-.94)).rgb,.24);
+#endif
         // The mirror image is not drawn from high above.
         if(water)mirrored=mix(mirrored,reflection(reflect(-V,n),.1),smoothstep(70.,110.,length(point-eye)));
         // Fine suspended silt takes the strongest colour out of the picture.

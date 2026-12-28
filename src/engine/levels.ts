@@ -1,3 +1,4 @@
+import Simplifier from './simplify.worker?worker&inline'
 import {
   BufferGeometry,
   CylinderGeometry,
@@ -171,7 +172,7 @@ function recruit(): Helper | undefined {
   }
   function start() {
     started++
-    const worker = new Worker(new URL('./simplify.worker.ts', import.meta.url), { type: 'module' })
+    const worker = new Simplifier({ name: 'simplify' })
     worker.onmessage = ({ data }: MessageEvent<{ id: number; steps: Step[] }>) => {
       running.get(data.id)?.done(data.steps)
       running.delete(data.id)

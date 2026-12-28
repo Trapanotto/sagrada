@@ -525,12 +525,14 @@ export function latticeTowers(f: Fabric, m: Palette) {
       : name.endsWith('Maria')
         ? [[0, -81]]
         : [-1, 1].flatMap((s) => [-1, 1].map((t) => [10 * s, -60 + 10 * t]))
-    for (const [x, z] of places) {
-      // The door of each evangelist faces the tower of Jesus Christ.
-      const yaw = x ? Math.atan2(-x, -60 - z) - PI / 4 : 0
-      f.add(m.strata, wall, [x, 0, z], [1, 1, 1], yaw)
-      f.add(m.granito, trim, [x, 0, z], [1, 1, 1], yaw)
-      f.add(m.pane, dark, [x, 0, z], [1, 1, 1], yaw)
-    }
+    f.atStage(name.endsWith('Christi') ? 2026 : name.endsWith('Maria') ? 2021 : 2023, () => {
+      for (const [x, z] of places) {
+        // The door of each evangelist faces the tower of Jesus Christ.
+        const yaw = x ? Math.atan2(-x, -60 - z) - PI / 4 : 0
+        f.add(m.strata, wall, [x, 0, z], [1, 1, 1], yaw)
+        f.add(m.granito, trim, [x, 0, z], [1, 1, 1], yaw)
+        f.add(m.pane, dark, [x, 0, z], [1, 1, 1], yaw)
+      }
+    })
   }
 }

@@ -47,7 +47,7 @@ export async function readBusts(source: File) {
         const spike = (r - mid) * (r - across) > 0 ? 0.3 * (mid + across - 2 * r) : 0
         radii[k] = (r + spike + 0.042 * (l + h + a + b - 4 * r)) / 16384
       }
-    // Local cavity depth at two radii catches light losses around eyelids,
+    // Local cavity depth at three radii catches light losses around eyelids,
     // ear folds and nostrils that vanish in the coarser whole-figure bake.
     for (let y = 0; y <= height; y++)
       for (let x = 0; x < width; x++) {
@@ -59,7 +59,7 @@ export async function readBusts(source: File) {
             radii[index(x, y - s)]) *
             0.25 -
           radii[k]
-        patina[k] = 1 - Math.min(0.296, Math.max(-0.035, depth(2) * 4.919 + depth(5) * 1.183))
+        patina[k] = 1 - Math.min(0.36, Math.max(-0.045, depth(1) * 3.2 + depth(2) * 5.1 + depth(5) * 1.32))
       }
   }
   // Keep the crown, the chin and the return into the neck on the same
@@ -102,6 +102,9 @@ export async function readBusts(source: File) {
             (0.0062 * bell((lid - 0.007) / 0.0068) -
               0.0069 * bell(lid / 0.0044) -
               0.0033 * bell((lid - 0.016) / 0.0054))
+          // The lower lid turns into the cheek, with a shallow tear trough below.
+          cut += arch * (0.0031 * bell((lid + 0.009) / 0.007) - 0.0024 * bell((lid + 0.021) / 0.008))
+          cut += 0.0027 * bell((d - 0.011) / 0.006) * bell((y + 0.121) / 0.019)
           cut += 0.0067 * bell((d - 0.073) / 0.043) * bell((y - 0.061 + 0.012 * q) / 0.017)
           cut -= 0.0065 * bell((d - 0.026) / 0.011) * bell((y + 0.091) / 0.0059)
           const seam = y + 0.153 + 0.0037 * bell((d - 0.022) / 0.012) - 0.004 * bell(x / 0.009)

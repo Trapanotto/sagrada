@@ -7,6 +7,9 @@ vec3 aerial(vec3 radiance,vec3 direction,float d){
     float low=max(eye.y,0.)/top,rise=direction.y*d/top;
     float column=abs(rise)<.001?exp(-low):exp(-low)*(1.-exp(-clamp(rise,-9.,9.)))/rise;
     float reach=max(d-16.,0.)*(.000155+.00033*smoothstep(550.,3800.,d))*column;
+    // Low maritime haze separates successive blocks below the skyline.
+    float meanHeight=max(0.,eye.y+.5*d*direction.y);
+    reach+=.095*smoothstep(95.,1040.,d)*exp(-meanHeight*.009)*hours.y;
     vec3 t=1.-exp(-reach*vec3(.79,1.,1.34));
     vec3 level=normalize(vec3(direction.x,max(direction.y,.035),direction.z));
     vec3 air=reflection(level,.62);

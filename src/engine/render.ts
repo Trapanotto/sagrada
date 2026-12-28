@@ -3,7 +3,7 @@ import { elevators } from '../cabin'
 import { consoleAction } from '../organ/console'
 import { lowerWorld } from '../underground'
 import crypt from './crypt.glsl?raw'
-import { distantGeometry } from '../fabric'
+import { distantGeometry, visibleStage } from '../fabric'
 import { behindPortal, throughDoor, insideWalls, fromOutside } from './visibility'
 import dustVert from './motes.vert?raw'
 import dustFrag from './motes.frag?raw'
@@ -29,7 +29,7 @@ import { nightfall, sunDirection, windowGLSL, type Season } from '../daylight'
 import type { Era } from '../ground'
 import type { Palette } from '../atelier'
 import { program, framebuffer, geometryStore, stride, textures, type Lens } from './device'
-import vertex from './architecture.vert?raw'
+import architecture from './architecture.vert?raw'
 import shadowCode from './shadow.frag?raw'
 import { horizon } from '../horizon'
 import { shopfronts } from '../shopfronts'
@@ -121,6 +121,7 @@ const types = Object.entries(styles)
 const effort = Object.entries(quality.defines)
   .map(([key, value]) => '#define ' + key + ' ' + value + '\n')
   .join('')
+const vertex = effort + architecture
 const styleOf = new WeakMap<object, number>()
 function finish(mat: MeshStandardMaterial) {
   let id = styleOf.get(mat)
@@ -360,6 +361,12 @@ export function engine(
   const details = layers.flatMap((l) => l.meshes)
   let permanent = cells.length
   let era: Era = '2026'
+  let studyYear: number | undefined
+  function excluded(mesh: InstancedMesh) {
+    const { stage, era: variant } = mesh.userData
+    if (variant && (variant !== era || (studyYear !== undefined && studyYear < 2026))) return true
+    return !visibleStage(stage, studyYear)
+  }
   let season: Season = 'rundgang'
   let gloryMounted = false
   let gloryFailed = false
@@ -367,7 +374,6 @@ export function engine(
   cells.push(...details)
   // Keep the fine shadow caster even if the initial view opens on the other side of town.
   const sculpture = cells.find((mesh) => mesh.material === m.familia)!
-  const sculpted = sculpture.geometry
   for (const mesh of cells) if (mesh.count && !mesh.boundingSphere) mesh.computeBoundingSphere()
   const simplified = store.prepare(cells.filter((mesh) => mesh.count))
   // The inspection map can resolve either a portrait or the leaves of a
@@ -436,13 +442,14 @@ export function engine(
       const mesh = cells[i]
       // Cards would turn to the visitor instead of the sun. They stand beyond the shadows anyway.
       if (!mesh.count || mesh.material === grove?.material) continue
-      if (mesh.userData.era && mesh.userData.era !== era) continue
+      if (excluded(mesh)) continue
       const { name } = mesh.material as MeshStandardMaterial
       if (cascade === 'skyline' || cascade === 'roof') {
         if (name !== 'neighbourhood' && name !== 'skyline') continue
       } else if (!mesh.castShadow && !(street && (name === 'skyline' || i >= permanent))) continue
       if (!store.inside(mesh.boundingSphere!)) continue
-      const shape = mesh === sculpture && cascade === 'sculpture' ? sculpted : mesh.geometry
+      const shape = mesh === sculpture && cascade === 'sculpture' && mesh.userData.nearest
+        ? mesh.userData.nearest : mesh.geometry
       store.select(mesh, lens, shape, perforated(mesh))
     }
     const casters = store.upload()
@@ -620,6 +627,9 @@ export function engine(
       }
     }
     const lakeVisible = reflected && (shining.includes(puddles) || frustum.intersectsBox(floorBounds[2]))
+    // Earlier milestones leave the transept open. The completed building's
+    // wall masks cannot occlude geometry across those gaps.
+    if (studyYear !== undefined && studyYear < 2010) clipWalls = false
     const hidden = !clipWalls
       ? undefined
       : reflected
@@ -650,7 +660,7 @@ export function engine(
     for (let i = 0; !underground && i < (streetLevel ? cells.length : permanent); i++) {
       const mesh = cells[i]
       if (!mesh.count) continue
-      if (mesh.userData.era && mesh.userData.era !== era) continue
+      if (excluded(mesh)) continue
       if (low && blocks.has(mesh) && (reflected || (quality.thrifty && mesh.boundingSphere!.distanceToPoint(eye) > 1500))) continue
       if (!store.inside(mesh.boundingSphere!) || screen?.(mesh.boundingSphere!)) continue
       if (cull && mesh.instanceMatrix.usage !== DynamicDrawUsage) {
@@ -1397,6 +1407,14 @@ export function engine(
     settled,
     relight,
     refresh: tex.refresh,
+    upgrade(entrance: boolean) {
+      if (entrance) {
+        void store.prepare(cells.filter(mesh => mesh.geometry.userData.entrancePart !== undefined))
+        relit = true
+      } else needsSun = true
+      stale = true
+      changed()
+    },
     /** Resolves once distant objects have their coarser shapes. */
     simplified,
     /** Frees the memory of shapes that the graphics card already holds. */
@@ -1437,6 +1455,13 @@ export function engine(
       season = next
       gliding = undefined
       setClock(wanted)
+      changed()
+    },
+    setStudyYear(year?: number) {
+      if (year === studyYear) return
+      studyYear = year
+      needsSun = relit = stale = true
+      walls.forget()
       changed()
     },
     setEra(next: Era) {

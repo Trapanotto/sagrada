@@ -11,7 +11,7 @@ const vite = await createServer({
 })
 const load = (id) => vite.ssrLoadModule('/src/' + id + '.ts')
 const [
-  { Fabric, distantGeometry },
+  { Fabric, distantGeometry, visibleStage },
   { church },
   { skyline, peaks },
   { quarter },
@@ -56,14 +56,85 @@ const { parkedVehicles } = await load('parkedVehicles')
 const { streetTrees } = await load('streetTrees')
 const { lattice } = await load('towers')
 const { buildGlory } = await load('glory')
+const { visitor, visitors } = await load('visitors')
+const { filmPose } = await load('tourFilm')
+const { filmCaption } = await load('filmCaptions')
+const { constructionPlan } = await load('constructionPlan')
+const { milestones } = await load('buildingHistory')
 await vite.close()
+
+test('Jede Filmeinstellung hat vier kurze Untertitel und eine reproduzierbare Kamerafahrt', () => {
+  for (const { place } of walks.flatMap(w => w.stops)) {
+    for (const lang of ['de', 'en', 'ca', 'es']) {
+      const text = filmCaption(place, lang)
+      assert.ok(text?.length > 15 && text.length <= 130, place + ' · ' + lang)
+    }
+    const camera = new T.PerspectiveCamera(60, 0.45)
+    camera.position.set(27, 12, -6)
+    camera.lookAt(0, 19, -54)
+    const start = camera.clone()
+    const pose = filmPose(camera, place)
+    pose(0.5)
+    assert.ok(camera.fov < 60 && camera.fov >= minFov)
+    const middle = camera.clone()
+    pose(1)
+    assert.ok(camera.fov < middle.fov && camera.fov >= minFov)
+    if (![5,6,7,8,10].includes(place)) assert.ok(camera.position.equals(start.position))
+    pose(0.5)
+    assert.ok(camera.position.equals(middle.position))
+    assert.ok(camera.quaternion.equals(middle.quaternion))
+    pose(0)
+    assert.ok(camera.position.equals(start.position))
+    assert.ok(camera.quaternion.equals(start.quaternion))
+    assert.equal(camera.fov, start.fov)
+    pose(0.7, 72)
+    pose(0)
+    assert.equal(camera.fov, 72)
+  }
+})
+
+test('visitor models stand on the paving and grow in detail without additional draws', () => {
+  for (let id = 0; id < 4; id++) {
+    let prior = 0
+    for (let detail = 0; detail <= 3; detail++) {
+      const mesh = visitor(id, detail)
+      mesh.computeBoundingBox()
+      const { min, max } = mesh.boundingBox
+      assert.ok(Math.abs(min.y) < 0.01 && max.y > 1.7 && max.y < 1.8)
+      assert.ok(mesh.index.count > prior && mesh.index.count < 18000)
+      prior = mesh.index.count
+      for (const name of ['position', 'normal', 'color', 'uv']) {
+        const attribute = mesh.attributes[name]
+        assert.equal(attribute.count, mesh.attributes.position.count)
+        assert.ok(attribute.array.every(Number.isFinite))
+      }
+    }
+  }
+})
+
+test('visitors leave the whole processional route open', () => {
+  const figures = []
+  const obstacles = []
+  visitors({
+    add: (_, mesh, position) => figures.push(position),
+    solid: (x, z, w, d) => obstacles.push([x, z, w, d]),
+  })
+  assert.ok(figures.length >= 2)
+  assert.equal(obstacles.length, figures.length)
+  obstacles.forEach(([x, z, w, d], i) => {
+    assert.deepEqual(figures[i], [x, 0, z])
+    assert.ok(Math.abs(z + 60) - d / 2 > 3 && w > 0)
+  })
+})
 
 const model = new Fabric()
 const material = new T.MeshStandardMaterial()
 const palette = new Proxy({ familia: new T.MeshStandardMaterial() }, { get: (obj, k) => obj[k] ?? material })
-church(model, palette)
+model.atStage(2010, () => church(model, palette))
 skyline(model, palette, entrance, busts)
-westfront(model, palette)
+assert.equal(model.stage, undefined)
+model.atStage(1976, () => westfront(model, palette))
+constructionPlan(model, palette)
 quarter(model, palette, material)
 const sections = horizon(model.bounds, material)
 const streets = [
@@ -177,6 +248,20 @@ test('Außenwege, beide Ufer und die Straßenecke sind begehbar, das Wasser blei
 })
 const scene = new T.Scene()
 model.mount(scene)
+test('Zeitreise zeigt die fertiggestellten Turmgruppen und nimmt das Hilfsmodell wieder heraus', () => {
+  const towers = scene.children.filter(m => m.geometry.name === 'Glockenturm / Mauerwerk' ||
+    (m.geometry.name.startsWith('Turm ') && m.geometry.name.endsWith(' / Tafeln')))
+  const count = year => towers.reduce((total,m) => total + (visibleStage(m.userData.stage, year) ? m.count : 0), 0)
+  assert.deepEqual(milestones.slice(0,-1).map(([year]) => count(year)), [0,1,4,8,8,9,13,14])
+  assert.equal(count(undefined),14)
+  for (const [,copy] of milestones) assert.ok(copy.length === 4 && copy.every(s => s.length > 10))
+  for (const stage of ['plan', 'eastBase', 'westBase']) {
+    assert.ok(scene.children.some(m => m.userData.stage === stage))
+    assert.equal(visibleStage(stage, 1976), true)
+    assert.equal(visibleStage(stage, 2010), false)
+    assert.equal(visibleStage(stage), false)
+  }
+})
 test('Die Passionsfassade hat gültige Oberflächen und lässt beide Durchgänge frei', () => {
   for (const [side, parts, x, z] of [
     ['Passion', ['Apostel', 'Bronzetüren', 'Dach', 'Figuren low', 'Figuren middle', 'Figuren right', 'Figuren top', 'Giebel', 'Giebelfenster', 'Goldene Worte', 'Knochensäulen', 'Oberlichter', 'Schatten low', 'Schatten middle', 'Schatten right', 'Schatten top', 'Schiefertraufe', 'Schrägsäulen', 'Stahlkreuz', 'Tempelvorhang', 'Türreliefs', 'Türschrift', 'Wand', 'Wand vor den Rosen'], -30, -60],
@@ -1043,6 +1128,30 @@ test('packed downloads restore the original geometry byte for byte', async () =>
   const body = (buffer) => new Uint8Array(buffer, 4 + new DataView(buffer).getUint32(0, true))
   assert.deepEqual(new Uint8Array(await packed('portal')), new Uint8Array(await contents(asset('portal'), 'portal')))
   assert.deepEqual(body(await packed('familia')), body(await contents(asset('familia'), 'familia')))
+})
+
+test('preview sculptures have the same slots and upgrade to the original close-up geometry', async () => {
+  const packed = async (name) =>
+    unpack(await contents(new Response(readFileSync('public/pack/' + name + '-preview.sgz')), name))
+  const preview = await stoneworks(await packed('portal'), await packed('familia'))
+  assert.deepEqual(preview.shapes.map(g => g.name), entrance.shapes.map(g => g.name))
+  assert.ok(preview.shapes[0].index.count < entrance.shapes[0].index.count / 10)
+  const scene = new T.Scene()
+  const fabric = new Fabric()
+  preview(fabric, palette, (x,y,z) => [x,y,z], 0)
+  fabric.mount(scene)
+  assert.ok(scene.children.length > 1)
+  for (const mesh of scene.children) {
+    const g = mesh.geometry
+    const full = entrance.shapes[g.userData.entrancePart]
+    assert.ok(g.attributes.position.count > 0)
+    g.computeBoundingSphere()
+    full.computeBoundingSphere()
+    assert.ok(Math.abs(g.boundingSphere.radius-full.boundingSphere.radius) < 0.1)
+  }
+  fabric.upgradeEntrance(scene, entrance.shapes)
+  for (const mesh of scene.children)
+    assert.equal(mesh.geometry, entrance.shapes[mesh.geometry.userData.entrancePart])
 })
 
 test('light downloads build the same places with coarser shapes', async () => {

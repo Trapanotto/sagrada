@@ -6,37 +6,67 @@ const size = (path: string) => (sizes as Record<string, number>)[path] ?? 0
 /** Downloads the files of the visit. Unpacking happens in a thread of its own. */
 export function depot(meter: Meter) {
   const base = new URL(import.meta.env.BASE_URL + 'pack/', location.href).href
-  const worker = new Worker(new URL('./depot.worker.ts', import.meta.url), { type: 'module' })
+  let worker: Worker | undefined
   type Order = { path: string; done: (data: ArrayBuffer) => void; failed: (e: Error) => void }
   const orders = new Map<string, Order>()
   const downloads = new AbortController()
   function close(error: Error = new DOMException('Loading stopped', 'AbortError')) {
     if (downloads.signal.aborted) return
-    worker.terminate()
+    worker?.terminate()
     downloads.abort(error)
     // A pending portrait order also owns the lifetime of the sculpture workers.
     for (const { failed } of orders.values()) failed(error)
     orders.clear()
   }
-  worker.onmessage = ({ data: m }: MessageEvent<{ url: string; read?: number; data?: ArrayBuffer; error?: string }>) => {
+  const receive = ({ data: m }: MessageEvent<{ url: string; read?: number; data?: ArrayBuffer; error?: string }>) => {
     const order = orders.get(m.url)
     if (!order) return
     if (m.read) return meter.loaded(order.path, m.read)
     orders.delete(m.url)
+    if (!orders.size) {
+      worker?.terminate()
+      worker = undefined
+    }
     if (!m.data) return order.failed(Error(m.error))
     meter.loaded(order.path, size(order.path))
     order.done(m.data)
   }
-  worker.onerror = (e) => close(Error(e.message || 'Hintergrundprozess nicht verfügbar'))
   return {
     signal: downloads.signal,
     file(path: string, packed = true) {
+      downloads.signal.throwIfAborted()
+      if (!worker) {
+        worker = new Worker(new URL('./depot.worker.ts', import.meta.url), { type: 'module' })
+        worker.onmessage = receive
+        worker.onerror = e => close(Error(e.message || 'Hintergrundprozess nicht verfügbar'))
+      }
+      const active = worker
       meter.expect(path, size(path))
       const url = new URL(path, base).href
       return new Promise<ArrayBuffer>((done, failed) => {
         orders.set(url, { path, done, failed })
-        worker.postMessage({ url, packed })
+        active.postMessage({ url, packed })
       })
+    },
+    async previews() {
+      const path = 'textures.pack'
+      meter.expect(path, size(path))
+      const response = await fetch(base + path, { signal: downloads.signal })
+      if (!response.ok) throw Error(response.status + ' ' + path)
+      const bytes = await response.arrayBuffer()
+      const view = new DataView(bytes)
+      const images = new Map<string, Blob>()
+      for (let at = 0; at < bytes.byteLength;) {
+        const length = view.getUint8(at)
+        const count = view.getUint32(at + 1, true)
+        at += 5
+        const name = new TextDecoder().decode(new Uint8Array(bytes, at, length))
+        at += length
+        images.set(name, new Blob([new Uint8Array(bytes, at, count)], { type: 'image/webp' }))
+        at += count
+      }
+      meter.loaded(path, size(path))
+      return images
     },
     /** A picture, decoded and turned the way WebGL expects it. */
     async image(path: string, counted = true) {

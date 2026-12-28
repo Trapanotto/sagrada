@@ -33,14 +33,18 @@ export function hand(c: Carving, origin: XYZ, angle: XYZ, thumb: number, size = 
         up += l * cos(bend)
         out += l * sin(bend)
       }
-      path.push(p(x * (1 + 0.28 * t), up, out))
+      // The outer fingers converge towards the base of the thumb as they close.
+      const close = Math.min(1, Math.abs(curl))
+      path.push(p(x * (1 + t * (0.28 - 0.41 * close)) + thumb * 0.012 * close * t * t, up, out))
     }
     // The knuckle, nail bed and fingertip share one swept outline.
     const at = (a: number, t: number): XYZ => {
       const l = t * 3,
         j = Math.min(2, Math.floor(l)),
         v = l - j
-      const flex = curl * ([0.22, 0.84, 1.22][j] + i * 0.106)
+      // Interpolate the tangent through the knuckles to keep bent joints round.
+      const angles = [0.22, 0.53, 1.03, 1.22]
+      const flex = curl * (angles[j] * (1 - v) + angles[j + 1] * v + i * 0.106)
       const tip = Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.879) / 0.121) ** 2))
       const ridge = 0.09 * cos(6 * PI * t) - 0.115 * cos(12 * PI * t) * sin(PI * t) ** 2
       const r = (0.0218 - i * 0.0011) * (1 + 0.04 * sin(PI * t) - 0.237 * t + ridge) * tip

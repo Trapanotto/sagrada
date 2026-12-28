@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { gzipSync } from 'node:zlib'
+import { existsSync, readFileSync } from 'node:fs'
+import puppeteer from 'puppeteer-core'
+import { executablePath } from './browser.mjs'
+import { freeMouse } from './mouse.mjs'
+
+// Count actual HTTP responses, including the requests made inside workers.
+// Resource Timing in the page alone misses the largest models.
+const requests = []
+const server = createServer((req, res) => {
+  const path = new URL(req.url, 'http://localhost').pathname
+  const file = path === '/' ? '/index.html' : path
+  if (!/^\/(assets|pack|atelier|views|walks|bereiche)\/[-\w./]+$|^\/(index\.html|app\.webmanifest|icon-(192|512)\.png)$/.test(file))
+    return res.writeHead(404).end()
+  const type = { webmanifest: 'application/manifest+json', png: 'image/png', js: 'application/javascript', css: 'text/css', html: 'text/html' }[file.split('.').pop()]
+  if (!existsSync('dist' + file)) return res.writeHead(404).end()
+  let data = readFileSync('dist' + file)
+  if (type) {
+    data = gzipSync(data)
+    res.setHeader('Content-Encoding', 'gzip')
+  }
+  res.setHeader('Content-Type', type || 'application/octet-stream')
+  requests.push({ file, bytes: data.length })
+  res.end(data)
+})
+await new Promise((r) => server.listen(0, '127.0.0.1', r))
+const url = 'http://127.0.0.1:' + server.address().port + '/'
+const browser = await puppeteer.launch({ executablePath, headless: true, args: ['--enable-unsafe-swiftshader'] })
+try {
+  const scenarios = [
+    [390, false],
+    [1280, false],
+    [390, true],
+  ]
+  const repeats = Number(process.env.RUNS || 1)
+  assert.ok(Number.isInteger(repeats) && repeats > 0 && repeats % 2 === 1, 'Use an odd number of runs')
+  const timings = new Map()
+  for (let i = 0; i < repeats * scenarios.length; i++) {
+    const [width, slow] = scenarios[i % scenarios.length]
+    requests.length = 0
+    const page = await browser.newPage()
+    const errors = []
+    page.on('pageerror', (e) => {
+      console.error(e)
+      errors.push(e.message)
+    })
+    page.on('console', (m) => {
+      if (m.type() === 'error') console.log(m.text().slice(0, 200))
+    })
+    await freeMouse(page)
+    await page.setViewport({
+      width,
+      height: width === 390 ? 844 : 800,
+      hasTouch: width === 390,
+      isMobile: width === 390,
+    })
+    await page.setCacheEnabled(false)
+    if (slow) await page.emulateNetworkConditions({ download: 500000, upload: 125000, latency: 100 })
+    await page.goto(url, { waitUntil: 'domcontentloaded' })
+    await page.waitForSelector('aside.ready #start, #retry:not([hidden])', { visible: true, timeout: 60000 })
+    const time = Math.round(await page.evaluate(() => performance.now()))
+    const key = slow ? '4 Mbit/s' : width + ' px'
+    if (!timings.has(key)) timings.set(key, [])
+    timings.get(key).push(time)
+    const bytes = requests.reduce((n, r) => n + r.bytes, 0)
+    console.log({ width, slow, time, bytes, requests: requests.length })
+    if (process.env.DETAIL) console.table(requests)
+    assert.ok(bytes < 2_500_000, 'Initial compressed transfer exceeds 2.5 MB')
+    assert.ok(requests.length < 40)
+    assert.ok(!requests.some((r) => /\/(fine|coarse)\/|\/(familia(-light)?|portal|sky(-light)?)\.sgz/.test(r.file)))
+    assert.deepEqual(errors, [])
+    assert.equal(await page.$eval('#retry', (e) => e.hidden), true)
+    await page.click('#start')
+    await page.waitForSelector('aside[hidden]')
+    await page.close()
+  }
+  for (const [key, times] of timings) {
+    const sorted = times.slice().sort((a, b) => a - b)
+    console.log(key, 'median', sorted[Math.floor(times.length / 2)], 'ms')
+  }
+
+  // Hold the preview file so that location selection is tested even on fast hosts.
+  const page = await browser.newPage()
+  await freeMouse(page)
+  await page.setViewport({ width: 390, height: 844, hasTouch: true, isMobile: true })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.setRequestInterception(true)
+  let resume
+  page.on('request', (request) => {
+    if (request.url().endsWith('/textures.pack') && !resume) resume = () => request.continue()
+    else void request.continue()
+  })
+  requests.length = 0
+  await page.goto(url + '?qualitaet=leicht&lang=de', { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('#first-place option[value="#ort/3"]')
+  await page.select('#first-place', '#ort/3')
+  await page.click('#save-data')
+  assert.ok(resume)
+  await resume()
+  await page.waitForSelector('aside.ready')
+  for (const lang of ['en', 'ca', 'es', 'de']) {
+    await page.click('#start-lang [data-lang="' + lang + '"]')
+    assert.match(
+      await page.$eval('#save-label', (e) => e.textContent),
+      { en: /Save data/, ca: /Estalvia/, es: /Ahorrar/, de: /Daten sparen/ }[lang],
+    )
+  }
+  await page.click('#start')
+  await page.waitForSelector('html[data-complete]')
+  assert.equal(await page.$eval('h1', (e) => e.innerText), 'Vierung')
+  assert.ok(!requests.some((r) => /\/(fine|coarse)\/|\/(familia(-light)?|portal|sky(-light)?)\.sgz/.test(r.file)))
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('aside.ready')
+  assert.equal(await page.$eval('#save-data', (e) => e.checked), true)
+  await page.click('#save-data')
+  await page.click('#start')
+  await page.waitForSelector('html[data-complete]', { timeout: 90000 })
+  assert.ok(requests.some((r) => r.file.includes('coarse/marble_01')))
+  assert.ok(!requests.some((r) => r.file.includes('bark_platanus') || r.file.endsWith('/portal.sgz')))
+  await page.evaluate(() => {
+    location.hash = '#ort/8'
+  })
+  await page.waitForFunction(() =>
+    performance.getEntriesByType('resource').some((r) => r.name.includes('coarse/bark_platanus')),
+  )
+  assert.ok(requests.some((r) => r.file.endsWith('/portal.sgz')))
+  assert.ok(requests.some((r) => r.file.endsWith('/familia-light.sgz')))
+  assert.deepEqual(errors, [])
+  console.log('Early selection, localized data saver, persistence and location-based detail OK')
+} finally {
+  await browser.close()
+  server.close()
+}

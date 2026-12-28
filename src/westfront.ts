@@ -21,7 +21,9 @@ export function westfront(f: Fabric, m: Palette) {
       g.userData.sheer = key === 'sheer'
       // Broken letters look worse than coarse leaves, on phones too.
       if (key === 'print') g.userData.detail = 62 * quality.detail
-      f.add(materials[key], g, [-30, 0, -60], [1, 1, 1], -PI / 2)
+      const add = () => f.add(materials[key], g, [-30, 0, -60], [1, 1, 1], -PI / 2)
+      if (name === 'wall' || name === 'porch') add()
+      else f.atStage(2010, add)
     }
   const block = (x: number, z: number, w: number, d: number) => f.solid(-30 - z, -60 + x, d, w)
   for (const s of [-1, 1]) {

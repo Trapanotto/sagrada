@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { circle, Fabric, seed, vec, type XYZ } from './fabric'
 import type { Palette } from './atelier'
+import { visitors } from './visitors'
 import { scatter } from './precinct'
 const { sin, cos, PI } = Math
 const bed = new T.CylinderGeometry(1.357, 1.419, 0.083, 36)
@@ -74,6 +75,7 @@ export function bench(f: Fabric, m: Palette, x: number, z: number, s: number) {
 }
 
 export function forecourt(f: Fabric, m: Palette, g: Garden) {
+  visitors(f)
   const rng = seed(2915)
   // One continuous level route crosses the square to the open door.
   f.box(tileFinish(m), [49.8, -0.068, -60], [39.6, 0.13, 34])
@@ -83,6 +85,15 @@ export function forecourt(f: Fabric, m: Palette, g: Garden) {
     treeBed(f, m, g, 47.121, -60 + s * 11.49, 9.521, rng)
     bench(f, m, 55.241, -60 + s * 5.712, s)
     bench(f, m, 47.216, -60 + s * 8.954, s)
+    // Slatted litter basket beside the bench, with a recessed liner and rolled rim.
+    const bx = 53.32, bz = -60 + s * 5.712
+    f.solid(bx, bz, 0.52, 0.52)
+    f.line(m.iron, [bx, 0, bz], [bx, 0.72, bz], 0.212)
+    for (const y of [0.122, 0.77]) f.add(m.iron, arc, [bx, y, bz], [0.251, 0.251, 0.48], flat)
+    for (let i = 0; i < 18; i++) {
+      const a = circle * i / 18
+      f.box(m.timber, [bx + 0.234 * sin(a), 0.438, bz + 0.234 * cos(a)], [0.067, 0.688, 0.025], a)
+    }
     for (const x of [43.43, 50.413, 58.123]) {
       const z = -60 + s * (x < 45 ? 3.237 : 3.751)
       f.add(m.iron, post, [x, -0.007, z])

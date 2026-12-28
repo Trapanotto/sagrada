@@ -84,8 +84,25 @@ const mediumSphere = new T.SphereGeometry(1, 12, 8)
 const farSphere = new T.SphereGeometry(1, 8, 6)
 const tube = new T.CylinderGeometry(1, 1, 1, 12)
 const up = vec(0, 1, 0)
+// A stage groups complete architectural elements for the aerial construction study.
+// The plan is only drawn before the nave exists. Untagged city geometry is permanent.
+export type Stage = 'plan' | 'eastBase' | 'westBase' | 1925 | 1952 | 1976 | 2010 | 2021 | 2023 | 2026
+
+export function visibleStage(stage: Stage | undefined, year?: number) {
+  if (stage === undefined) return true
+  if (typeof stage === 'number') return year === undefined || year >= stage
+  if (year === undefined || year >= 2010) return false
+  return stage === 'plan' || year >= (stage === 'eastBase' ? 1925 : 1976)
+}
+
 export class Fabric {
-  private groups = new Map<T.Material, Map<T.BufferGeometry, Map<Era | undefined, T.Matrix4[]>>>()
+  stage?: Stage
+  atStage(stage: Stage, build: () => void) {
+    const prior = this.stage
+    this.stage = stage
+    try { build() } finally { this.stage = prior }
+  }
+  private groups = new Map<T.Material, Map<T.BufferGeometry, Map<Era | Stage | undefined, T.Matrix4[]>>>()
   readonly bounds: Ground
   private currentEra?: Era
   constructor(bounds = new Ground()) {
@@ -113,8 +130,9 @@ export class Fabric {
     if (!group) this.groups.set(material, (group = new Map()))
     let eras = group.get(geometry)
     if (!eras) group.set(geometry, (eras = new Map()))
-    let matrices = eras.get(this.currentEra)
-    if (!matrices) eras.set(this.currentEra, (matrices = []))
+    const groupKey = this.currentEra ?? this.stage
+    let matrices = eras.get(groupKey)
+    if (!matrices) eras.set(groupKey, (matrices = []))
     const q = typeof rotation === 'number' ? new T.Quaternion().setFromAxisAngle(up, rotation) : rotation
     matrices.push(new T.Matrix4().compose(vec(...position), q, vec(...scale)))
     return matrices[matrices.length - 1]
@@ -147,6 +165,21 @@ export class Fabric {
     const curve = new T.QuadraticBezierCurve3(vec(...a), vec(...peak), vec(...b))
     const points = curve.getPoints(n)
     for (let i = 0; i < n; i++) this.line(m, points[i].toArray(), points[i + 1].toArray(), r)
+  }
+  upgradeEntrance(scene: T.Scene, shapes: T.BufferGeometry[]) {
+    for (const mesh of scene.children as T.InstancedMesh[]) {
+      const slot = mesh.geometry.userData.entrancePart
+      if (slot === undefined) continue
+      const near = shapes[slot]
+      mesh.geometry = near
+      mesh.computeBoundingBox()
+      mesh.computeBoundingSphere()
+      const far = distantGeometry.get(near)
+      if (far) {
+        mesh.userData.nearest = near
+        this.reliefs.push({ mesh, near, far, bounds: mesh.boundingBox! })
+      }
+    }
   }
   private reliefs: {
     mesh: T.InstancedMesh
@@ -183,7 +216,8 @@ export class Fabric {
           for (const batch of batches(shape, matrices)) {
             const mesh = new T.InstancedMesh(shape, material, batch.length)
             batch.forEach((m, i) => mesh.setMatrixAt(i, m))
-            if (era) mesh.userData.era = era
+            if (era === 'complete' || era === '2026') mesh.userData.era = era
+            else if (era) mesh.userData.stage = era
             const far = distantGeometry.get(shape)
             if (far) {
               mesh.computeBoundingBox()

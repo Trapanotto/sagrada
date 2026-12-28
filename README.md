@@ -4,9 +4,19 @@ Ein frei begehbarer Architekturraum für leistungsfähige Desktoprechner mit 15 
 
 ![Vorplatz der Geburtsfassade](docs/vorplatz.jpg)
 
+## 2D-Rundgang und Offline-App
+
+**2D · Offline** öffnet die [Galerie](tour.html) auch auf Geräten ohne WebGL. Die sechs Rundgänge umfassen 30 Ansichten mit Bildbeschreibungen auf Deutsch, Englisch, Spanisch und Katalanisch. Wähle einen Rundgang und blättere mit den Pfeiltasten ← und → oder den Schaltflächen. **In 3D erkunden** öffnet dieselbe Station im begehbaren Modell.
+
+Unter **Offline** kannst du **Nur 2D** (rund 4,4 MB) oder **2D + 3D** (rund 46 MB) speichern. Bleib bis zur Bestätigung online. Bei einer neuen Version kann der Browser das gewählte Paket automatisch aktualisieren. **Offline-Dateien löschen** entfernt das Paket. Auch der Browser kann bei Platzmangel gespeicherte Daten freigeben.
+
+Je nach Gerät kannst du die Galerie als App installieren oder über das Browsermenü zum Startbildschirm hinzufügen. Die App startet in der Galerie. Wähle für die Nutzung ohne Netz zusätzlich ein Offline-Paket. Der Service Worker benötigt den Produktionsbuild und HTTPS oder eine lokale Vorschau auf localhost.
+
+[Desktopansicht](docs/galerie-desktop.jpg) · [Mobilansicht](docs/galerie-mobil.jpg)
+
 ## Vom Platz in die Basilika
 
-Nach dem Laden erscheint **Starten**, darunter liegt die Karte. Der Knopf beginnt vor der Geburtsfassade um 08:00 Uhr, ein Klick auf die Karte oder einen Ortsnamen direkt an dieser Stelle. Danach ist die Maus sofort gefangen und du siehst dich frei um. Nach **Esc** fängt ein **Klick ins Bild** sie wieder ein. Halte **W** oder **↑** gedrückt, um geradeaus durch das offene Mittelportal zu gehen. **Esc** gibt die Maus wieder frei. **Hineingehen** führt automatisch zur Vierung und wendet den Blick ins Langhaus. Mit **Esc**, einer Bewegungstaste oder einem Klick ins Bild übernimmst du die Steuerung. Über **Orte → Fassaden → Geburtsfassade** kommst du wieder zum Ausgangspunkt.
+Schon während des Ladens kannst du den **Startort** ändern. Ohne Auswahl beginnt der Besuch vor der Geburtsfassade um 08:00 Uhr oder am Ziel des aufgerufenen Links. Nach dem Laden kannst du **Frei erkunden**, einen der sechs **geführten Rundgänge** starten oder **Auf der Karte auswählen**. Auf der Karte führt ein Klick auf einen Ortsnamen oder eine freie Stelle direkt dorthin. Über einen geteilten Rundgang öffnet die goldene Taste die verlinkte Station. Danach ist die Maus sofort gefangen und du siehst dich frei um. Nach **Esc** fängt ein **Klick ins Bild** sie wieder ein. Halte **W** oder **↑** gedrückt, um geradeaus durch das offene Mittelportal zu gehen. **Esc** gibt die Maus wieder frei. **Hineingehen** führt automatisch zur Vierung und wendet den Blick ins Langhaus. Mit **Esc**, einer Bewegungstaste oder einem Klick ins Bild übernimmst du die Steuerung. Über **Orte → Fassaden → Geburtsfassade** kommst du wieder zum Ausgangspunkt.
 
 [Durch die Tür](docs/eingang.jpg) · [Querschiff](docs/querschiff.jpg) · [Ins Langhaus](docs/ankunft.jpg) · [Beurteilung und Vergleich](docs/BILDQUALITAET.md)
 
@@ -33,6 +43,14 @@ Mit **C** wechselst du zwischen der Basilika und den beiden Grundrissen. Ein Kli
 
 Für die Gestaltung der Krypta dienten die [Publikation der Basilika zur Krypta und Apsis](https://sagradafamilia.org/documents/20142/1693659/SF_Booklet_05_20260227_digital_AF.pdf/c340aa2a-6e6f-9a66-cee1-a85808d77c80#page=3) und das [Heft zu Gaudís Arbeitsweise](https://sagradafamilia.org/documents/20142/1693659/SF_Booklet_03_20260227_digital_AF.pdf/69bd64ad-a6e1-aaeb-63e7-2b71dcec12b5#page=4) als Orientierung. Die Räume sind künstlerisch interpretiert. Aufzüge, Verbindungswege und die unterirdische Stadtstrecke sind frei angelegt. Sie zeigen einen Ausschnitt rund um die Basilika mit zwei statischen Bahnsteigen ohne Zugbetrieb. Die Karte eignet sich ausschließlich für den virtuellen Besuch.
 
+## Bedienleiste
+
+[Start am Desktop](docs/einstieg-desktop.jpg) · [Start am Smartphone](docs/einstieg-mobil.jpg) · [Navigation im Hochformat](docs/navigation-mobil.jpg) · [Rundgang im Querformat](docs/navigation-quer.jpg)
+
+Über das goldene **…** öffnest du Karte, Raumklang, Foto, Vollbild (sofern verfügbar) und Kinomodus. Mit **Zu Fuß ab hier** planst du einen Weg vom aktuellen Standort aus. Im geführten Rundgang öffnet **Station wählen** direkt die Übersicht der fünf Stationen. **Esc** schließt das Menü. Auf dem Smartphone sitzen die Pfeile zum Ortswechsel neben dem aktuellen Ortsnamen. Das Raster öffnet die Ortsauswahl, die geschwungene Linie die Rundgänge. Das Symbol mit der gehenden Person wechselt zwischen Gehen und Fliegen.
+
+Der **Kinomodus** blendet die Bedienung samt Minikarte aus. **H** schaltet ihn um, **Esc** zeigt die Bedienung wieder an. Auf dem Touchscreen kannst du im Kinomodus die Kamera drehen und zoomen. Zum Einblenden genügt ein kurzes Antippen der Szene.
+
 ## Karte
 
 **C** oder das Kartensymbol öffnet die Karte. Sie zeigt schlicht gezeichnet die Basilika, die beiden Plätze und die vier Straßen ringsum. Ein Klick auf einen Namen oder eine freie Stelle bringt dich direkt dorthin. Dein Standort erscheint blau, das Blickfeld zeigt deine Richtung. Über der Karte wechselst du zu Krypta und Metro. Auf schmalen Bildschirmen erscheinen die Ziele von Basilika und [Krypta](docs/karte-krypta-mobil.jpg) als Nummern. Tippe auf eine Nummer oder den zugehörigen Namen unter dem Plan.
@@ -41,9 +59,35 @@ Für die Gestaltung der Krypta dienten die [Publikation der Basilika zur Krypta 
 
 Die Umgebung ist begehbar. Du kannst auch mit **F** abheben und auf einer freien Fläche wieder landen. Straßen und Häuser sind frei gestaltet. Mit **B** wählst du ein Ziel an der Basilika und wirst dorthin zurückgeführt.
 
+## Zeitreise durch die Baugeschichte
+
+Öffne im Rundgang **… → Zeitreise** oder drücke **Umschalt+H**. Mit den Jahreszahlen oder **←** und **→** wechselst du die Bauphase. **Pos1** zeigt den Grundriss, **Ende** den Entwurf für die Vollendung. Die Wiedergabe springt alle sechs Sekunden weiter. Ein Tabwechsel pausiert sie. **Ansicht drehen** wechselt zwischen acht Blickrichtungen. Mit **Esc** oder **×** kehrst du an den vorherigen Ort mit der ursprünglichen Beleuchtung zurück.
+
+[Grundstein bis Barnabasturm](docs/zeitreise-1925.jpg) · [Modellstand 2026](docs/zeitreise-2026.jpg) · [Entwurf am Smartphone](docs/zeitreise-mobil.jpg)
+
+Die Jahresauswahl folgt der [Bauchronik der Basilika](https://sagradafamilia.org/en/history-of-the-temple). Die Zeitreise vergleicht wichtige Bauteile aus der Luft bei gleichem Licht. Barcelona bleibt in der heutigen Modellfassung. Die frühen Ansichten sind schematisch. Die Linien von 1882 zeigen zur Orientierung den späteren Grundriss. Provisorische Sockel tragen die Türme bis zum Einblenden des Kirchenschiffs. Spätere Verzierungen, Gerüste und Zwischenstände einzelner Türme sind nur vereinfacht berücksichtigt.
+
+| Jahr | Schwerpunkt |
+| --- | --- |
+| 1882 | Grundsteinlegung |
+| 1925 | Erster fertiger Glockenturm an der Geburtsfassade |
+| 1952 | Erste Beleuchtung der Geburtsfassade mit vier Türmen |
+| 1976 | Vier Glockentürme der Passionsfassade |
+| 2010 | Weihe der Basilika mit überdachtem Kirchenschiff |
+| 2021 | Marienturm mit Stern |
+| 2023 | Gemeinsame Einweihung der vier Evangelistentürme |
+| 2026 | Kreuz auf dem Turm Jesu Christi |
+| Entwurf | Künstlerische Darstellung der Glorienfassade mit vier weiteren Türmen, ohne festgelegtes Jahr |
+
 ## Dem Licht folgen
 
 Über **Rundgänge** oder **G** lassen sich sechs Wege mit je fünf Stationen öffnen. „Licht im Stein“ führt durch das Innere, „Der Aufstieg“ bis zur Turmspitze und „Vier Seiten“ vom Teich über die Portale bis zum Blick von oben. „Unter der Basilika“ führt von der Krypta über Gaudís Grab und das Museum zum Hängemodell und in die Modellwerkstatt. „Gesichter im Stein“ zeigt fünf Nahansichten der Geburts- und Passionsfassade. „Unter dem Gewölbe“ führt vom Kapitell zum Obergaden, unter die Gewölbefächer, über die Vierung und an die Lampen des Baldachins. Das [Entwicklungskonzept](docs/KONZEPT.md) beschreibt die gestalterischen Entscheidungen und nächsten Schritte.
+
+**Als Film ansehen** findest du unter **Rundgänge → Station wählen**. Jeder Film zeigt fünf Stationen für jeweils rund 15 Sekunden. Das Licht folgt den Uhrzeiten des Rundgangs. Kurze Untertitel beschreiben das Motiv auf Deutsch, Englisch, Spanisch oder Katalanisch. Die Kamera schwenkt und zoomt, an offenen Außenansichten fährt sie seitlich. Bei **Ruhige Kamera**, **Reduziert** oder reduzierter Bewegung im Betriebssystem bleiben die Ansichten fest und wechseln ohne Blende.
+
+Mit **Leertaste** pausierst du und setzt den Film fort. **←** und **→** wechseln die Station. Beim Tabwechsel pausiert der Film. **Esc** oder **×** beendet ihn an der aktuellen Station. Nach der letzten Aufnahme kannst du dort selbst weitergehen. Der Film läuft direkt im 3D-Modell.
+
+[Film am Desktop](docs/film-desktop.jpg) · [Film im Hochformat](docs/film-mobil.jpg)
 
 **Automatischer Stationswechsel** startet mit dem Dreieck neben der Stationsleiste. Der Ring zählt 15 Sekunden pro Station. Eine laufende Ansage wird zu Ende gesprochen. Die Pause-Taste, manuelle Navigation oder ein Tabwechsel stoppen die Automatik. An der letzten Station bleibt die Kamera stehen. Ein erneuter Start dort beginnt die Führung von vorn.
 
@@ -174,6 +218,19 @@ Bei der freien Erkundung aktualisiert sich die Adresse, wenn du einen Standpunkt
 
 Das Suchfeld durchsucht alle Bereiche und Details in allen vier Sprachen gleichzeitig. So findet „Sacristy“ auch bei deutscher Oberfläche die Sakristei. „Gaudi Grab“ findet „Gaudís Grab“. Mit „-18“ siehst du alle vier Ziele auf der unteren Ebene. Im Suchfeld öffnet **Enter** den ersten Treffer. Mit **↓** und **↑** wählst du einen anderen Treffer aus und öffnest ihn mit **Enter**. **Tab** führt auch zu den Fußwegen. **Esc** löscht zuerst die Eingabe und schließt bei leerer Suche das Menü.
 
+## Grafik und Licht
+
+Am [Geburtsportal](docs/phase3-portal.jpg) zeigen die [Figuren](docs/phase3-harfe.jpg) feinere Lidkanten, Handstellungen und Gewandfalten. Auf dem Platz geben zwei bis vier stehende Besucher einen Größenvergleich. Im [Säulenwald](docs/phase3-nave.jpg) verändert die Politur entlang der Laufwege die Spiegelung der Glasfenster.
+
+| Grafikstufe | Zusätzliche Details gegenüber der vorherigen Stufe |
+| --- | --- |
+| Leicht | Zwei Besucher, überarbeitete Baumkronen, Glaslicht und Dunst über der Stadt |
+| Mittel | Dritter Besucher, Seitenwind, mineralische Adern und Schatten in Steinvertiefungen |
+| Hoch | Vierter Besucher, Verwitterung, Kristallkorn und blickwinkelabhängige Unschärfe im Boden |
+| Ultra | Feinere Figuren und ein zusätzlicher Reflexionswert für schärfere Fensterkonturen |
+
+Nach dem Build prüft `npm run graphics` sechs Standorte in allen vier Grafikstufen und legt JPEGs im temporären Verzeichnis ab. Mit `TIERS=hoch npm run graphics` lässt sich ein einzelnes Profil prüfen. Die ausgegebene Zeit misst den Abstand der Browser-Callbacks und kann durch die Bildwiederholrate begrenzt sein.
+
 ## Aus der Nähe
 
 Unter **Orte → Bereich → Detailansichten** stehen 40 zusätzliche Kamerapositionen zur Wahl. Mit der Maus und den Bewegungstasten lässt sich jede Position frei verlassen. Der [aktuelle Vergleich](docs/vergleich/index.html?nah#profil) zeigt sieben Bildpaare zu Gesichtern, Fassaden und Blättern. Die [vorige Serie](docs/vergleich/index.html?kunst#meer) zeigt den Stand nach dem Ausbau von Stadt, Gewändern und Baumkronen. Der [vorige Vergleich](docs/vergleich/index.html?studien#kreuz) zeigt die Überarbeitung der Figuren, des Stadtraums und der Pflanzen. Zwei weitere Vergleiche zeigen Änderungen an [Fassaden und Garten](docs/vergleich/index.html?ausbau#west) sowie an [Figuren und Stadt](docs/vergleich/index.html?details#geburt).
@@ -232,9 +289,20 @@ Beim ersten Start misst ein kurzer Test die Grafikkarte und wählt Leicht, Mitte
 
 ## Prüfen
 
+Nach `npm run build` prüft `npm run release-check` den Start, die Bedienoberfläche, die Galerie mit Tastatur und axe-core, beide Offline-Pakete und vier 3D-Ansichten im Vergleich zu den Galeriebildern. Die automatisierten Prüfungen ergänzen manuelle Tests mit assistiven Technologien. Der 3D-Start muss unter 2,5 MB und 40 Anfragen bleiben. Der Build begrenzt die Pakete auf 6 MB und 52 MB.
+
+GitHub Pages führt die Tests vor dem Hochladen aus. Nach der Veröffentlichung prüft `npm run published` die Galerie, den Service Worker und den 3D-Start an der vom Deployment gemeldeten Adresse (`PAGE_URL`).
+
+Wenn sich die Szenen absichtlich ändern, erzeuge nach dem Build mit `npm run gallery` die 30 Referenzbilder neu. Prüfe die Änderungen in `public/gallery` und baue das Projekt anschließend erneut.
+
 ```sh
 npm test
 npm run build
+npm run startup
+npm run graphics
+npm run film
+npm run history
+npm run visit-ui
 npm run smoke
 npm run photo-formats
 npm run discoveries
@@ -285,6 +353,16 @@ Die Browsertests erkennen Edge oder Chrome auch unter macOS automatisch. Bei Bed
 Mit **npm run bench** nach dem Build lässt sich ein fester Kameraschwenk in neun Ansichten messen. Das Verfahren und die Ergebnisse sind im [Entwicklungskonzept](docs/KONZEPT.md) dokumentiert.
 
 ## Ladedateien
+
+**Daten sparen** steht vor dem Start zur Wahl. Bei aktivierter Option bleiben die kompakten Modelle, der kleinere Himmel und die Vorschautexturen während des Besuchs erhalten. Nahaufnahmen zeigen dadurch weniger Details. Bilder für Rundgänge und andere ausdrücklich geöffnete Inhalte laden weiterhin bei Bedarf. Der Browser merkt sich die Einstellung, soweit lokaler Speicher verfügbar ist. Ohne gespeicherte Wahl wird das Datensparsignal des Browsers berücksichtigt.
+
+Bei normaler Nutzung lädt die Anwendung nach dem Start die zur Umgebung passenden Materialien nach. Holz und Innenraummarmor kommen beim Betreten hinzu, Baumrinde und Straßenbelag draußen. Das detaillierte Geburtsportal mit der Heiligen Familie lädt erst im Umkreis der Fassade. Die kompakte Fassung bleibt bei Übertragungsfehlern sichtbar.
+
+**npm run visit-ui** testet den Einstieg über Karte und Rundgänge, die ortsabhängigen Aktionen, den Kinomodus per Tastatur und Geste sowie die Erreichbarkeit der Tasten in Hoch- und Querformat. Mit `SHOTS=/tmp/besuch- npm run visit-ui` speicherst du zusätzlich Bildschirmaufnahmen der Testschritte.
+
+**npm run startup** prüft nach dem Build die Startseite bei 390 und 1280 Pixeln Breite sowie mit 4 Mbit/s und 100 ms Latenz. Der lokale HTTP-Server zählt auch die Downloads der Worker. Die Grenzen liegen bei weniger als 2,5 MB komprimierter Nutzdaten und 40 Anfragen je Start. Für Zeitvergleiche kann man mit `RUNS=3 npm run startup` den Median bestimmen. Zeitwerte hängen vom Rechner ab. Der Test prüft außerdem die frühe Ortswahl, den Datensparmodus in vier Sprachen und das Nachladen beim Ortswechsel.
+
+`npm run pack -- preview` erstellt nur die Startdateien neu. Für die vereinfachten Modelle verwendet das Skript Meshoptimizer. Der Browser erhält die fertigen Dateien. Die 48 kleinen WebP-Texturen teilen sich eine Datei mit einzelnen Bildblöcken. Der für einen universellen KTX2-Pfad verfügbare Basis-Transcoder von Three.js würde bereits rund 260 kB komprimiert benötigen, gegenüber rund 120 kB für das gesamte Vorschaupaket. KTX2 für spätere Detailstufen bleibt eine separate Optimierung.
 
 Der Build trennt die Szene, die Shader und Three.js von der Bedienoberfläche. Wenn sich nur die Oberfläche ändert, kann der Browser die unveränderten Dateien aus seinem Cache verwenden.
 

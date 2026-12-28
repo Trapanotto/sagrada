@@ -47,6 +47,8 @@ export function mantle(c: Carving, rails: Cloth, weight: number, shade: number, 
     const p = rails(u, v)
     const a = ease(u)
     const fold =
+      0.23 * tuck((v - 0.28 + 0.174 * u + 0.019 * s) / (0.049 + 0.046 * u)) * bell((u - 0.16) / 0.28) +
+      0.31 * tuck((v - 0.58 - 0.31 * (1 - u)) / 0.057) * bell((u - 0.9) / 0.21) +
       0.63 * tuck((v - 0.151 - 0.123 * sin(u * 3.72 + s) - 0.04 * cos(u * 11)) / (0.088 + 0.027 * a)) +
       0.86 * tuck((v - 0.439 - 0.11 * sin(u * 4.6 - 1.33 + s) - 0.132 * a) / (0.117 + 0.026 * cos(6 * u))) +
       0.49 * tuck((v - 0.618 - 0.189 * u + 0.046 * sin(u * 6 + 2 * s)) / 0.087) * smooth(u, 0.042, 0.691) +

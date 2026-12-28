@@ -34,6 +34,14 @@ vec3 breeze(vec3 p,vec3 root,float kind,float clock){
     float gust=.5+.5*sin(clock*.43-front)*sin(clock*.17+front*.61+1.3);
     float phase=root.x*1.7+root.z*2.3+root.y*1.1;
     vec2 lean=vec2(.83,.55)*(gust*.055+.014*sin(clock*1.31+phase));
+#if DETAIL >= 1
+    // The slower crosswind reaches the upper branches first.
+    float crosswind=sin(clock*.87-front*2.3+p.y*.31);
+    lean+=vec2(-.55,.83)*(.021*crosswind*gust);
+#if DETAIL >= 2
+    phase+=.54*crosswind+dot(p.xz-root.xz,vec2(.83,-.51));
+#endif
+#endif
     vec3 tremble=vec3(sin(clock*3.7+phase+p.y*2.1),.8*sin(clock*4.6+phase*1.3+p.x*2.7),cos(clock*3.1+phase*.7+p.x*1.9));
     return reach*(vec3(lean.x,-.3*gust*.055,lean.y)+tremble*.0085*(.35+gust));
 }

@@ -99,7 +99,7 @@ type Refresh = (texture: T.Texture, image: ImageBitmap) => Promise<void>
 
 /**
  * All materials, ready to build with. Their pictures arrive while the building
- * goes up: first at half size, and the full scans once the visit has begun.
+ * goes up. Location-specific scans replace the previews during the visit.
  */
 export function atelier(scene: T.Scene, files: Depot) {
   const pictures: { path: string; texture: T.Texture }[] = []
@@ -133,33 +133,46 @@ export function atelier(scene: T.Scene, files: Depot) {
     tiles = scan('granite_tile_04'),
     duff = scan('forest_leaves_04'),
     outcrop = scan('rock_face_03')
+  async function sky(path: string) {
+    const data = await files.file(path)
+    const { data: pixels, width, height } = new RGBELoader().parse(data)
+    const panorama = new T.DataTexture(pixels, width, height, T.RGBAFormat, T.HalfFloatType)
+    panorama.flipY = true
+    panorama.mapping = T.EquirectangularReflectionMapping
+    scene.environment = panorama
+  }
   const ready = Promise.all([
-    ...pictures.map(async ({ path, texture }) => {
-      texture.image = await files.image('coarse/' + path)
-    }),
-    files.file(light ? 'sky-light.sgz' : 'sky.sgz').then((data) => {
-      const { data: pixels, width, height } = new RGBELoader().parse(data)
-      const panorama = new T.DataTexture(pixels, width, height, T.RGBAFormat, T.HalfFloatType)
-      panorama.flipY = true
-      panorama.mapping = T.EquirectangularReflectionMapping
-      scene.environment = panorama
-    }),
+    files.previews().then(images => Promise.all(pictures.map(async ({ path, texture }) => {
+      texture.image = await createImageBitmap(images.get(path)!, {
+        imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none',
+      })
+    }))),
+    sky('sky-preview.sgz'),
   ])
-  /** Swap in the full scans one by one, so that no frame has to wait for them. */
-  async function refine(refresh: Refresh) {
-    if (light) return
-    let failures = 0
-    for (const { path, texture } of pictures) {
+  // The nave and the city share stonework. Wood and marble can wait outside,
+  // just as street surfaces and trees can wait while exploring the nave.
+  const pending = new Set(pictures)
+  let failures = 0
+  async function refine(refresh: Refresh, inside: () => boolean, stopped: () => boolean) {
+    const folder = light ? 'coarse/' : 'fine/'
+    while (pending.size && !stopped() && failures < 3) {
+      const interior = inside()
+      const next = Array.from(pending).find(({path}) => {
+        if (/^(rosewood|marble_01)/.test(path)) return interior
+        if (/^(grass|asphalt|bark|palm|forest|rock_face)/.test(path)) return !interior
+        return true
+      })
+      if (!next) return
+      pending.delete(next)
+      const { texture, path } = next
       let image: ImageBitmap | undefined
       try {
-        image = await files.image('fine/' + path, false)
-        await refresh(texture, image)
+        image = await files.image(folder + path, false)
+        if (!stopped()) await refresh(texture, image)
         failures = 0
       } catch (error) {
-        // Keep the coarse texture for this material. Stop on cancellation or a
-        // sustained outage instead of trying every remaining file offline.
-        if ((error instanceof DOMException && error.name === 'AbortError') || ++failures >= 3) throw error
-        console.warn('fine/' + path, error)
+        if (files.signal.aborted || ++failures >= 3) throw error
+        console.warn(folder + path, error)
       } finally {
         image?.close()
       }
@@ -339,6 +352,6 @@ export function atelier(scene: T.Scene, files: Depot) {
   ] as const)
     material.userData.night = light
   for (const [key, m] of Object.entries(palette)) if (m instanceof T.Material) m.name = key
-  return { palette, ready, refine }
+  return { palette, ready, refine, fullSky: () => sky(light ? 'sky-light.sgz' : 'sky.sgz') }
 }
 export type Palette = ReturnType<typeof atelier>['palette']

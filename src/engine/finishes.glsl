@@ -41,6 +41,16 @@ vec3 honed(vec2 st){
     vec3 c=base*(.93+.12*tone)*(.93+.14*cloud);
     c*=mix(1.+.62*(grain-.5),1.+.18*(grain-.5),sand);
     c*=mix(vec3(1.),mix(vec3(1.05,.93,.83),vec3(.97,1.02,1.03),beds),sand);
+#if DETAIL >= 1
+    // Mineral inclusions follow the bedding of each individual drum.
+    float vein=field2(q*vec2(2.7,13.)+vec2(cloud,tone)*5.);
+    float fine=1.-smoothstep(.007,.043,px);
+    c*=1.+fine*mix(.27,.13,sand)*(smoothstep(.48,.79,vein)-.31);
+#if DETAIL >= 2
+    float crystal=field2(q*184.+tone*29.);
+    c+=base*vec3(.21,.19,.16)*smoothstep(.73,.94,crystal)*(1.-smoothstep(.001,.005,px));
+#endif
+#endif
     float seam=abs(fract(st.y/1.17)-.5);
     seam=(.5-seam)*1.17;
     return c*(1.-.2*(1.-smoothstep(.002,.0035+px,seam))*min(1.,.012/px));

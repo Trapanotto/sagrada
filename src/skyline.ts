@@ -31,6 +31,8 @@ export function skyline(f: Fabric, m: Palette, entrance: Stoneworks, busts: Bust
 }
 /** The same work in portions, so that the loading bar can move in between. */
 export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts) {
+  const previous = f.stage
+  f.stage = 2010
   thresholds(f, m)
   yield
   const screen = new T.Shape()
@@ -62,7 +64,7 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
   )
   latticeTowers(f, m)
   yield
-  summits(f, m)
+  f.atStage(2026, () => summits(f, m))
   yield
   shoulders(f, m)
   chevet(f, m)
@@ -70,6 +72,8 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
   const corbel = towerCorbel(30.3)
   peaks.forEach(([x, H, z], i) => {
     if (i < 6) return
+    // Barnabas stands at the Mallorca end of the Nativity façade.
+    f.stage = x < 0 ? 1976 : z === -45 ? 1925 : 1952
     // The inner pair of each front opens onto the bridge between the bells.
     const gap: [number, number] | undefined =
       Math.abs(z + 60) < 10 ? (x > 0 ? [55.95, 65.03] : [58.22, 68]) : undefined
@@ -85,10 +89,12 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
     if (corner) f.add(m.quarry, corbel, [x, 0, z], [1, 1, 1], z > -60 ? 0 : Math.PI)
     pinnacle(f, m, x, H - spire, z, H, i)
     // Short bridges tie each pair together.
+    if (x > 0) f.stage = 1952
     if (corner)
       for (const [y, w] of [[62.6, 2.1], [72.6, 1.7]])
         f.box(m.quarry, [x, y, z + (z > -60 ? -3.75 : 3.75)], [w, 1.1, 4.4])
   })
+  f.stage = 2010
   const finial = sweep(
     new T.LineCurve3(vec(0, 0, 0), vec(0, 11, 0)),
     24,
@@ -129,6 +135,7 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
     figures.push(piece<T.BufferGeometry>('attendant/' + i))
   }
   for (const face of [-1, 0, 1]) {
+    f.stage = face === 1 ? 1925 : face === -1 ? 1976 : 2010
     const a = (face * Math.PI) / 2
     const p = (x: number, y: number, d: number): XYZ => [
       face * (30 + d) + Math.cos(a) * x,
@@ -149,8 +156,10 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
       f.solid(x, z, face ? 1.4 : 11.74, face ? 11.74 : 1.4)
     }
     if (face !== 1) continue
+    f.stage = 2010
     gates(f, m, p)
-    entrance(f, m, p, a)
+    f.stage = 1925
+    f.atStage(1976, () => entrance(f, m, p, a))
     crust(f, m, p, figures)
     f.add(m.quarry, towerCurtain(), p(0, 0, 0), [1, 1, 1], a)
     const high = towerFoot(14),
@@ -168,11 +177,13 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
         f.solid(c[0], c[2], 4.4, to - from)
       }
     }
+    f.stage = 1976
     for (const x of [-porch, 0, porch]) {
       if (x) f.box(m.iron, p(x, 2.8, 0.75), [3.2, 5.6, 0.33], a)
       f.add(m.carved, piece<T.BufferGeometry>(x === 0 ? 'nativity' : x < 0 ? 'flight' : 'visitation'), p(x, 13.46, 3.5), [1, 1, 1], a)
     }
     cypress(f, m, (x, y, d) => p(x, y + 29.3, d - 1.6))
   }
-  flanks(f, m)
+  f.atStage(2010, () => flanks(f, m))
+  f.stage = previous
 }

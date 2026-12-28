@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#191610" />
+    <title>Sagrada Família · 2D</title>
+    <link rel="manifest" href="./app.webmanifest" />
+    <link rel="icon" href="./icon-192.png" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <link rel="stylesheet" href="./src/gallery2d.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand"><img src="./icon-192.png" alt="" width="48" height="48" />Sagrada Família</div>
+      <button id="offline" aria-haspopup="dialog"><span aria-hidden="true">↓</span> Offline</button>
+      <select id="lang">
+        <option value="de" lang="de">Deutsch</option>
+        <option value="en" lang="en">English</option>
+        <option value="es" lang="es">Español</option>
+        <option value="ca" lang="ca">Català</option>
+      </select>
+    </header>
+    <main>
+      <div class="toolbar">
+        <label for="route"></label
+        ><select id="route"></select>
+      </div>
+      <article>
+        <img id="photo" width="1200" height="750" fetchpriority="high" alt="" />
+        <section>
+          <div aria-live="polite" aria-atomic="true">
+            <small></small>
+            <h1></h1>
+            <p id="description"></p>
+          </div>
+          <a id="explore"></a>
+          <div class="buttons">
+            <button id="previous">←</button>
+            <button id="next">→</button>
+          </div>
+        </section>
+      </article>
+      <nav></nav>
+    </main>
+    <dialog aria-labelledby="offline-title">
+      <form method="dialog"><button id="close">×</button></form>
+      <h2 id="offline-title">Offline</h2>
+      <p id="explain"></p>
+      <div id="packages"><button id="basic" disabled></button><button id="full" disabled></button></div>
+      <progress hidden></progress>
+      <p id="status" role="status"></p>
+      <button id="remove" hidden></button>
+      <p id="instructions"></p>
+      <button id="install" hidden></button>
+    </dialog>
+    <script type="module" src="./src/gallery2d.ts"></script>
+  </body>
+</html>

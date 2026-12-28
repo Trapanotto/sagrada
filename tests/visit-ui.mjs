@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict'
+import puppeteer from 'puppeteer-core'
+import { preview } from 'vite'
+import { executablePath } from './browser.mjs'
+import { freeMouse } from './mouse.mjs'
+const server = await preview({ preview: { port: 0, host: '127.0.0.1' } })
+const browser = await puppeteer.launch({ executablePath, headless: true, args: ['--enable-unsafe-swiftshader'] })
+try {
+  const page = await browser.newPage()
+  await freeMouse(page)
+  const errors = []
+  page.on('pageerror', (e) => {
+    errors.push(e.message)
+    console.log(e.message)
+  })
+  const key = (k) => page.keyboard.press(k)
+  const click = (s) => page.click(s)
+  const shot = async (name) => {
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + name + '.jpg', quality: 87 })
+  }
+  const size = (width, height, touch = false) => page.setViewport({ width, height, hasTouch: touch, isMobile: touch })
+  const load = async () => {
+    await page.goto(server.resolvedUrls.local[0] + '?qualitaet=leicht&lang=de')
+    await page.waitForSelector('aside.ready #start', { visible: true, timeout: 90000 })
+  }
+  const targets = async (selectors) => {
+    const misses = await page.evaluate(
+      (selectors) =>
+        selectors.filter((s) => {
+          const el = document.querySelector(s)
+          const box = el.getBoundingClientRect()
+          return (
+            box.x < 0 ||
+            box.right > innerWidth + 0.5 ||
+            box.y < 0 ||
+            box.bottom > innerHeight + 0.5 ||
+            !el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+          )
+        }),
+      selectors,
+    )
+    assert.deepEqual(misses, [])
+  }
+  await size(1360, 820)
+  await load()
+  const duplicateIds = await page.$$eval('[id]', (els) =>
+    els.filter((e) => document.getElementById(e.id) !== e).map((e) => e.id),
+  )
+  assert.deepEqual(duplicateIds, [])
+  await shot('desk')
+  await click('#choose')
+  await page.waitForSelector('dialog[open] #plan .visitor')
+  await shot('map')
+  await key('Escape')
+  await page.waitForSelector('dialog:not([open])')
+  await click('#start-tour')
+  await click('#choices .tour-card')
+  await page.waitForSelector('aside[hidden]')
+  await key('Escape')
+  await page.waitForSelector('main:not(.looking)')
+  await shot('tour')
+  await click('#toolbox-toggle')
+  await click('#visit-action')
+  await page.waitForSelector('dialog[open] #itinerary:not([hidden])')
+  assert.equal(await page.$$eval('#itinerary-list button', (buttons) => buttons.length), 5)
+  await click('#close')
+  await click('#leave')
+  await shot('room')
+  await click('#toolbox-toggle')
+  await click('#visit-action')
+  await page.waitForSelector('dialog[open] #foot:not([hidden])')
+  await click('#close')
+  await click('#toolbox-toggle')
+  await shot('more')
+  await key('Escape')
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'toolbox-toggle')
+  await click('#toolbox-toggle')
+  await click('#cinema')
+  await page.waitForSelector('main[hidden]')
+  await key('Escape')
+  await page.waitForSelector('main:not([hidden])')
+  await size(390, 844, true)
+  await load()
+  await shot('mobile')
+  for (const [w, h] of [
+    [320, 568],
+    [568, 320],
+    [390, 844],
+  ]) {
+    await size(w, h, true)
+    await shot('home' + w)
+    for (const [lang, title] of [
+      ['en', 'Guided tours'],
+      ['ca', 'Visites guiades'],
+      ['es', 'Visitas guiadas'],
+      ['de', 'Geführte Rundgänge'],
+    ]) {
+      await click('#start-lang [lang=' + lang + ']')
+      assert.equal(await page.$eval('#start-tour span', (el) => el.textContent), title)
+      await targets(['#gallery-link', '#start', '#start-tour', '#choose', '#start-lang [lang=en]', '#save-data'])
+    }
+  }
+  await page.tap('#choose')
+  await page.tap('#map-destinations [data-hash="#platz"]')
+  await page.waitForSelector('aside[hidden]')
+  await shot('walk')
+  assert.ok(
+    await page.$eval('#tip', (tip) => {
+      const box = tip.getBoundingClientRect()
+      return ['#pad', '#jump', '#minimap', '#arrival', 'footer'].every((selector) => {
+        const r = document.querySelector(selector).getBoundingClientRect()
+        return r.right <= box.left || r.left >= box.right || r.top >= box.bottom || r.bottom <= box.top
+      })
+    }),
+  )
+  await page.tap('#toolbox-toggle')
+  await shot('touchtools')
+  await targets(['#open-atlas', '#sound', '#photo', '#cinema'])
+  await page.tap('#cinema')
+  await page.waitForSelector('main[hidden]')
+  await page.touchscreen.touchStart(190, 400)
+  await page.touchscreen.touchMove(230, 450)
+  await page.touchscreen.touchEnd()
+  assert.equal(await page.$eval('main', (el) => el.hidden), true)
+  await page.touchscreen.tap(190, 400)
+  await page.waitForSelector('main:not([hidden])', { timeout: 4000 })
+  for (const [w, h] of [
+    [320, 568],
+    [568, 320],
+    [390, 844],
+    [930, 680],
+  ]) {
+    await size(w, h, true)
+    await key('Shift')
+    await shot('visit' + w)
+    await targets(['#menu', '#walks', '#mode', '#toolbox-toggle', '#clock', '#guide', '#open-sights', '#back', '#next'])
+  }
+  await size(568, 320, true)
+  await page.tap('#walks')
+  await page.tap('#choices .tour-card')
+  await shot('horizontal')
+  await targets([
+    '#leave',
+    '#walks',
+    '#mode',
+    '#toolbox-toggle',
+    '#clock',
+    '#guide',
+    '#open-sights',
+    '#jump',
+    '#steps button',
+  ])
+  await page.goto(server.resolvedUrls.local[0] + '?qualitaet=leicht#untergrund')
+  await page.waitForSelector('dialog[open] #atlas[data-deck="-10"]', { timeout: 60000 })
+  await page.tap('#close')
+  await page.waitForSelector('aside.ready #start', { visible: true })
+  assert.deepEqual(errors, [])
+  console.log('Landing, tour, map, tool menu, cinema and responsive controls OK')
+} finally {
+  await browser.close()
+  await server.close()
+}

@@ -1,10 +1,12 @@
 // Prepares what the browser downloads. The originals in public/atelier and
 // public/materials stay untouched, the results go to public/pack.
 //   node scripts/pack.mjs            geometry and sky
+//   node scripts/pack.mjs preview    only startup files, needs Edge or Chrome
 //   node scripts/pack.mjs textures   also the scans, needs Edge or Chrome
+import { previewModels, previewTextures } from './preview.mjs'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { createServer } from 'node:http'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -27,6 +29,7 @@ function filter(bytes, [at, n, size, step]) {
 }
 /** sections: [offset, values, bytes per value, values per item], in ascending order. */
 function pack(name, bytes, sections) {
+  if (process.argv[2] === 'preview' && !name.endsWith('-preview')) return
   const body = bytes.slice()
   for (const s of sections) body.set(filter(bytes, s), s[0])
   const head = Buffer.from(JSON.stringify(sections))
@@ -122,7 +125,12 @@ function assemble(manifest, chunks) {
       const e = Math.ceil(Math.log2(Math.max(...sum, 1e-32) * 1.002))
       half.set([...sum.map((v) => Math.min(255, Math.round(v * 2 ** (8 - e)))), e + 128], ((y * w) / 2 + x) * 4)
     }
-  for (const [name, data, W, H] of [['sky', flat, w, h], ['sky-light', half, w / 2, h / 2]]) {
+  const small = new Uint8Array(w * h / 16)
+  for (let y = 0; y < h / 8; y++) for (let x = 0; x < w / 8; x++) {
+    const offset = 4 * (y * w + x) * 8
+    small.set(flat.subarray(offset, offset + 4), 4 * (y * w / 8 + x))
+  }
+  for (const [name, data, W, H] of [['sky-preview', small, w / 8, h / 8], ['sky', flat, w, h], ['sky-light', half, w / 2, h / 2]]) {
     if (data[0] === 2 && data[1] === 2) throw Error('Verwechselbar mit Lauflängen')
     let head = text.replace(/-Y.*\n$/, '-Y ' + H + ' +X ' + W + '\n')
     pack(name, new Uint8Array(Buffer.concat([Buffer.from(head, 'latin1'), data])), [[head.length, data.length, 1, 4]])
@@ -131,11 +139,7 @@ function assemble(manifest, chunks) {
 
 if (process.argv[2] === 'textures') {
   const { default: puppeteer } = await import('puppeteer-core')
-  const executablePath = [
-    process.env.BROWSER_PATH,
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-    '/usr/bin/google-chrome',
-  ].find((p) => p && existsSync(p))
+  const { executablePath } = await import('../tests/browser.mjs')
   const source = join(root, 'materials')
   const files = readdirSync(source).filter((f) => f.endsWith('.jpg'))
   const server = createServer((request, response) => {
@@ -183,6 +187,8 @@ if (process.argv[2] === 'textures') {
   rmSync(profile, { recursive: true, force: true })
 }
 // The loading bar weighs every file by its size.
+await previewModels(open, assemble, pack)
+if (['textures', 'preview'].includes(process.argv[2])) await previewTextures(out)
 const sizes = {}
 for (const path of readdirSync(out, { recursive: true }).map((p) => p.replaceAll('\\', '/')).sort())
   if (/\.\w+$/.test(path)) sizes[path] = statSync(join(out, path)).size

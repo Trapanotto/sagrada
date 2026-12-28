@@ -69,6 +69,9 @@ export type Dict = {
   deckTitles: Record<string, string>
   ui: {
     curtainSub: string
+    firstPlace: string
+    linkedPlace: string
+    saveData: string
     curtainLoading: string
     curtainLight: string
     progress: string
@@ -77,6 +80,11 @@ export type Dict = {
     retry: string
     start: string
     choose: string
+    introduction: string
+    guidedTours: string
+    moreTools: string
+    cinema: string
+    cinemaHint: string
     enter: string
     stopEsc: string
     reliefs: string
@@ -144,6 +152,7 @@ export type Dict = {
     nextAria: string
     finishAria: string
     finish: string
+    watchFilm: string
     autoTour: string
     restartTour: string
     narrate: string
@@ -275,7 +284,6 @@ export type Dict = {
     undergroundFlyHint: string
     seaFlyHint: string
     freeExplore: string
-    standpoint: string
     underground: string
     onFootSub: string
     of: string
@@ -431,10 +439,18 @@ const de: Dict = {
     loadFailed: 'Laden fehlgeschlagen. WebGL 2 und Verbindung prüfen.',
     restoring: 'Grafik wird wiederhergestellt…',
     retry: 'Erneut versuchen',
+    firstPlace: 'Startort',
+    linkedPlace: 'Verlinkter Ort',
+    saveData: 'Daten sparen · kompakte 3D-Ansicht',
     curtainLoading: 'Die Basilika wird aufgebaut',
     curtainLight: 'Licht und Schatten werden berechnet',
-    start: 'Starten',
-    choose: 'oder auf der Karte wählen, wo es losgeht',
+    start: 'Frei erkunden',
+    choose: 'Auf der Karte auswählen',
+    introduction: 'Entdecke Gaudís Meisterwerk',
+    guidedTours: 'Geführte Rundgänge',
+    moreTools: 'Weitere Werkzeuge',
+    cinema: 'Kinomodus',
+    cinemaHint: 'Zum Einblenden ins Bild tippen oder H drücken.',
     enter: 'Hineingehen',
     stopEsc: 'Anhalten · Esc',
     reliefs: 'Skulpturen',
@@ -502,6 +518,7 @@ const de: Dict = {
     nextAria: 'Nächster Ort',
     finishAria: 'Rundgang abschließen',
     finish: 'Fertig ✓',
+    watchFilm: 'Als Film ansehen',
     autoTour: 'Automatischer Stationswechsel nach 15 Sekunden',
     restartTour: 'Rundgang automatisch von vorn abspielen',
     narrate: 'Rundgang vorlesen',
@@ -637,7 +654,6 @@ const de: Dict = {
     undergroundFlyHint: 'Unterirdisch zu Fuß · B für den Rückweg oder C für die Karte',
     seaFlyHint: 'Über dem Meer · Fliege zum Ufer und drücke F.',
     freeExplore: 'Freie Erkundung',
-    standpoint: 'Standpunkt',
     underground: 'Untergeschoss',
     onFootSub: 'Unterwegs zu Fuß',
     of: 'von',
@@ -851,10 +867,18 @@ const en: Dict = {
     loadFailed: 'Loading failed. Check WebGL 2 support and your connection.',
     restoring: 'Restoring graphics…',
     retry: 'Try again',
+    firstPlace: 'Start at',
+    linkedPlace: 'Linked destination',
+    saveData: 'Save data · compact 3D view',
     curtainLoading: 'Building the basilica',
     curtainLight: 'Calculating light and shadows',
-    start: 'Start',
-    choose: 'or pick a starting point on the map',
+    start: 'Explore freely',
+    choose: 'Choose on the map',
+    introduction: 'Discover Gaudí’s masterpiece',
+    guidedTours: 'Guided tours',
+    moreTools: 'More tools',
+    cinema: 'Cinema mode',
+    cinemaHint: 'Tap the scene or press H to show the controls.',
     enter: 'Go inside',
     stopEsc: 'Stop · Esc',
     reliefs: 'Sculptures',
@@ -922,6 +946,7 @@ const en: Dict = {
     nextAria: 'Next place',
     finishAria: 'Finish tour',
     finish: 'Done ✓',
+    watchFilm: 'Watch as a film',
     autoTour: 'Advance automatically after 15 seconds',
     restartTour: 'Play tour from the start',
     narrate: 'Read tour aloud',
@@ -1056,7 +1081,6 @@ const en: Dict = {
     undergroundFlyHint: 'Walking underground · B for directions or C for map',
     seaFlyHint: 'Over the sea · Fly back to shore and press F.',
     freeExplore: 'Free exploration',
-    standpoint: 'Viewpoint',
     underground: 'Lower level',
     onFootSub: 'Walking',
     of: 'of',
@@ -1270,10 +1294,18 @@ const es: Dict = {
     loadFailed: 'Error de carga. Comprueba la compatibilidad con WebGL 2 y la conexión.',
     restoring: 'Restaurando los gráficos…',
     retry: 'Reintentar',
+    firstPlace: 'Punto de partida',
+    linkedPlace: 'Destino del enlace',
+    saveData: 'Ahorrar datos · vista 3D compacta',
     curtainLoading: 'Construyendo la basílica',
     curtainLight: 'Calculando luz y sombras',
-    start: 'Empezar',
-    choose: 'o elige en el mapa dónde empezar',
+    start: 'Explorar libremente',
+    choose: 'Elegir en el mapa',
+    introduction: 'Descubre la obra maestra de Gaudí',
+    guidedTours: 'Visitas guiadas',
+    moreTools: 'Más herramientas',
+    cinema: 'Modo cine',
+    cinemaHint: 'Toca la escena o pulsa H para ver los controles.',
     enter: 'Entrar',
     stopEsc: 'Detener · Esc',
     reliefs: 'Esculturas',
@@ -1341,6 +1373,7 @@ const es: Dict = {
     nextAria: 'Siguiente lugar',
     finishAria: 'Terminar ruta',
     finish: 'Listo ✓',
+    watchFilm: 'Ver como película',
     autoTour: 'Avanzar automáticamente tras 15 segundos',
     restartTour: 'Reproducir la ruta desde el inicio',
     narrate: 'Leer la ruta en voz alta',
@@ -1474,7 +1507,6 @@ const es: Dict = {
     undergroundFlyHint: 'A pie bajo tierra · B para volver o C para el mapa',
     seaFlyHint: 'Sobre el mar · Vuela hasta la costa y pulsa F.',
     freeExplore: 'Exploración libre',
-    standpoint: 'Punto de vista',
     underground: 'Subsuelo',
     onFootSub: 'En camino a pie',
     of: 'de',
@@ -1688,10 +1720,18 @@ const ca: Dict = {
     loadFailed: 'Error de càrrega. Comprova la compatibilitat amb WebGL 2 i la connexió.',
     restoring: 'Restaurant els gràfics…',
     retry: 'Torna-ho a provar',
+    firstPlace: 'Punt de partida',
+    linkedPlace: 'Destinació de l’enllaç',
+    saveData: 'Estalvia dades · vista 3D compacta',
     curtainLoading: 'Construint la basílica',
     curtainLight: 'Calculant llum i ombres',
-    start: 'Començar',
-    choose: 'o tria al mapa on començar',
+    start: 'Explora lliurement',
+    choose: 'Tria al mapa',
+    introduction: 'Descobreix l’obra mestra de Gaudí',
+    guidedTours: 'Visites guiades',
+    moreTools: 'Més eines',
+    cinema: 'Mode cinema',
+    cinemaHint: 'Toca l’escena o prem H per veure els controls.',
     enter: 'Entrar',
     stopEsc: 'Aturar · Esc',
     reliefs: 'Escultures',
@@ -1759,6 +1799,7 @@ const ca: Dict = {
     nextAria: 'Següent lloc',
     finishAria: 'Acabar ruta',
     finish: 'Fet ✓',
+    watchFilm: 'Veure com a pel·lícula',
     autoTour: 'Avança automàticament al cap de 15 segons',
     restartTour: 'Reprodueix la ruta des del principi',
     narrate: 'Llegeix la ruta en veu alta',
@@ -1892,7 +1933,6 @@ const ca: Dict = {
     undergroundFlyHint: 'A peu sota terra · B per tornar o C per al mapa',
     seaFlyHint: 'Sobre el mar · Vola fins a la costa i prem F.',
     freeExplore: 'Exploració lliure',
-    standpoint: 'Punt de vista',
     underground: 'Subsol',
     onFootSub: 'En camí a peu',
     of: 'de',

@@ -192,6 +192,7 @@ try {
     await capture('-outside')
     await page.keyboard.press('Escape')
     assert.equal(await page.evaluate(() => !!window.audioProbe), false)
+    await page.click('#toolbox-toggle')
     await page.click('#sound')
     await page.waitForFunction(() => audioProbe.context.state === 'running')
     assert.equal(await page.$eval('#sound', (b) => b.ariaPressed), 'true')

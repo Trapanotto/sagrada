@@ -27,8 +27,9 @@ void main(){
         if(dot(c,c)<.001)continue;
         vec3 q=(roomMatrix*vec4(p+loose*.35,1.)).xyz*.5+.5;
         float light=texture(daylight,q-vec3(0.,0.,.000027));
-        density+=light*(.76*c+vec3(.17,.136,.103));
+        density+=light*(1.13*c+vec3(.13,.105,.08));
     }
     float phase=pow(max(dot(toSun,dir),0.),10.);
-    result=vec4(density*hours.y*travel*(.00006+.00085*phase),1.);
+    // Integrate both portal and window light with the same step length.
+    result=vec4(density*hours.y*travel*(26./float(MARCH))*(.000087+.00092*phase),1.);
 }

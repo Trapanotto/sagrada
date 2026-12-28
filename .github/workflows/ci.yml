@@ -16,7 +16,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -34,6 +34,15 @@ jobs:
 
       - name: Type-check & production build
         run: npm run build
+
+      - name: Check startup, controls, accessibility, offline packages and reference images
+        run: npm run release-check
+
+      - name: Verify binoculars, narration and print layout
+        run: npm run sights && npm run narration && npm run walk-print
+
+      - name: Verify guided films and construction timeline
+        run: npm run film && npm run history
 
       - name: Exercise all viewpoints in Chrome
         run: npm run smoke

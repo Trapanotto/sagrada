@@ -1,3 +1,4 @@
+import Carver from './workshop.worker?worker&inline'
 import { BufferAttribute, BufferGeometry } from 'three'
 import { readBusts } from './busts'
 import { ahead } from './engine/levels'
@@ -78,7 +79,7 @@ export function workshop(portraits: Promise<ArrayBuffer>, signal: AbortSignal, p
     for (let i = 0; i < count; i++) {
       let w: Worker
       try {
-        w = new Worker(new URL('./workshop.worker.ts', import.meta.url), { type: 'module' })
+        w = new Carver({ name: 'workshop' })
       } catch {
         // Worker creation can fail synchronously when the browser runs out of
         // resources. Stop any workers already started and use the same fallback.

@@ -327,7 +327,8 @@ export function church(f: Fabric, m: Palette) {
     const a = (k * Math.PI) / 7,
       x = 14.63 * Math.sin(a),
       z = -75 - 14.63 * Math.cos(a)
-    for (const y of [0, 28]) lancet(f, m, x, y, z, -a, 6.74, 28)
+    f.atStage(1925, () => lancet(f, m, x, 0, z, -a, 6.74, 28))
+    lancet(f, m, x, 28, z, -a, 6.74, 28)
     // The columns of the choir stand between the bays and leave every window free.
     if (k === 3) break
     const between = a + Math.PI / 14,

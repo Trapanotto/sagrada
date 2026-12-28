@@ -36,7 +36,9 @@ export async function stoneworks(source: Source, familySource: Source) {
     return { part, shape }
   })
   if (cursor !== data.byteLength) throw Error('Beschädigtes Portal')
-  return (f: Fabric, m: Palette, point: (x: number, y: number, d: number) => XYZ, yaw: number) => {
+  const shapes = [family.near, ...parts.map(part => part.shape)]
+  shapes.forEach((shape, i) => { shape.userData.entrancePart = i })
+  const mount = (f: Fabric, m: Palette, point: (x: number, y: number, d: number) => XYZ, yaw: number) => {
     m.familia.userData.atlas = family.atlas
     f.add(m.familia, family.near, point(0, 13.46, 3.5), [1, 1, 1], yaw)
     for (const { part, shape } of parts) {
@@ -64,5 +66,6 @@ export async function stoneworks(source: Source, familySource: Source) {
         }
     }
   }
+  return Object.assign(mount, { shapes, atlas: family.atlas })
 }
 export type Stoneworks = Awaited<ReturnType<typeof stoneworks>>

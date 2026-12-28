@@ -59,12 +59,19 @@ try {
     gl: document.querySelector('canvas').getContext('webgl2').getError(),
   }))
   console.log('Full-resolution scans requested', scans, status)
-  assert.equal(scans, readdirSync('dist/pack/fine').length)
+  const all = readdirSync('dist/pack/fine').length
+  assert.equal(scans, all - 6)
+  await page.evaluate(() => { location.hash = '#ort/3' })
+  await page.waitForFunction(expected =>
+    performance.getEntriesByType('resource').filter(r => r.name.includes('/pack/fine/')).length === expected,
+    { timeout: 30000 }, all)
+  assert.equal(scans, all)
   assert.deepEqual(status, { closed: true, released: true, ready: true, gl: 0 })
   outage = true
   scans = 0
   await page.reload()
-  await page.waitForSelector('html[data-complete] aside.ready', { timeout: 90000 })
+  await begin(page)
+  await page.waitForSelector('html[data-complete]', { timeout: 90000 })
   assert.equal(scans, 3)
   assert.deepEqual(errors, [])
 } finally {
