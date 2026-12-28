@@ -14,6 +14,24 @@ try {
     errors.push(e.message)
     console.log(e.message)
   })
+  // Keep a tap short even when a software-rendered frame takes several seconds.
+  // Sending both events together avoids turning it into a long press while
+  // Puppeteer waits for the touchStart acknowledgement.
+  const input = await page.createCDPSession()
+  const tap = async (selector) => {
+    const el = await page.waitForSelector(selector, { visible: true })
+    await el.scrollIntoView()
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const { x, y } = await el.clickablePoint()
+    // Slow frames can outlast the 5.2 s toolbar idle timer. The first input
+    // then wakes the controls without activating the button underneath.
+    if (await page.$('main.quiet:not([hidden])')) await page.keyboard.press('Shift')
+    const timestamp = Date.now() / 1000
+    await Promise.all([
+      input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }], timestamp }),
+      input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: timestamp + 0.05 }),
+    ])
+  }
   const key = (k) => page.keyboard.press(k)
   const click = (s) => page.click(s)
   const shot = async (name) => {
@@ -101,9 +119,9 @@ try {
       await targets(['#gallery-link', '#start', '#start-tour', '#choose', '#start-lang [lang=en]', '#save-data'])
     }
   }
-  await page.tap('#choose')
+  await tap('#choose')
   await page.waitForSelector('dialog[open] #map-destinations', { visible: true })
-  await page.tap('#map-destinations [data-hash="#platz"]')
+  await tap('#map-destinations [data-hash="#platz"]')
   await page.waitForSelector('aside[hidden]')
   await page.waitForSelector('dialog:not([open])')
   await shot('walk')
@@ -116,12 +134,14 @@ try {
       })
     }),
   )
-  await page.tap('#toolbox-toggle')
+  await key('Shift')
+  await targets(['#toolbox-toggle'])
+  await tap('#toolbox-toggle')
   await page.waitForSelector('#toolbox-toggle[aria-expanded="true"]', { visible: true })
   await page.waitForSelector('#extras:not([hidden]) #cinema', { visible: true })
   await shot('touchtools')
   await targets(['#open-atlas', '#sound', '#photo', '#cinema'])
-  await page.tap('#cinema')
+  await tap('#cinema')
   await page.waitForSelector('main[hidden]')
   await page.touchscreen.touchStart(190, 400)
   await page.touchscreen.touchMove(230, 450)
@@ -141,12 +161,13 @@ try {
     await targets(['#menu', '#walks', '#mode', '#toolbox-toggle', '#clock', '#guide', '#open-sights', '#back', '#next'])
   }
   await size(568, 320, true)
-  await page.tap('#walks')
+  await tap('#walks')
   await page.waitForSelector('dialog[open] #choices .tour-card', { visible: true })
-  await page.tap('#choices .tour-card')
+  await tap('#choices .tour-card')
   await page.waitForSelector('dialog:not([open])')
   await page.waitForSelector('#leave', { visible: true })
   await shot('horizontal')
+  await key('Shift')
   await targets([
     '#leave',
     '#walks',
@@ -160,7 +181,7 @@ try {
   ])
   await page.goto(server.resolvedUrls.local[0] + '?qualitaet=leicht#untergrund')
   await page.waitForSelector('dialog[open] #atlas[data-deck="-10"]', { timeout: startupTimeout })
-  await page.tap('#close')
+  await tap('#close')
   await page.waitForSelector('aside.ready #start', { visible: true, timeout: startupTimeout })
   assert.deepEqual(errors, [])
   console.log('Landing, tour, map, tool menu, cinema and responsive controls OK')

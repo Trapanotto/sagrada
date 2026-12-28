@@ -119,8 +119,8 @@ try {
   disconnected = true
   await page.setViewport({ width: 800, height: 600 })
   await page.goto(root + '?lang=de&qualitaet=leicht#rundgang/licht/1')
-  await begin(page)
-  await page.waitForSelector('html[data-complete]', { timeout: 120000 })
+  await begin(page, process.env.CI ? 240000 : 120000)
+  await page.waitForSelector('html[data-complete]', { timeout: process.env.CI ? 360000 : 120000 })
   assert.equal(await page.$eval('h1', (el) => el.textContent), 'Säulenwald')
   await page.goto(url)
   await click('#offline')

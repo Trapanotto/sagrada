@@ -16,8 +16,8 @@ try {
   await freeMouse(page)
   await page.setViewport({ width: 800, height: 500 })
   await page.goto(server.resolvedUrls.local[0] + '?lang=de&qualitaet=leicht#rundgang/licht/1')
-  await begin(page)
-  await page.waitForSelector('html[data-complete]', { timeout: 120000 })
+  await begin(page, process.env.CI ? 240000 : 120000)
+  await page.waitForSelector('html[data-complete]', { timeout: process.env.CI ? 360000 : 120000 })
   await page.addStyleTag({ content: 'body > :not(canvas) {visibility:hidden !important}' })
   for (const [walk, stop] of [
     ['licht', 1],

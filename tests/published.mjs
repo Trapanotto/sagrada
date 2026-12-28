@@ -31,7 +31,7 @@ try {
   await page.click('#offline')
   await page.waitForSelector('#basic:enabled', { visible: true, timeout: 30000 })
   await page.goto(base + '?lang=de&qualitaet=leicht#ort/8')
-  await begin(page)
+  await begin(page, process.env.CI ? 240000 : 120000)
   assert.equal(await page.$eval('h1', (el) => el.textContent), 'Geburtsfassade')
   assert.deepEqual(errors, [])
   await page.close()
