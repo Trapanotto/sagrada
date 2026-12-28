@@ -123,7 +123,15 @@ try {
   })
   await key('m')
   await click('#plan-views')
-  await page.$$eval('#saved-list button', (buttons) => buttons.forEach((b) => b.click()))
+  const changes = await page.$$eval('#saved-list button', (buttons) => {
+    const observer = new MutationObserver(() => {})
+    observer.observe(document.querySelector('#saved-list'), { subtree: true, attributes: true })
+    buttons.forEach((b) => b.click())
+    const writes = observer.takeRecords().length
+    observer.disconnect()
+    return writes
+  })
+  assert.ok(changes <= 36, 'Only newly selected buttons should need new numbers')
   await click('#play-views')
   await loose(page)
   assert.equal(await page.$$eval('#steps button', (buttons) => buttons.length), 12)

@@ -63,7 +63,7 @@ export type Dict = {
   tiers: Record<Tier, string>
   stations: string[]
   areas: { title: string; tags: string }[]
-  walks: [WalkText, WalkText, WalkText]
+  walks: WalkText[]
   labels: Record<string, string>
   decks: Record<string, string>
   deckTitles: Record<string, string>
@@ -93,7 +93,11 @@ export type Dict = {
     street: string
     group: string
     closeup: string
+    saveComparison: string
     compareLight: string
+    lensMode: string
+    lensHelp: string
+    lensSize: string
     splitView: string
     sameTime: string
     compareEra: string
@@ -102,6 +106,12 @@ export type Dict = {
     compareFailed: string
     timeLabel: string
     sunPath: string
+    facadeLight: string
+    facadeHint: string
+    indirect: string
+    solarHeight: string
+    solarBelow: string
+    sunset: string
     morning: string
     noon: string
     evening: string
@@ -134,9 +144,26 @@ export type Dict = {
     nextAria: string
     finishAria: string
     finish: string
+    autoTour: string
+    restartTour: string
+    narrate: string
+    noVoice: string
     leaveAria: string
     map: string
     directions: string
+    replayRecent: string
+    recentPlaces: string
+    recentInfo: string
+    recentClear: string
+    recentEmpty: string
+    nearby: string
+    onlyUnseen: string
+    previousSubject: string
+    nextSubject: string
+    binoculars: string
+    sights: string
+    noSights: string
+    nearHint: string
     discovered: string
     surprise: string
     allSeen: string
@@ -148,6 +175,27 @@ export type Dict = {
     myTour: string
     planTour: string
     chooseStops: string
+    tourShelf: string
+    editTour: string
+    reverseTour: string
+    copyTour: string
+    addStop: string
+    earlierStop: string
+    laterStop: string
+    removeStop: string
+    importTour: string
+    exportTour: string
+    badTour: string
+    duplicateTour: string
+    tourImported: string
+    tourName: string
+    saveTour: string
+    tourSaved: string
+    deleteTour: string
+    toursChanged: string
+    fullTours: string
+    openView: string
+    offMap: string
     savedViews: string
     removeView: string
     undoView: string
@@ -164,14 +212,30 @@ export type Dict = {
     placesSub: string
     placesTitle: string
     atlasSub: string
+    routePlaces: string
     mapLevel: string
+    faceBasilica: string
+    directDistance: string
+    aimView: string
+    aimHint: string
     selectionSub: string
     selectionTitle: string
     selectionIntro: string
+    sheetHint: string
+    printWalk: string
+    walkMap: string
+    cameraHeight: string
+    pickStop: string
+    stopsSeen: string
+    resumeWalk: string
     startWalk: string
     allPlaces: string
     footSub: string
     footTitle: string
+    previewPath: string
+    pathBack: string
+    remaining: string
+    pathStart: string
     footExplain: string
     footExplainFly: string
     footExplainLift: string
@@ -185,6 +249,13 @@ export type Dict = {
     fluidTitle: string
     fluidDesc: string
     langLabel: string
+    motionLabel: string
+    motionSystem: string
+    motionSteady: string
+    motionReduced: string
+    motionFullHelp: string
+    motionSteadyHelp: string
+    motionReducedHelp: string
     tierLabel: string
     tierAuto: string
     photoFormat: string
@@ -281,6 +352,39 @@ const de: Dict = {
         'Von hier siehst du zwei Seiten zugleich. Suche die Passionsfassade und die Glorienfassade und vergleiche die Höhe ihrer Türme mit den Türmen über der Vierung.',
       ],
     },
+    {
+      title: 'Unter der Basilika',
+      description: 'Vom Gewölbe der Krypta über Gaudís Grab zum Hängemodell und in die Werkstatt.',
+      notes: [
+        'Folge einer Rippe vom blauen Kreis an der Decke bis zu den Säulen. Wo findest du die Kreisform am Boden wieder?',
+        'Sieh auf die weißen Blumen am Grab. Folge dem rot-grünen Band im Boden und suche es auf der anderen Seite wieder.',
+        'Links stehen die Farbmuster der Fenster, rechts die hellen Formen der Fassade. Welche Farben erkennst du aus dem Kirchenschiff wieder?',
+        'Gehe ein Stück zur Seite und folge den Schnüren bis zu den Gewichten. Stell dir die hängenden Bögen auf den Kopf gedreht vor.',
+        'Suche die kleinen Türme auf den Arbeitstischen. Vergleiche ihre Spitzen mit den Linien auf der blauen Zeichnung rechts.',
+      ],
+    },
+    {
+      title: 'Gesichter im Stein',
+      description: 'Von der Geburt zur Passion. Fünf Nahansichten von Händen, Gesichtern und Gewändern.',
+      notes: [
+        'Folge Marias Blick zum Kind. Wo tragen ihre Hände den Körper, und wo verschwindet eine Hand unter dem Stoff?',
+        'Schau auf die geschlossenen Augenlider und die leicht geöffneten Lippen. Vergleiche den Schatten unter der Nase mit den tiefen Falten im Tuch.',
+        'Folge den Saiten der Harfe bis zu den Fingerspitzen. Hinter dem Instrument läuft eine lange Falte schräg über das Gewand.',
+        'Wechsle den Blick von den Gesichtern links zu Petrus. Wie viele Bögen bildet sein Mantel unter dem gesenkten Kopf?',
+        'Suche das Gesicht auf Veronikas Tuch. Vergleiche die Strahlen um das Gesicht mit den geraden Balken des Kreuzes rechts.',
+      ],
+    },
+    {
+      title: 'Unter dem Gewölbe',
+      description: 'Vom verzweigten Kapitell zu den hohen Fenstern und über die Vierung zum Baldachin.',
+      notes: [
+        'Suche die leuchtenden Medaillons am Kapitell. Wie teilen sich die Äste darüber auf?',
+        'Folge einer Schleife im runden Fenster. Wo kreuzt sie den nächsten Bogen?',
+        'Vier Lichtpunkte bilden ein Quadrat. Folge den Rippen zu den farbigen Fenstern an den Seiten.',
+        'Schau aus 41 Metern Höhe auf den Kreis im Boden. Von welcher Seite fällt das farbige Licht ein?',
+        'Zwischen den Lampen hängen Trauben. Welche Formen ragen oben über den Rand des Baldachins?',
+      ],
+    },
   ],
   labels: {
     'Rund um die Basilika': 'Rund um die Basilika',
@@ -347,7 +451,11 @@ const de: Dict = {
     street: 'Platz',
     group: 'Gruppe · 10 m',
     closeup: 'Detail · 3 m',
+    saveComparison: 'Vergleich als JPEG speichern',
     compareLight: 'Vergleichen',
+    lensMode: 'Kreisvergleich',
+    lensHelp: 'A im Kreis, B außen. Ziehen oder Pfeiltasten zum Verschieben, Plus und Minus für die Größe.',
+    lensSize: 'Kreisgröße ändern',
     splitView: 'Anteil der Ansicht A',
     sameTime: 'Gleiche Uhrzeit',
     compareEra: 'Glorienfassade in Ansicht B',
@@ -356,6 +464,12 @@ const de: Dict = {
     compareFailed: 'Der Lichtvergleich ist nicht verfügbar.',
     timeLabel: 'Tageszeit',
     sunPath: 'Sonnenbahn',
+    facadeLight: 'Fassadenlicht',
+    facadeHint: 'Tippe auf eine Seite, um die Uhr auf den stärksten direkten Lichteinfall zwischen 7 und 23 Uhr zu stellen. Schatten bleiben unberücksichtigt.',
+    indirect: 'Keine direkte Sonne',
+    solarHeight: 'Sonnenhöhe',
+    solarBelow: 'Sonne unter dem Horizont',
+    sunset: 'Untergang',
     morning: 'Morgen',
     noon: 'Mittag',
     evening: 'Abend',
@@ -388,9 +502,26 @@ const de: Dict = {
     nextAria: 'Nächster Ort',
     finishAria: 'Rundgang abschließen',
     finish: 'Fertig ✓',
+    autoTour: 'Automatischer Stationswechsel nach 15 Sekunden',
+    restartTour: 'Rundgang automatisch von vorn abspielen',
+    narrate: 'Rundgang vorlesen',
+    noVoice: 'Sprachausgabe nicht verfügbar. Die Hinweise bleiben eingeblendet.',
     leaveAria: 'Rundgang verlassen',
     map: 'Karte',
     directions: 'Zu Fuß ab hier',
+    replayRecent: 'Als Rundgang starten',
+    recentPlaces: 'Zuletzt besucht',
+    recentInfo: 'Die letzten zwölf Orte in diesem Tab, neueste zuerst.',
+    recentClear: 'Liste leeren',
+    recentEmpty: 'Liste geleert. Der Entdeckungsstand bleibt erhalten.',
+    previousSubject: 'Vorheriges Motiv',
+    nextSubject: 'Nächstes Motiv',
+    binoculars: 'Fernglas',
+    sights: 'Motive im Bild',
+    noSights: 'Keine passenden Motive in dieser Blickrichtung. Ändere den Blickwinkel.',
+    nearby: 'In der Nähe',
+    onlyUnseen: 'Nur unentdeckte Orte',
+    nearHint: 'Luftlinie zum Kamerastandort. Das Fadenkreuz richtet den Blick auf das Motiv. Wände können die Sicht verdecken.',
     discovered: 'Entdeckt',
     surprise: 'Neues entdecken',
     allSeen: 'Alles entdeckt',
@@ -402,6 +533,27 @@ const de: Dict = {
     myTour: 'Eigener Rundgang',
     planTour: 'Route planen',
     chooseStops: 'Wähle mindestens zwei Ansichten in der gewünschten Reihenfolge. Erneutes Antippen entfernt eine Station.',
+    tourShelf: 'Meine Routen',
+    editTour: 'Route bearbeiten',
+    reverseTour: 'Reihenfolge umkehren',
+    copyTour: 'Als Kopie speichern',
+    addStop: 'Ansicht hinzufügen',
+    earlierStop: 'Nach oben',
+    laterStop: 'Nach unten',
+    removeStop: 'Station entfernen',
+    importTour: 'Route importieren',
+    exportTour: 'Route herunterladen',
+    badTour: 'Diese Datei ist keine gültige Sagrada-Route.',
+    duplicateTour: 'Diese Route ist bereits gespeichert.',
+    tourImported: 'Route importiert',
+    tourName: 'Routenname (optional)',
+    saveTour: 'Route speichern',
+    tourSaved: 'Route gespeichert',
+    deleteTour: 'Route entfernen',
+    toursChanged: 'Die Routen wurden in einem anderen Tab geändert. Bitte erneut auswählen.',
+    fullTours: '12 Routen gespeichert. Entferne eine Route, um Platz zu schaffen.',
+    openView: 'Ansicht öffnen',
+    offMap: 'Außerhalb der Karte',
     savedViews: 'Meine Ansichten',
     removeView: 'Ansicht entfernen',
     undoView: 'Rückgängig',
@@ -418,14 +570,30 @@ const de: Dict = {
     placesSub: 'Sagrada Família',
     placesTitle: 'Orte entdecken',
     atlasSub: 'Karte',
+    routePlaces: 'Orte einblenden',
     mapLevel: 'Ebene',
+    faceBasilica: 'Zur Basilika blicken',
+    directDistance: 'Luftlinie',
+    aimView: 'Blick ausrichten',
+    aimHint: 'Wähle ein Ziel oder einen Punkt auf der Karte. Dein Standort bleibt gleich.',
     selectionSub: 'Rundgänge  /  Sagrada Família',
     selectionTitle: 'Dem Licht folgen',
-    selectionIntro: 'Drei Wege mit je fünf Stationen. Wähle dein Tempo und verändere das Licht an jedem Ort.',
+    selectionIntro: 'Sechs Wege mit je fünf Stationen. Wähle dein Tempo und verändere das Licht an jedem Ort.',
+    sheetHint: 'Im PDF führt jede Zeile direkt zur Station im virtuellen Rundgang.',
+    printWalk: 'Drucken / PDF',
+    walkMap: 'Lageplan und Höhen',
+    cameraHeight: 'Kamerahöhe',
+    pickStop: 'Station wählen',
+    stopsSeen: 'Besucht',
+    resumeWalk: 'Weiter',
     startWalk: 'Rundgang starten',
     allPlaces: 'Alle Orte',
     footSub: 'Vom aktuellen Standort',
     footTitle: 'Zu Fuß',
+    previewPath: 'Weg vor dem Start anzeigen',
+    pathBack: 'Ziele',
+    remaining: 'Noch',
+    pathStart: 'Losgehen',
     footExplain:
       'Wähle dein Ziel. Du gehst von hier aus los. Umschalt beschleunigt, Esc hält an. Zu den Türmen geht es mit dem Aufzug hinauf und über die Wendeltreppe hinunter.',
     footExplainFly:
@@ -443,6 +611,13 @@ const de: Dict = {
     fluidTitle: 'Flüssig',
     fluidDesc: 'Möglichst 60 Bilder pro Sekunde, bei Bedarf weicher',
     langLabel: 'Sprache',
+    motionLabel: 'Bewegung',
+    motionSystem: 'System',
+    motionSteady: 'Ruhige Kamera',
+    motionReduced: 'Reduziert',
+    motionFullHelp: 'Kopfschwingung beim Gehen und automatische Kamerafahrt am Eingang.',
+    motionSteadyHelp: 'Ohne Kopfschwingung, Bewegungsunschärfe und automatische Kameraführung am Eingang.',
+    motionReducedHelp: 'Ruhige Kamera und ruhende Umgebung. Geführte Wege bewegen die Kamera weiterhin.',
     tierLabel: 'Grafikstufe',
     tierAuto: 'Automatisch',
     photoFormat: 'Fotoformat',
@@ -539,6 +714,39 @@ const en: Dict = {
         'From here two fronts appear at once. Compare the heights of the Passion and Glory towers with the central towers.',
       ],
     },
+    {
+      title: 'Beneath the basilica',
+      description: 'From the crypt vault past Gaudí’s tomb to the hanging model and the workshop.',
+      notes: [
+        'Follow a rib from the blue circle on the ceiling to the columns. Where does the circle appear again on the floor?',
+        'Look at the white flowers by the tomb. Follow the red and green band in the floor and find it again on the other side.',
+        'Window colour samples stand on the left and pale façade moulds on the right. Which colours do you remember from the nave?',
+        'Step to one side and follow the cords down to the weights. Imagine turning the hanging curves upside down to form arches.',
+        'Find the little towers on the worktables. Compare their tips with the lines on the blue drawing on the right.',
+      ],
+    },
+    {
+      title: 'Faces in stone',
+      description: 'From the Nativity to the Passion. Five close views of hands, faces and drapery.',
+      notes: [
+        'Follow Mary’s gaze to the child. Where do her hands support his body, and where does a hand disappear under the fabric?',
+        'Look at the closed eyelids and slightly parted lips. Compare the shadow under the nose with the deep folds in the cloth.',
+        'Follow the harp strings to the fingertips. Behind the instrument a long fold runs diagonally across the robe.',
+        'Shift your gaze from the faces on the left to Peter. How many arcs does his cloak form beneath his bowed head?',
+        'Find the face on Veronica’s veil. Compare the rays around the face with the straight beams of the cross on the right.',
+      ],
+    },
+    {
+      title: 'Beneath the vault',
+      description: 'From a branching capital to the high windows, then over the crossing to the canopy.',
+      notes: [
+        'Find the glowing medallions on the capital. How do the branches divide above them?',
+        'Follow a loop in the round window. Where does it cross the next arch?',
+        'Four points of light form a square. Follow the ribs towards the coloured windows on either side.',
+        'Look down from 41 metres at the circle on the floor. Which side does the coloured light come from?',
+        'Grapes hang between the lamps. What shapes rise above the rim of the canopy?',
+      ],
+    },
   ],
   labels: {
     'Rund um die Basilika': 'Around the Basilica',
@@ -628,6 +836,11 @@ const en: Dict = {
     'Aufzug · Passion': 'Lift · Passion',
     'Glockenbrücke · Treppenaustritt': 'Bell Bridge · Stair Landing',
     'Pater-Noster-Portal': 'Pater Noster Portal',
+    'Verzweigtes Kapitell': 'Branching Capital',
+    'Fenster im Obergaden': 'Clerestory Window',
+    'Fächergewölbe': 'Fan Vault',
+    'Über der Vierung': 'Above the Crossing',
+    'Lampen am Baldachin': 'Canopy Lamps',
     'Credo-Giebel der Glorie': 'Credo Gable of the Glory Facade',
   },
   decks: { '0': 'Basilica', '-10': 'Crypt & Museum', '-18': 'Metro & Canal' },
@@ -658,7 +871,11 @@ const en: Dict = {
     street: 'Square',
     group: 'Group · 10 m',
     closeup: 'Detail · 3 m',
+    saveComparison: 'Save comparison as JPEG',
     compareLight: 'Compare',
+    lensMode: 'Circular comparison',
+    lensHelp: 'A inside, B outside. Drag or use arrow keys to move, plus and minus to resize.',
+    lensSize: 'Change circle size',
     splitView: 'Share of view A',
     sameTime: 'Same time',
     compareEra: 'Glory façade in view B',
@@ -667,6 +884,12 @@ const en: Dict = {
     compareFailed: 'Light comparison is unavailable.',
     timeLabel: 'Time of day',
     sunPath: 'Sun path',
+    facadeLight: 'Façade light',
+    facadeHint: 'Choose peak direct sunlight from 07:00 to 23:00. Shadows are excluded.',
+    indirect: 'No direct sunlight',
+    solarHeight: 'Sun elevation',
+    solarBelow: 'Sun below the horizon',
+    sunset: 'Sunset',
     morning: 'Morning',
     noon: 'Noon',
     evening: 'Evening',
@@ -699,9 +922,26 @@ const en: Dict = {
     nextAria: 'Next place',
     finishAria: 'Finish tour',
     finish: 'Done ✓',
+    autoTour: 'Advance automatically after 15 seconds',
+    restartTour: 'Play tour from the start',
+    narrate: 'Read tour aloud',
+    noVoice: 'Speech unavailable. Tour notes remain visible.',
     leaveAria: 'Leave tour',
     map: 'Map',
     directions: 'Walk from here',
+    replayRecent: 'Start as a tour',
+    recentPlaces: 'Recent places',
+    recentInfo: 'The last twelve places in this tab, newest first.',
+    recentClear: 'Clear list',
+    recentEmpty: 'List cleared. Your discovery progress is unchanged.',
+    previousSubject: 'Previous subject',
+    nextSubject: 'Next subject',
+    binoculars: 'Binoculars',
+    sights: 'Subjects in view',
+    noSights: 'No matching subjects in this direction. Try another angle.',
+    nearby: 'Nearby',
+    onlyUnseen: 'Only undiscovered places',
+    nearHint: 'Straight-line distance to each viewpoint. Use the crosshairs to face the subject. Walls may block the view.',
     discovered: 'Discovered',
     surprise: 'Explore somewhere new',
     allSeen: 'All discovered',
@@ -713,6 +953,27 @@ const en: Dict = {
     myTour: 'My tour',
     planTour: 'Plan a tour',
     chooseStops: 'Choose at least two views in the order you want. Tap again to remove a stop.',
+    tourShelf: 'My tours',
+    editTour: 'Edit tour',
+    reverseTour: 'Reverse order',
+    copyTour: 'Save as copy',
+    addStop: 'Add view',
+    earlierStop: 'Move up',
+    laterStop: 'Move down',
+    removeStop: 'Remove stop',
+    importTour: 'Import tour',
+    exportTour: 'Download tour',
+    badTour: 'This file is not a valid Sagrada tour.',
+    duplicateTour: 'This tour is already saved.',
+    tourImported: 'Tour imported',
+    tourName: 'Tour name (optional)',
+    saveTour: 'Save tour',
+    tourSaved: 'Tour saved',
+    deleteTour: 'Remove tour',
+    toursChanged: 'Tours changed in another tab. Please select again.',
+    fullTours: '12 tours saved. Remove one to make room.',
+    openView: 'Open view',
+    offMap: 'Outside the map',
     savedViews: 'My views',
     removeView: 'Remove view',
     undoView: 'Undo',
@@ -729,14 +990,30 @@ const en: Dict = {
     placesSub: 'Sagrada Família',
     placesTitle: 'Explore places',
     atlasSub: 'Map',
+    routePlaces: 'Show places',
     mapLevel: 'Level',
+    faceBasilica: 'Face the basilica',
+    directDistance: 'Direct distance',
+    aimView: 'Aim view',
+    aimHint: 'Choose a destination or a point on the map. You stay in place.',
     selectionSub: 'Tours  /  Sagrada Família',
     selectionTitle: 'Follow the Light',
-    selectionIntro: 'Three walks with five stops each. Move at your own pace and change the light anywhere.',
+    selectionIntro: 'Six walks with five stops each. Move at your own pace and change the light anywhere.',
+    sheetHint: 'In the PDF, each row links directly to a stop on the virtual tour.',
+    printWalk: 'Print / PDF',
+    walkMap: 'Map and heights',
+    cameraHeight: 'Camera height',
+    pickStop: 'Choose a stop',
+    stopsSeen: 'Visited',
+    resumeWalk: 'Resume',
     startWalk: 'Start tour',
     allPlaces: 'All places',
     footSub: 'From current position',
     footTitle: 'On foot',
+    previewPath: 'Preview route before starting',
+    pathBack: 'Destinations',
+    remaining: 'Remaining',
+    pathStart: 'Start walking',
     footExplain:
       'Choose a destination to walk there from here. Hold Shift to move faster, Esc to stop. Reach the towers by lift and descend via the spiral stair.',
     footExplainFly:
@@ -753,6 +1030,13 @@ const en: Dict = {
     fluidTitle: 'Fluid',
     fluidDesc: 'Aim for 60 fps, softer when needed',
     langLabel: 'Language',
+    motionLabel: 'Motion',
+    motionSystem: 'System',
+    motionSteady: 'Steady camera',
+    motionReduced: 'Reduced',
+    motionFullHelp: 'Head bob while walking and automatic framing at the entrance.',
+    motionSteadyHelp: 'No head bob, motion blur or automatic framing at the entrance.',
+    motionReducedHelp: 'Steady camera and still surroundings. Guided walks still move the camera.',
     tierLabel: 'Graphics',
     tierAuto: 'Automatic',
     photoFormat: 'Photo format',
@@ -849,6 +1133,39 @@ const es: Dict = {
         'Desde arriba ves dos fachadas a la vez. Compara las alturas de la Pasión y la Gloria con las torres centrales.',
       ],
     },
+    {
+      title: 'Bajo la basílica',
+      description: 'De la bóveda de la cripta a la tumba de Gaudí, la maqueta funicular y el taller.',
+      notes: [
+        'Sigue un nervio desde el círculo azul del techo hasta las columnas. ¿Dónde se repite el círculo en el suelo?',
+        'Fíjate en las flores blancas junto a la tumba. Sigue la franja roja y verde del suelo y búscala al otro lado.',
+        'A la izquierda están las muestras de color de las vidrieras y a la derecha los moldes claros de la fachada. ¿Qué colores recuerdas de la nave?',
+        'Da un paso hacia un lado y sigue las cuerdas hasta los pesos. Imagina las curvas colgantes al revés, formando arcos.',
+        'Busca las pequeñas torres sobre las mesas de trabajo. Compara las puntas con las líneas del dibujo azul de la derecha.',
+      ],
+    },
+    {
+      title: 'Rostros en la piedra',
+      description: 'Del Nacimiento a la Pasión. Cinco primeros planos de manos, rostros y ropajes.',
+      notes: [
+        'Sigue la mirada de María hacia el Niño. ¿Dónde sostienen sus manos el cuerpo y dónde se pierde una mano bajo la tela?',
+        'Fíjate en los párpados cerrados y los labios entreabiertos. Compara la sombra bajo la nariz con los pliegues profundos de la tela.',
+        'Sigue las cuerdas del arpa hasta las puntas de los dedos. Tras el instrumento, un largo pliegue cruza la túnica en diagonal.',
+        'Pasa de los rostros de la izquierda a Pedro. ¿Cuántos arcos forma su manto bajo la cabeza inclinada?',
+        'Busca el rostro en el paño de la Verónica. Compara los rayos que lo rodean con los maderos rectos de la cruz de la derecha.',
+      ],
+    },
+    {
+      title: 'Bajo la bóveda',
+      description: 'Del capitel ramificado a los ventanales altos y del crucero al baldaquino.',
+      notes: [
+        'Busca los medallones luminosos del capitel. ¿Cómo se dividen las ramas por encima de ellos?',
+        'Sigue un lazo de la ventana circular. ¿Dónde se cruza con el siguiente arco?',
+        'Cuatro puntos de luz forman un cuadrado. Sigue los nervios hacia las vidrieras de ambos lados.',
+        'Desde 41 metros de altura, mira el círculo del suelo. ¿De qué lado viene la luz de colores?',
+        'Entre las lámparas cuelgan racimos de uvas. ¿Qué formas sobresalen del borde del baldaquino?',
+      ],
+    },
   ],
   labels: {
     'Rund um die Basilika': 'Alrededor de la basílica',
@@ -938,6 +1255,11 @@ const es: Dict = {
     'Aufzug · Passion': 'Ascensor · Pasión',
     'Glockenbrücke · Treppenaustritt': 'Puente de campanas · Salida',
     'Pater-Noster-Portal': 'Portal del Padre Nuestro',
+    'Verzweigtes Kapitell': 'Capitel ramificado',
+    'Fenster im Obergaden': 'Ventana del claristorio',
+    'Fächergewölbe': 'Bóveda de abanico',
+    'Über der Vierung': 'Sobre el crucero',
+    'Lampen am Baldachin': 'Lámparas del baldaquino',
     'Credo-Giebel der Glorie': 'Frontón del Credo de la Gloria',
   },
   decks: { '0': 'Basílica', '-10': 'Cripta y Museo', '-18': 'Metro y Canal' },
@@ -968,7 +1290,11 @@ const es: Dict = {
     street: 'Plaza',
     group: 'Grupo · 10 m',
     closeup: 'Detalle · 3 m',
+    saveComparison: 'Guardar comparación como JPEG',
     compareLight: 'Comparar',
+    lensMode: 'Comparación circular',
+    lensHelp: 'A dentro, B fuera. Arrastra o usa las flechas para mover, más y menos para cambiar el tamaño.',
+    lensSize: 'Cambiar tamaño del círculo',
     splitView: 'Porcentaje de la vista A',
     sameTime: 'Misma hora',
     compareEra: 'Fachada de la Gloria en la vista B',
@@ -977,6 +1303,12 @@ const es: Dict = {
     compareFailed: 'No se puede comparar la luz.',
     timeLabel: 'Hora del día',
     sunPath: 'Trayectoria solar',
+    facadeLight: 'Luz en las fachadas',
+    facadeHint: 'Elige la hora de mayor luz solar directa entre las 7 y las 23 h. No se incluyen las sombras.',
+    indirect: 'Sin sol directo',
+    solarHeight: 'Altura solar',
+    solarBelow: 'Sol bajo el horizonte',
+    sunset: 'Puesta de sol',
     morning: 'Mañana',
     noon: 'Mediodía',
     evening: 'Tarde',
@@ -1009,9 +1341,26 @@ const es: Dict = {
     nextAria: 'Siguiente lugar',
     finishAria: 'Terminar ruta',
     finish: 'Listo ✓',
+    autoTour: 'Avanzar automáticamente tras 15 segundos',
+    restartTour: 'Reproducir la ruta desde el inicio',
+    narrate: 'Leer la ruta en voz alta',
+    noVoice: 'Voz no disponible. Las notas siguen visibles.',
     leaveAria: 'Salir de la ruta',
     map: 'Mapa',
     directions: 'Ir a pie',
+    replayRecent: 'Iniciar recorrido',
+    recentPlaces: 'Visitas recientes',
+    recentInfo: 'Los últimos doce lugares de esta pestaña, del más reciente al más antiguo.',
+    recentClear: 'Vaciar lista',
+    recentEmpty: 'Lista vaciada. Se conserva tu progreso.',
+    previousSubject: 'Motivo anterior',
+    nextSubject: 'Motivo siguiente',
+    binoculars: 'Prismáticos',
+    sights: 'Motivos en la imagen',
+    noSights: 'No hay motivos en esta dirección. Cambia el ángulo de visión.',
+    nearby: 'Cerca de aquí',
+    onlyUnseen: 'Solo lugares sin descubrir',
+    nearHint: 'Distancia en línea recta a cada punto de vista. La mira orienta la cámara hacia el motivo. Los muros pueden ocultarlo.',
     discovered: 'Descubiertos',
     surprise: 'Descubrir algo nuevo',
     allSeen: 'Todo descubierto',
@@ -1023,6 +1372,27 @@ const es: Dict = {
     myTour: 'Mi ruta',
     planTour: 'Crear ruta',
     chooseStops: 'Elige al menos dos vistas en el orden que prefieras. Pulsa de nuevo para quitar una parada.',
+    tourShelf: 'Mis rutas',
+    editTour: 'Editar ruta',
+    reverseTour: 'Invertir orden',
+    copyTour: 'Guardar una copia',
+    addStop: 'Añadir vista',
+    earlierStop: 'Subir',
+    laterStop: 'Bajar',
+    removeStop: 'Eliminar parada',
+    importTour: 'Importar ruta',
+    exportTour: 'Descargar ruta',
+    badTour: 'Este archivo no es una ruta válida de Sagrada.',
+    duplicateTour: 'Esta ruta ya está guardada.',
+    tourImported: 'Ruta importada',
+    tourName: 'Nombre de la ruta (opcional)',
+    saveTour: 'Guardar ruta',
+    tourSaved: 'Ruta guardada',
+    deleteTour: 'Eliminar ruta',
+    toursChanged: 'Las rutas han cambiado en otra pestaña. Vuelve a seleccionar.',
+    fullTours: 'Hay 12 rutas guardadas. Elimina una para hacer sitio.',
+    openView: 'Abrir vista',
+    offMap: 'Fuera del mapa',
     savedViews: 'Mis vistas',
     removeView: 'Quitar vista',
     undoView: 'Deshacer',
@@ -1039,14 +1409,30 @@ const es: Dict = {
     placesSub: 'Sagrada Família',
     placesTitle: 'Descubrir lugares',
     atlasSub: 'Mapa',
+    routePlaces: 'Mostrar lugares',
     mapLevel: 'Nivel',
+    faceBasilica: 'Mirar hacia la basílica',
+    directDistance: 'En línea recta',
+    aimView: 'Orientar la vista',
+    aimHint: 'Elige un destino o un punto del mapa sin cambiar de posición.',
     selectionSub: 'Rutas  /  Sagrada Família',
     selectionTitle: 'Seguir la luz',
-    selectionIntro: 'Tres recorridos de cinco paradas. Elige tu ritmo y cambia la luz en cada lugar.',
+    selectionIntro: 'Seis recorridos de cinco paradas. Elige tu ritmo y cambia la luz en cada lugar.',
+    sheetHint: 'En el PDF, cada fila enlaza con una parada de la ruta virtual.',
+    printWalk: 'Imprimir / PDF',
+    walkMap: 'Plano y alturas',
+    cameraHeight: 'Altura de la cámara',
+    pickStop: 'Elegir parada',
+    stopsSeen: 'Visitadas',
+    resumeWalk: 'Continuar',
     startWalk: 'Iniciar ruta',
     allPlaces: 'Todos los lugares',
     footSub: 'Desde aquí',
     footTitle: 'A pie',
+    previewPath: 'Ver la ruta antes de salir',
+    pathBack: 'Destinos',
+    remaining: 'Faltan',
+    pathStart: 'Empezar a caminar',
     footExplain:
       'Elige tu destino para caminar hasta allí. Mayús acelera y Esc detiene. A las torres se sube en ascensor y se baja por la escalera.',
     footExplainFly: 'Estás volando. Pulsa F sobre suelo libre para aterrizar o elige un punto en el mapa.',
@@ -1062,6 +1448,13 @@ const es: Dict = {
     fluidTitle: 'Fluido',
     fluidDesc: 'Hasta 60 fps, más suave cuando hace falta',
     langLabel: 'Idioma',
+    motionLabel: 'Movimiento',
+    motionSystem: 'Sistema',
+    motionSteady: 'Cámara estable',
+    motionReduced: 'Reducido',
+    motionFullHelp: 'Balanceo al caminar y encuadre automático en la entrada.',
+    motionSteadyHelp: 'Sin balanceo, desenfoque de movimiento ni encuadre automático en la entrada.',
+    motionReducedHelp: 'Cámara estable y entorno estático. Los paseos guiados siguen moviendo la cámara.',
     tierLabel: 'Gráficos',
     tierAuto: 'Automático',
     photoFormat: 'Formato de foto',
@@ -1158,6 +1551,39 @@ const ca: Dict = {
         'Des de dalt veus dues façanes alhora. Compara les altures de la Passió i la Glòria amb les torres centrals.',
       ],
     },
+    {
+      title: 'Sota la basílica',
+      description: 'De la volta de la cripta a la tomba de Gaudí, la maqueta funicular i el taller.',
+      notes: [
+        'Segueix un nervi des del cercle blau del sostre fins a les columnes. On es repeteix el cercle a terra?',
+        'Fixa’t en les flors blanques al costat de la tomba. Segueix la franja vermella i verda de terra i busca-la a l’altra banda.',
+        'A l’esquerra hi ha les mostres de color dels vitralls i a la dreta els motlles clars de la façana. Quins colors recordes de la nau?',
+        'Fes un pas de costat i segueix els cordills fins als pesos. Imagina les corbes penjants cap per avall, formant arcs.',
+        'Busca les torres petites sobre les taules de treball. Compara les puntes amb les línies del dibuix blau de la dreta.',
+      ],
+    },
+    {
+      title: 'Rostres a la pedra',
+      description: 'Del Naixement a la Passió. Cinc primers plans de mans, rostres i vestits.',
+      notes: [
+        'Segueix la mirada de Maria cap a l’Infant. On li sostenen el cos les mans i on s’amaga una mà sota la roba?',
+        'Fixa’t en les parpelles tancades i els llavis entreoberts. Compara l’ombra sota el nas amb els plecs profunds de la roba.',
+        'Segueix les cordes de l’arpa fins a les puntes dels dits. Darrere l’instrument, un plec llarg travessa la túnica en diagonal.',
+        'Passa dels rostres de l’esquerra a Pere. Quants arcs forma el mantell sota el cap inclinat?',
+        'Busca el rostre al drap de la Verònica. Compara els raigs que l’envolten amb les bigues rectes de la creu de la dreta.',
+      ],
+    },
+    {
+      title: 'Sota la volta',
+      description: 'Del capitell ramificat als finestrals alts i del creuer al baldaquí.',
+      notes: [
+        'Busca els medallons lluminosos del capitell. Com es divideixen les branques per damunt seu?',
+        'Segueix un llaç de la finestra circular. On es creua amb l’arc següent?',
+        'Quatre punts de llum formen un quadrat. Segueix els nervis cap als vitralls dels dos costats.',
+        'Des de 41 metres d’altura, mira el cercle de terra. De quin costat ve la llum de colors?',
+        'Entre els llums pengen raïms. Quines formes sobresurten de la vora del baldaquí?',
+      ],
+    },
   ],
   labels: {
     'Rund um die Basilika': 'Al voltant de la basílica',
@@ -1247,6 +1673,11 @@ const ca: Dict = {
     'Aufzug · Passion': 'Ascensor · Passió',
     'Glockenbrücke · Treppenaustritt': 'Pont de campanes · Sortida',
     'Pater-Noster-Portal': 'Portal del Parenostre',
+    'Verzweigtes Kapitell': 'Capitell ramificat',
+    'Fenster im Obergaden': 'Finestra del claristori',
+    'Fächergewölbe': 'Volta de ventall',
+    'Über der Vierung': 'Sobre el creuer',
+    'Lampen am Baldachin': 'Llums del baldaquí',
     'Credo-Giebel der Glorie': 'Frontó del Credo de la Glòria',
   },
   decks: { '0': 'Basílica', '-10': 'Cripta i Museu', '-18': 'Metro i Canal' },
@@ -1277,7 +1708,11 @@ const ca: Dict = {
     street: 'Plaça',
     group: 'Grup · 10 m',
     closeup: 'Detall · 3 m',
+    saveComparison: 'Desa la comparació com a JPEG',
     compareLight: 'Compara',
+    lensMode: 'Comparació circular',
+    lensHelp: 'A dins, B fora. Arrossega o fes servir les fletxes per moure, més i menys per canviar la mida.',
+    lensSize: 'Canvia la mida del cercle',
     splitView: 'Percentatge de la vista A',
     sameTime: 'Mateixa hora',
     compareEra: 'Façana de la Glòria a la vista B',
@@ -1286,6 +1721,12 @@ const ca: Dict = {
     compareFailed: 'No es pot comparar la llum.',
     timeLabel: 'Hora del dia',
     sunPath: 'Trajectòria solar',
+    facadeLight: 'Llum a les façanes',
+    facadeHint: 'Tria l’hora de màxima llum solar directa entre les 7 i les 23 h. No es tenen en compte les ombres.',
+    indirect: 'Sense sol directe',
+    solarHeight: 'Altura solar',
+    solarBelow: 'Sol sota l’horitzó',
+    sunset: 'Posta de sol',
     morning: 'Matí',
     noon: 'Migdia',
     evening: 'Tarda',
@@ -1318,9 +1759,26 @@ const ca: Dict = {
     nextAria: 'Següent lloc',
     finishAria: 'Acabar ruta',
     finish: 'Fet ✓',
+    autoTour: 'Avança automàticament al cap de 15 segons',
+    restartTour: 'Reprodueix la ruta des del principi',
+    narrate: 'Llegeix la ruta en veu alta',
+    noVoice: 'Veu no disponible. Les notes continuen visibles.',
     leaveAria: 'Sortir de la ruta',
     map: 'Mapa',
     directions: 'Anar a peu',
+    replayRecent: 'Inicia el recorregut',
+    recentPlaces: 'Visites recents',
+    recentInfo: 'Els darrers dotze llocs d’aquesta pestanya, del més recent al més antic.',
+    recentClear: 'Buida la llista',
+    recentEmpty: 'Llista buidada. Es conserva el progrés.',
+    previousSubject: 'Motiu anterior',
+    nextSubject: 'Motiu següent',
+    binoculars: 'Prismàtics',
+    sights: 'Motius a la imatge',
+    noSights: 'No hi ha motius en aquesta direcció. Canvia l’angle de visió.',
+    nearby: 'A prop',
+    onlyUnseen: 'Només llocs per descobrir',
+    nearHint: 'Distància en línia recta a cada punt de vista. La mira orienta la càmera cap al motiu. Els murs el poden amagar.',
     discovered: 'Descoberts',
     surprise: 'Descobreix llocs nous',
     allSeen: 'Tot descobert',
@@ -1332,6 +1790,27 @@ const ca: Dict = {
     myTour: 'La meva ruta',
     planTour: 'Crea una ruta',
     chooseStops: 'Tria almenys dues vistes en l’ordre que vulguis. Torna a tocar una parada per treure-la.',
+    tourShelf: 'Les meves rutes',
+    editTour: 'Edita la ruta',
+    reverseTour: 'Inverteix l’ordre',
+    copyTour: 'Desa una còpia',
+    addStop: 'Afegeix una vista',
+    earlierStop: 'Puja',
+    laterStop: 'Baixa',
+    removeStop: 'Elimina la parada',
+    importTour: 'Importa una ruta',
+    exportTour: 'Descarrega la ruta',
+    badTour: 'Aquest fitxer no és una ruta vàlida de Sagrada.',
+    duplicateTour: 'Aquesta ruta ja està desada.',
+    tourImported: 'Ruta importada',
+    tourName: 'Nom de la ruta (opcional)',
+    saveTour: 'Desa la ruta',
+    tourSaved: 'Ruta desada',
+    deleteTour: 'Elimina la ruta',
+    toursChanged: 'Les rutes han canviat en una altra pestanya. Torna a triar.',
+    fullTours: 'Hi ha 12 rutes desades. Elimina’n una per fer espai.',
+    openView: 'Obre la vista',
+    offMap: 'Fora del mapa',
     savedViews: 'Les meves vistes',
     removeView: 'Elimina la vista',
     undoView: 'Desfés',
@@ -1348,14 +1827,30 @@ const ca: Dict = {
     placesSub: 'Sagrada Família',
     placesTitle: 'Descobrir llocs',
     atlasSub: 'Mapa',
+    routePlaces: 'Mostra els llocs',
     mapLevel: 'Nivell',
+    faceBasilica: 'Mira cap a la basílica',
+    directDistance: 'En línia recta',
+    aimView: 'Orienta la vista',
+    aimHint: 'Tria una destinació o un punt del mapa sense canviar de posició.',
     selectionSub: 'Rutes  /  Sagrada Família',
     selectionTitle: 'Seguir la llum',
-    selectionIntro: 'Tres recorreguts de cinc parades. Tria el teu ritme i canvia la llum a cada lloc.',
+    selectionIntro: 'Sis recorreguts de cinc parades. Tria el teu ritme i canvia la llum a cada lloc.',
+    sheetHint: 'Al PDF, cada fila enllaça amb una parada de la ruta virtual.',
+    printWalk: 'Imprimeix / PDF',
+    walkMap: 'Plànol i altures',
+    cameraHeight: 'Altura de la càmera',
+    pickStop: 'Tria una parada',
+    stopsSeen: 'Visitades',
+    resumeWalk: 'Continua',
     startWalk: 'Iniciar ruta',
     allPlaces: 'Tots els llocs',
     footSub: 'Des d’aquí',
     footTitle: 'A peu',
+    previewPath: 'Veure el recorregut abans de sortir',
+    pathBack: 'Destinacions',
+    remaining: 'Queden',
+    pathStart: 'Comença a caminar',
     footExplain:
       'Tria la destinació per caminar fins allà. Majús accelera i Esc atura. A les torres es puja amb ascensor i es baixa per l’escala.',
     footExplainFly: 'Estàs volant. Prem F sobre terra lliure per aterrar o tria un punt al mapa.',
@@ -1371,6 +1866,13 @@ const ca: Dict = {
     fluidTitle: 'Fluid',
     fluidDesc: 'Fins a 60 fps, més suau quan cal',
     langLabel: 'Idioma',
+    motionLabel: 'Moviment',
+    motionSystem: 'Sistema',
+    motionSteady: 'Càmera estable',
+    motionReduced: 'Reduït',
+    motionFullHelp: 'Balanceig en caminar i enquadrament automàtic a l’entrada.',
+    motionSteadyHelp: 'Sense balanceig, desenfocament de moviment ni enquadrament automàtic a l’entrada.',
+    motionReducedHelp: 'Càmera estable i entorn estàtic. Els passeigs guiats continuen movent la càmera.',
     tierLabel: 'Gràfics',
     tierAuto: 'Automàtic',
     photoFormat: 'Format de foto',

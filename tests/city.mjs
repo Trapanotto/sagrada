@@ -22,11 +22,13 @@ export async function checkCity(page) {
   }
   await enter('avenida')
   await page.waitForFunction(() => readEye()[0] === 194)
-  // Walking outside the map must not repeatedly hide an already hidden layer.
+  // Only the compass should change while the local drawing is out of range.
+  await page.waitForSelector('#minimap.distant .beacon', { visible: true })
+  assert.equal(await page.$eval('.beacon strong', el => el.textContent), '202 m')
   const hiddenMap = await page.evaluateHandle(() => {
     let writes = 0
     const observer = new MutationObserver((records) => (writes += records.length))
-    observer.observe(document.querySelector('#minimap'), { attributes: true, subtree: true })
+    observer.observe(document.querySelector('#minimap .plan'), { attributes: true, subtree: true })
     return () => {
       observer.disconnect()
       return writes
@@ -35,6 +37,7 @@ export async function checkCity(page) {
   await forward(() => readEye()[0] > 206)
   assert.equal(await hiddenMap.evaluate((stop) => stop()), 0)
   await hiddenMap.dispose()
+  assert.notEqual(await page.$eval('.beacon strong', el => el.textContent), '202 m')
   await key('f')
   await page.keyboard.down('Space')
   await page.waitForFunction(() => readEye()[1] > 5)

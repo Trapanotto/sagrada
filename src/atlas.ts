@@ -1,7 +1,10 @@
 import type { Era, Ground, Point } from './ground'
+import { route, studies } from './route'
+import type { XYZ } from './fabric'
 import { landingPoint } from './teleport'
 import { sites, upperRooms, lowerRooms, apse, ribs, lowerLanding } from './below'
 import { dict, getLang, onLangChange, stationTitle, tr, uiText } from './i18n'
+import { viewInfo, type Bookmark } from './bookmarks'
 import './atlas.css'
 
 /** A drawn plan of the basilica and its two squares, not a survey. Units are metres. */
@@ -93,15 +96,106 @@ const plans: Plan[] = [
   },
 ]
 
-const deckAt = (level: number) => (level >= 0 ? 0 : level < -14 ? -18 : -10)
+export const floorDrawing = (h: number) => plans.find((p) => p.h === h)!.art
+export const deckAt = (level: number) => (level >= 0 ? 0 : level < -14 ? -18 : -10)
 
-/** A small round plan that keeps the visitor in the middle. North stays up, as on the large one. */
+type RoutePoint = { x: number; z: number; h: number }
+
+type ActiveRoute = { past: RoutePoint[]; ahead: RoutePoint[]; name: string; metres: number; seconds: number }
+
+export function routeDrawing(points: RoutePoint[], level: number, miniature = false, section: 'past' | 'ahead' | 'all' = 'all') {
+  // Include the connecting stair segment in both drawings.
+  const here = (i: number) => points[i] && deckAt(points[i].h) === level
+  let path = '', left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
+  points.forEach(({ x, z }, i) => {
+    if (!here(i) && !here(i - 1) && !here(i + 1)) return
+    left = Math.min(left, x)
+    right = Math.max(right, x)
+    top = Math.min(top, z)
+    bottom = Math.max(bottom, z)
+    path += (i && (here(i - 1) || here(i)) ? 'L' : 'M') + x.toFixed(2) + ' ' + z.toFixed(2)
+  })
+  const span = Math.max(24, right - left, bottom - top)
+  const pad = Math.max(9, span * 0.12)
+  const box = [left - pad, top - pad, right - left + pad * 2, bottom - top + pad * 2].join(' ')
+  const size = section !== 'all' ? plans.find(p => p.h === level)!.box[2] * .48 : miniature ? 92 : span
+  const marker = (i: number, colour: string, radius: number) => here(i)
+    ? `<circle cx="${points[i].x}" cy="${points[i].z}" r="${size * radius}" fill="${colour}" stroke="#151310" vector-effect="non-scaling-stroke" stroke-width="2"/>` : ''
+  const transfers = points.map(({ x, z }, i) => {
+    if (!here(i) || !(i && !here(i - 1) || i < points.length - 1 && !here(i + 1))) return ''
+    const r = size * .024
+    return `<rect x="${-r}" y="${-r}" width="${2*r}" height="${2*r}" transform="translate(${x} ${z}) rotate(45)" fill="#fff" stroke="#151310" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`
+  }).join('')
+  const art =
+    `<g class="route-line" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="${path}" stroke="#161311" stroke-width="${miniature ? 3.5 : 6}" vector-effect="non-scaling-stroke"/>
+    <path d="${path}" stroke="#ffcf78" stroke-width="${miniature ? 1.8 : 3}" vector-effect="non-scaling-stroke"/></g>` +
+    transfers +
+    (section === 'past' ? '' : marker(points.length - 1, '#ffcf78', .034) + marker(points.length - 1, '#151310', .012)) +
+    (section === 'ahead' ? '' : marker(0, '#79e3ff', .021))
+  return { box, art }
+}
+
+// Horizontal lens coverage projected onto the plan. The top of the map
+// follows the nave, independently of the visitor's heading.
+function gaze(fov: number, radius: number) {
+  const angle = fov / 2
+  const x = radius * Math.sin(angle), z = -radius * Math.cos(angle)
+  return `M0 0L${-x} ${z}A${radius} ${radius} 0 0 1 ${x} ${z}Z`
+}
+
+// The city compass and the atlas point at the same point on the central tower.
+const tower = route[10][2]
+const distanceToTower = (x: number, z: number) => Math.round(Math.hypot(tower[0] - x, tower[2] - z))
+function distanceLabel(metres: number) {
+  if (metres < 1000) return metres + ' m'
+  const km = (metres / 1000).toFixed(2)
+  return (getLang() === 'en' ? km : km.replace('.', ',')) + ' km'
+}
+
+/** A small round plan that keeps the visitor in the middle. */
 export function minimap(open: () => void) {
   const frame = document.getElementById('minimap') as HTMLButtonElement
   frame.innerHTML = `<svg class="plan" aria-hidden="true"></svg>
-    <svg class="pointer" viewBox="-84 -84 168 168" aria-hidden="true"><path d="M0 0L-17-31Q0-42 17-31Z"/><circle r="6"/></svg>`
+    <svg class="pointer" viewBox="-84 -84 168 168" aria-hidden="true"><path d="M0 0L-17-31Q0-42 17-31Z"/><circle r="6"/></svg>
+    <span class="beacon" aria-hidden="true">
+      <svg viewBox="-84 -84 168 168">
+        <circle r="66" fill="none" stroke="#fff4" stroke-width="5" stroke-dasharray="1 9.37"/>
+        <path fill="#78dfff" d="M-5-83H5L0-76Z"/>
+        <path class="needle" fill="#ffda86" d="M0-75L13-50L0-55L-13-50Z"/>
+      </svg>
+      <span>Sagrada</span><strong></strong>
+    </span>`
   const [drawing, pointer] = frame.querySelectorAll('svg')
+  const cone = pointer.querySelector('path')!
+  const needle = frame.querySelector<SVGPathElement>('.needle')!
+  const distance = frame.querySelector('strong')!
+  let bearing = NaN, metres = -1
+  function describe() {
+    const u = uiText()
+    const label = metres < 0 ? u.map : `${u.map} · Sagrada Família · ${u.directDistance} ${distanceLabel(metres)}`
+    frame.title = label + ' · C / V'
+    frame.setAttribute('aria-label', label)
+    if (metres >= 0) distance.textContent = distanceLabel(metres)
+  }
+  onLangChange(describe)
+  function compass(x: number, z: number, yaw: number) {
+    // Positive yaw turns left. The needle turns right relative to the view.
+    const degrees = Math.round((Math.atan2(tower[0] - x, z - tower[2]) + yaw) * 180 / Math.PI)
+    if (bearing !== degrees) {
+      bearing = degrees
+      needle.setAttribute('transform', `rotate(${degrees})`)
+    }
+    const m = distanceToTower(x, z)
+    const rounded = m < 1000 ? m : Math.round(m / 10) * 10
+    if (metres === rounded) return
+    if (metres < 0) frame.classList.add('distant')
+    metres = rounded
+    describe()
+  }
+  let lens = NaN
   frame.onclick = open
+  let route: RoutePoint[] = []
   let shown: Plan | undefined,
     wanted = true,
     offsetX = NaN,
@@ -111,6 +205,10 @@ export function minimap(open: () => void) {
     wanted = localStorage.getItem('karte') !== 'aus'
   } catch {}
   return {
+    setRoute(points: RoutePoint[]) {
+      route = points
+      shown = undefined
+    },
     refresh() {
       shown = undefined
     },
@@ -121,22 +219,28 @@ export function minimap(open: () => void) {
         localStorage.setItem('karte', wanted ? 'an' : 'aus')
       } catch {}
     },
-    follow(x: number, z: number, yaw: number, level: number) {
+    follow(x: number, z: number, yaw: number, level: number, fov: number) {
       if (!wanted) return
       const deck = deckAt(level)
       const plan = shown?.h === deck ? shown : plans.find((p) => p.h === deck)!
       const [left, top, w, d] = plan.box
-      // Far from the basilica there is nothing to show.
       const outside = x < left || x > left + w || z < top || z > top + d
-      if (frame.hidden !== outside) frame.hidden = outside
-      if (outside) return
+      const hide = outside && deck !== 0
+      if (frame.hidden !== hide) frame.hidden = hide
+      if (hide) return
+      if (outside) return compass(x, z, yaw)
+      if (metres >= 0) {
+        metres = -1
+        frame.classList.remove('distant')
+        describe()
+      }
       const scale = plan.h ? 2 : 1.5
       if (plan !== shown) {
         shown = plan
         drawing.setAttribute('viewBox', plan.box.join(' '))
         drawing.style.width = w * scale + 'px'
         drawing.style.height = d * scale + 'px'
-        drawing.innerHTML = plan.art
+        drawing.innerHTML = plan.art + (route.length ? routeDrawing(route, deck, true).art : '')
       }
       // Walking and turning are independent. Round before formatting so
       // unchanged transforms need neither new strings nor style writes.
@@ -147,6 +251,10 @@ export function minimap(open: () => void) {
         offsetY = dy
         drawing.style.transform = `translate(${dx / 10}px, ${dy / 10}px)`
       }
+      if (fov !== lens) {
+        lens = fov
+        cone.setAttribute('d', gaze(fov, 40))
+      }
       const angle = Math.round(yaw * 100)
       if (angle !== heading) {
         heading = angle
@@ -156,14 +264,30 @@ export function minimap(open: () => void) {
   }
 }
 
-export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
+// Map labels are displaced for readability. Aim at the subject itself.
+function subject(hash: string): XYZ {
+  if (sites[hash]) return sites[hash][3]
+  if (hash === '#platz') return route[7][2]
+  if (hash === '#orgel') return studies[hash][1][2]
+  if (hash === '#ort/9') return [82, 0, -60]
+  if (hash === '#ort/1') return [0, 7, -22]
+  return route[Number(hash.slice(5)) - 1][2]
+}
+
+export function atlas(
+  ground: Ground,
+  jump: (p: Point, hash?: string) => void,
+  face: (x: number, z: number, y?: number) => void,
+  restore: (view: Bookmark) => void,
+  aspect: () => number,
+) {
   const byId = (id: string) => document.getElementById(id)!
   const map = byId('plan') as unknown as SVGSVGElement
   const labels = byId('map-destinations')
   const note = byId('map-note')
-  const decks = [...document.querySelectorAll<HTMLButtonElement>('#decks button')]
+  const decks = [...document.querySelectorAll<HTMLButtonElement>('#decks button[data-h]')]
   let plan = plans[0],
-    visitor = { x: 0, z: 0, yaw: 0, h: 0 }
+    visitor = { x: 0, z: 0, yaw: 0, h: 0, canAim: false, fov: Math.PI / 3 }
   function labelOf(hash: string, fallback: string) {
     const m = /^#ort\/(\d+)$/.exec(hash)
     if (m) return stationTitle(Number(m[1]) - 1)
@@ -173,6 +297,106 @@ export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
   const marker = document.createElementNS('http://www.w3.org/2000/svg', 'g')
   marker.classList.add('visitor')
   marker.innerHTML = '<path class="gaze" d="M0 0L-10-17Q0-23 10-17Z"/><circle r="3.2"/>'
+  const cone = marker.querySelector('path')!
+  const faceTower = byId('face-basilica')
+  faceTower.onclick = () => face(tower[0], tower[2], tower[1])
+  const aim = byId('aim-toggle')
+  const hint = byId('aim-hint')
+  const line = document.createElementNS(map.namespaceURI!, 'path')
+  line.classList.add('aim-line')
+  let aiming = false
+  function aimMode(active: boolean) {
+    aiming = active
+    aim.setAttribute('aria-pressed', String(active))
+    labels.setAttribute('aria-label', active ? uiText().aimView : uiText().placesTitle)
+    hint.hidden = !active
+    map.classList.toggle('aiming', active)
+    line.remove()
+  }
+  aim.onclick = () => aimMode(!aiming)
+  function preview(x: number, z: number) {
+    if (!aiming) return
+    line.setAttribute('d', `M${visitor.x} ${visitor.z}L${x} ${z}`)
+    if (!line.parentNode) map.insertBefore(line, marker)
+  }
+  const summary = byId('route-summary')
+  const places = byId('route-places')
+  const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+  overlay.classList.add('active-route')
+  let active: ActiveRoute | undefined
+  let drawn: ActiveRoute | undefined
+  function showPlaces(visible: boolean) {
+    labels.hidden = !visible
+    places.setAttribute('aria-pressed', String(visible))
+    map.classList.toggle('route-only', !visible)
+    note.hidden = true
+  }
+  places.onclick = () => showPlaces(labels.hidden)
+  function showRoute(h: number) {
+    if (!active) {
+      overlay.remove()
+      drawn = undefined
+      return
+    }
+    const { past, ahead, metres, seconds, name } = active
+    const u = uiText()
+    summary.querySelector('strong')!.textContent = tr(name)
+    const time = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+    summary.querySelector('span')!.textContent = u.remaining + ' ' + metres + ' m · ≈ ' + time
+    places.textContent = u.routePlaces
+    for (const deck of decks) {
+      if (deck.classList.contains('route-floor')) deck.setAttribute('aria-description', u.onFootSub + ' · ' + tr(name))
+    }
+    if (drawn === active && overlay.parentNode === map) return
+    drawn = active
+    const part = (points: RoutePoint[], kind: 'past' | 'ahead') => {
+      if (!points.some(p => deckAt(p.h) === h)) return ''
+      return `<g class="${kind}">${routeDrawing(points, h, false, kind).art}</g>`
+    }
+    overlay.innerHTML = part(past, 'past') + part(ahead, 'ahead')
+    map.insertBefore(overlay, marker.parentNode === map ? marker : null)
+  }
+  const layer = byId('view-layer')
+  const browser = byId('view-browser')
+  const previous = byId('view-prev'), next = byId('view-next')
+  const openView = byId('view-open')
+  const pin = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+  pin.classList.add('saved-camera')
+  let saved: Bookmark[] = []
+  let selected = -1, returnFloor = 0
+  function select(index: number) {
+    if (selected < 0) returnFloor = plan.h
+    selected = index
+    show(index < 0 ? returnFloor : deckAt(saved[index].level))
+  }
+  layer.onclick = () => select(selected < 0 ? 0 : -1)
+  previous.onclick = () => select((selected + saved.length - 1) % saved.length)
+  next.onclick = () => select((selected + 1) % saved.length)
+  openView.onclick = () => restore(saved[selected])
+  function showSaved(view?: Bookmark) {
+    const u = uiText()
+    layer.hidden = saved.length === 0 || !visitor.canAim
+    layer.textContent = u.savedViews + ' · ' + saved.length
+    layer.setAttribute('aria-expanded', String(!!view))
+    browser.hidden = !view
+    pin.remove()
+    if (!view) return
+    const [left, top, width, depth] = plan.box
+    const { x, z, yaw, fov } = view
+    const inside = x >= left && x <= left + width && z >= top && z <= top + depth
+    const { label, details } = viewInfo(view)
+    browser.querySelector('strong')!.textContent = (selected + 1) + ' / ' + saved.length + ' · ' + label
+    browser.querySelector('span')!.textContent = (inside ? '' : u.offMap + ' · ') + details
+    previous.hidden = next.hidden = saved.length === 1
+    previous.setAttribute('aria-label', u.backAria)
+    next.setAttribute('aria-label', u.nextAria)
+    openView.textContent = u.openView
+    if (!inside) return
+    const lens = 2 * Math.atan(aspect() * Math.tan(fov * Math.PI / 360))
+    pin.setAttribute('transform', `translate(${x} ${z}) rotate(${-yaw * 180 / Math.PI}) scale(${width / 250})`)
+    pin.innerHTML = `<path d="${gaze(lens, 32)}"/><path d="M0 0V-39"/><circle r="4.5"/>`
+    map.append(pin)
+  }
   let rendered: Plan | undefined
   let language = getLang()
   let art = ''
@@ -180,7 +404,13 @@ export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
     plan = plans.find((p) => p.h === h)!
     const [left, top, w, d] = plan.box
     const { x, z, yaw } = visitor
-    const here = visitor.h === h && x > left && x < left + w && z > top && z < top + d
+    const view = saved[selected]
+    const here = visitor.h === h && x >= left && x <= left + w && z >= top && z <= top + d
+    faceTower.hidden = !!view || here || h !== 0 || visitor.h !== 0 || !visitor.canAim
+    if (!faceTower.hidden) {
+      const u = uiText()
+      faceTower.textContent = `${u.faceBasilica} · ${u.directDistance} ${distanceLabel(distanceToTower(x, z)).replace(' ', '\u00a0')}`
+    }
     // Reopening the same floor only moves the visitor. Keep the drawing and
     // destination buttons in place until their content actually changes.
     if (art !== plan.art || rendered !== plan) {
@@ -195,11 +425,18 @@ export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
           }).join('')
         : '')
     }
+    showRoute(h)
+    byId('map-aim').hidden = !!view || !here || !visitor.canAim
+    if (view || !here || !visitor.canAim) aimMode(false)
+    if (!active) showPlaces(!view)
     if (here) {
+      const arc = gaze(visitor.fov, 19)
+      if (cone.getAttribute('d') !== arc) cone.setAttribute('d', arc)
       const transform = `translate(${x} ${z}) rotate(${(-yaw * 180) / Math.PI}) scale(${w / 250})`
       if (marker.getAttribute('transform') !== transform) marker.setAttribute('transform', transform)
       if (!marker.parentNode) map.append(marker)
     } else marker.remove()
+    showSaved(view)
     note.hidden = true
     if (rendered === plan && language === getLang()) return
     rendered = plan
@@ -215,11 +452,17 @@ export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
         b.style.setProperty('--y', (100 * (z - top)) / d + '%')
         // The compact list sits below the plan, so its markers use width-relative offsets.
         b.style.setProperty('--marker-y', (100 * (z - top)) / w + 'cqw')
-        b.onclick = () => jump([x, z], hash)
+        const [tx, ty, tz] = subject(hash)
+        b.onfocus = b.onpointerenter = () => preview(tx, tz)
+        b.onblur = b.onpointerleave = () => line.remove()
+        b.onclick = () => aiming ? face(tx, tz, ty) : jump([x, z], hash)
         return b
       }),
     )
     const dd = dict()
+    labels.setAttribute('aria-label', aiming ? dd.ui.aimView : dd.ui.placesTitle)
+    aim.textContent = dd.ui.aimView
+    hint.textContent = dd.ui.aimHint
     byId('decks').setAttribute('aria-label', dd.ui.mapLevel)
     for (const b of decks) {
       b.textContent = dd.decks[b.dataset.h!] ?? b.textContent
@@ -227,13 +470,28 @@ export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
     }
     byId('atlas').querySelector('h2')!.textContent = dd.deckTitles[String(h)] ?? plan.title
   }
-  for (const b of decks) b.onclick = () => show(Number(b.dataset.h))
+  for (const b of decks) b.onclick = () => {
+    selected = -1
+    show(Number(b.dataset.h))
+  }
   onLangChange(() => show(plan.h))
   // Any free spot on the plan works as well.
-  map.onclick = (e) => {
+  function point(e: MouseEvent) {
     const matrix = map.getScreenCTM()
-    if (!matrix) return
-    const { x, y } = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse())
+    if (matrix) return new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse())
+  }
+  map.onpointermove = e => {
+    if (!aiming) return
+    const p = point(e)
+    if (p) preview(p.x, p.y)
+  }
+  map.onpointerleave = () => line.remove()
+  map.onclick = (e) => {
+    if (labels.hidden) return
+    const target = point(e)
+    if (!target) return
+    const { x, y } = target
+    if (aiming) return face(x, y)
     const p = plan.h ? lowerLanding(x, y, plan.h) : landingPoint(ground, x, y)
     if (p) jump(p, plan.h ? `#ug/${-plan.h}/${p[0].toFixed(2)}/${p[1].toFixed(2)}` : undefined)
     else {
@@ -241,11 +499,31 @@ export function atlas(ground: Ground, jump: (p: Point, hash?: string) => void) {
       note.hidden = false
     }
   }
-  const update = (x: number, z: number, yaw: number, level = 0) => {
-    visitor = { x, z, yaw, h: deckAt(level) }
+  const update = (x: number, z: number, yaw: number, level: number, fov: number, canAim = false, route?: ActiveRoute, views: Bookmark[] = []) => {
+    selected = -1
+    saved = views
+    if (active || route) {
+      active = route
+      summary.hidden = !route
+      showPlaces(!route)
+      const floors = new Set<number>()
+      if (route) {
+        for (const point of route.past) floors.add(deckAt(point.h))
+        for (const point of route.ahead) floors.add(deckAt(point.h))
+      }
+      for (const button of decks) {
+        button.classList.toggle('route-floor', floors.has(Number(button.dataset.h)))
+        button.removeAttribute('aria-description')
+      }
+    }
+    aimMode(false)
+    visitor = { x, z, yaw, h: deckAt(level), fov, canAim }
     show(visitor.h)
   }
   return Object.assign(update, {
+    resize() {
+      if (selected >= 0) showSaved(saved[selected])
+    },
     setEra(era: Era) {
       plans[0].art = surface(era)
       show(plan.h)

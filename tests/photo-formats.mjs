@@ -36,7 +36,7 @@ try {
     await page.select('#photo-format', value)
     await key('Escape')
   }
-  const shoot = async () => page.evaluate(async () => {
+  const shoot = async (selector = '#photo') => page.evaluate(async button => {
     const oldClick = HTMLAnchorElement.prototype.click
     const oldBlob = HTMLCanvasElement.prototype.toBlob
     let fov
@@ -50,7 +50,7 @@ try {
           resolve({ url: this.href, name: this.download })
         }
       })
-      document.querySelector('#photo').click()
+      document.querySelector(button).click()
       const { url, name } = await result
       const blob = await (await fetch(url)).blob()
       const image = await createImageBitmap(blob)
@@ -61,7 +61,7 @@ try {
       HTMLAnchorElement.prototype.click = oldClick
       HTMLCanvasElement.prototype.toBlob = oldBlob
     }
-  })
+  }, selector)
   await key('x')
   await page.keyboard.down('Shift')
   await key('o')
@@ -101,8 +101,60 @@ try {
   for (const [lang, label] of [['de', 'Bildschirm'], ['en', 'Screen'], ['es', 'Pantalla'], ['ca', 'Pantalla']]) {
     await page.select('#lang', lang)
     assert.equal(await page.$eval('#photo-format', (el) => el.selectedOptions[0].text), label)
+    assert.ok(await page.$eval('#sight-format', (el, word) => el.ariaLabel.endsWith(word), label))
+    assert.equal(await page.$eval('#sight-photo', el => el.ariaLabel), await page.$eval('#photo', el => el.ariaLabel))
     assert.ok(await page.$eval('dialog', (el) => el.scrollWidth <= el.clientWidth))
   }
+  await page.select('#lang', 'de')
+  await key('Escape')
+  await page.setViewport({width: 320, height: 640})
+  await page.evaluate(() => location.hash = 'ort/8')
+  await page.waitForFunction(() => document.querySelector('h1').textContent === 'Geburtsfassade')
+  const exterior = await camera()
+  await key('m')
+  await click('#near-toggle')
+  await click('#sight-toggle')
+  await click('#sight-pins [data-hash="#madonna"]')
+  await click('#sight-zoom')
+  await click('#sight-optics [data-scale="8"]')
+  const zoomed = await camera()
+  assert.ok(Math.abs(Math.tan(exterior.at(-1)*rad)/Math.tan(zoomed.at(-1)*rad) - 8) < .001)
+  await click('#sight-format')
+  assert.equal(await page.$eval('#sight-format', b => b.textContent), '16:9')
+  await key('x')
+  assert.equal(await page.$eval('#sight-format', b => b.textContent), '3:2')
+  assert.equal(await page.$eval('#photo-frame', el => getComputedStyle(el).visibility), 'visible')
+  await click('#sight-grid')
+  assert.ok(await page.$eval('#thirds', el => el.hidden))
+  await page.keyboard.down('Shift')
+  await key('o')
+  await page.keyboard.up('Shift')
+  assert.ok(await page.$eval('#sight-grid', el => el.ariaPressed === 'true'))
+  assert.ok(await page.$$eval('#sight-optics button', buttons => buttons.every(b => {
+    const r = b.getBoundingClientRect()
+    return b.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2))
+  })))
+  await page.focus('#sight-photo')
+  await key('o')
+  await page.waitForSelector('#capture[open]')
+  await key('Escape')
+  await page.waitForSelector('#capture:not([open])')
+  await checkPose(zoomed)
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'sight-photo')
+  const detail = await shoot('#sight-photo')
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'sight-photo')
+  assert.equal(detail.type, 'image/jpeg')
+  assert.match(detail.name, /^sagrada-maria-mit-kind-8x-\d\d-\d\d-3x2\.jpg$/)
+  assert.ok(Math.abs(detail.size[0] / detail.size[1] - 1.5) < .001)
+  assert.ok(Math.abs(Math.tan(detail.fov*rad)/Math.tan(zoomed.at(-1)*rad) - 1/3) < .001)
+  assert.ok(await page.$eval('#sight-message', el => !el.hidden && el.textContent === 'Foto gespeichert'))
+  await checkPose(zoomed)
+  await key('Escape')
+  await checkPose(exterior)
+  await click('#close')
+  assert.equal(await page.$eval('#photo-frame', el => getComputedStyle(el).visibility), 'visible')
+  assert.equal(await page.$eval('#photo-format', el => el.value), '3:2')
+  console.log('Binoculars JPEG', detail)
   assert.deepEqual(errors, [])
   console.log('JPEG frames, WebGL camera, mobile resize, cancellation, four languages OK', wide, vertical)
 } finally {

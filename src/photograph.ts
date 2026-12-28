@@ -37,6 +37,9 @@ export function createPhotographer(opts: PhotoOptions) {
   const frame = document.querySelector<HTMLElement>('#photo-frame')!
   const grid = frame.querySelector<HTMLElement>('#thirds')!
   const format = opts.format
+  const sightPhoto = document.querySelector<HTMLButtonElement>('#sight-photo')!
+  const sightFormat = document.querySelector<HTMLButtonElement>('#sight-format')!
+  const sightGrid = document.querySelector<HTMLButtonElement>('#sight-grid')!
   function preview() {
     grid.hidden = !gridOn || !!active
     frame.hidden = !!active || (!gridOn && !format.value)
@@ -45,8 +48,19 @@ export function createPhotographer(opts: PhotoOptions) {
     frame.style.width = format.value ? 'min(100vw, ' + (100 * x / y) + 'dvh)' : ''
     frame.style.aspectRatio = format.value ? x + ' / ' + y : ''
     const title = uiText().photoTitle + (format.value ? ' · ' + format.value : '')
-    opts.shutter.title = title
-    opts.shutter.setAttribute('aria-label', title)
+    for (const shutter of [opts.shutter, sightPhoto]) {
+      shutter.title = title
+      shutter.setAttribute('aria-label', title)
+    }
+    // Keep the binocular shutter focusable so the modal can restore focus.
+    // The capture dialog makes the underlying controls inert.
+    opts.shutter.disabled = !!active
+    sightFormat.querySelector('span')!.textContent = format.value
+    sightFormat.title = uiText().photoFormat + ' (X) · ' + format.selectedOptions[0].text
+    sightFormat.setAttribute('aria-label', sightFormat.title)
+    sightGrid.title = uiText().gridToggle
+    sightGrid.setAttribute('aria-label', sightGrid.title)
+    sightGrid.ariaPressed = String(gridOn)
   }
   format.onchange = changeFormat
   function changeFormat() {
@@ -78,7 +92,6 @@ export function createPhotographer(opts: PhotoOptions) {
     const request = { width: innerWidth, height: innerHeight, format: selected, limit: light ? 2560 : 3840 }
     preview()
     opts.onStart()
-    opts.shutter.disabled = true
     cancel.disabled = false
     progress.max = light ? 24 : 64
     progress.value = 0
@@ -115,7 +128,6 @@ export function createPhotographer(opts: PhotoOptions) {
         console.warn(error)
         note = opts.toast('failed')
       }
-      opts.shutter.disabled = false
       active = undefined
       preview()
       opts.dialog.close()
@@ -127,6 +139,16 @@ export function createPhotographer(opts: PhotoOptions) {
   return {
     get posing() {
       return !!active
+    },
+    get format() {
+      return format.value
+    },
+    restoreFrame(value: string, grid: boolean) {
+      if (format.value === value && gridOn === grid) return
+      format.value = value
+      if (format.selectedIndex < 0) format.value = ''
+      if (gridOn !== grid) toggleGrid()
+      else preview()
     },
     get grid() {
       return gridOn

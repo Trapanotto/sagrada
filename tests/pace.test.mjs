@@ -12,7 +12,7 @@ const { quality, advise } = await vite.ssrLoadModule('/src/quality.ts')
 const { languages, getLang, setLang, dict, tr } = await vite.ssrLoadModule('/src/i18n.ts')
 const { studies, cityStarts } = await vite.ssrLoadModule('/src/route.ts')
 const { sites } = await vite.ssrLoadModule('/src/below.ts')
-const { sunDirection, nightfall } = await vite.ssrLoadModule('/src/daylight.ts')
+const { facadeLight, sunDirection, nightfall, solarAltitude, solarWindow } = await vite.ssrLoadModule('/src/daylight.ts')
 const { photoFrame, croppedFov } = await vite.ssrLoadModule('/src/photoFrame.ts')
 await vite.close()
 
@@ -129,7 +129,7 @@ test('i18n defaults to German and covers all stations, tours and UI strings', ()
     const d = dict()
     assert.equal(d.stations.length, 15, lang)
     assert.ok(d.stations.every((s) => s.length > 0), lang)
-    assert.equal(d.walks.length, 3, lang)
+    assert.equal(d.walks.length, 6, lang)
     for (const w of d.walks) {
       assert.ok(w.title && w.description && w.notes.length === 5 && w.notes.every((n) => n.length > 15), lang)
     }
@@ -152,4 +152,50 @@ test('seasonal Barcelona sun ephemeris matches solstice elevation and day length
   assert.ok(w.y < e.y && e.y < s.y, JSON.stringify([w.y, e.y, s.y]))
   assert.ok(nightfall(19, 'winter')[0] > 0.9)
   assert.ok(nightfall(19, 'sommer')[0] < 0.2)
+})
+
+
+test('Solar diagram follows the seasonal model and excludes the moon', () => {
+  for (const season of ['winter', 'equinox', 'sommer']) {
+    const { sunrise, sunset } = solarWindow(season)
+    assert.ok(Math.abs(sunrise + sunset - 25) < 1e-8)
+    assert.equal(solarAltitude(sunrise - 0.01, season), null)
+    assert.equal(solarAltitude(sunset + 0.01, season), null)
+    assert.equal(solarAltitude(23, season), null)
+    for (let hour = 8; hour <= 17; hour += .25) {
+      const degrees = solarAltitude(hour, season)
+      if (degrees > 2) assert.ok(Math.abs(Math.sin(degrees * Math.PI / 180) - sunDirection(hour, season).y) < 1e-8)
+    }
+  }
+  assert.ok(solarAltitude(8, 'rundgang') > 0)
+  assert.equal(solarAltitude(19, 'rundgang'), null)
+  assert.equal(solarAltitude(21, 'rundgang'), null)
+})
+
+test('Facade profiles respect opposite normals, seasonal peaks and darkness', () => {
+  for (const season of ['rundgang', 'winter', 'equinox', 'sommer']) {
+    const rows = facadeLight(season)
+    assert.deepEqual(rows.map(r => r.station), [7, 6, 5, 4])
+    for (const row of rows) {
+      assert.equal(row.samples.length, 65)
+      assert.ok(row.peak >= 0)
+      assert.equal(Math.max(...row.samples), row.samples[row.peak])
+      assert.ok(row.samples.every(v => v >= 0 && v <= 1))
+    }
+    for (let q = 0; q <= 64; q++) {
+      const [east, south, west, north] = rows.map(r => r.samples[q])
+      assert.equal(east * west, 0)
+      assert.equal(north * south, 0)
+      const hour = 7 + q / 4
+      if (solarAltitude(hour, season) === null) assert.equal(east + south + west + north, 0)
+      else {
+        const light = sunDirection(hour, season)
+        const strength = nightfall(hour, season)[1]
+        assert.equal(east - west, light.x * strength || 0)
+        assert.equal(south - north, light.z * strength || 0)
+      }
+    }
+  }
+  assert.equal(facadeLight('winter')[3].peak, 39)
+  assert.equal(facadeLight('sommer')[3].peak, 50)
 })

@@ -1040,14 +1040,14 @@ export function engine(
   /** A single still sample. Repeated calls with a rising index refine the same view. */
   const render = (sample = 0, clipWalls = true) => compose(sample, clipWalls, false)
   /** The next frame of a moving picture. Time is in seconds. */
-  function live(time: number) {
+  function live(time: number, noBlur = false) {
     elapsed = Math.min(0.1, Math.max(0, time - clock))
     clock = time
     riding = store.advance()
     // The fewer samples a picture has, the more pictures share the work.
-    compose((++tick % (share() < 0.99 ? 16 : 8)) + 1, true, true)
+    compose((++tick % (share() < 0.99 ? 16 : 8)) + 1, true, true, noBlur)
   }
-  function compose(sample: number, clipWalls: boolean, moving: boolean) {
+  function compose(sample: number, clipWalls: boolean, moving: boolean, noBlur = false) {
     heaven.poll()
     if (gliding !== undefined && moving) {
       // One shadow map a frame keeps a day in fast motion smooth.
@@ -1263,7 +1263,7 @@ export function engine(
     let picture = latest
     // Only a moving camera or lift leaves visible trails.
     const travelled = eye.distanceTo(priorEye) + 2 * camera.quaternion.angleTo(priorTurn)
-    if (tiles && elapsed > 0 && !stale && (travelled > 0.0008 || riding)) {
+    if (!noBlur && tiles && elapsed > 0 && !stale && (travelled > 0.0008 || riding)) {
       const shutter = Math.min(1.3, 1 / 120 / elapsed)
       for (const pass of [reach, smear]) {
         // Temporal resolve consumed the previous history. Its buffer is now free
@@ -1294,6 +1294,10 @@ export function engine(
     priorTurn.copy(camera.quaternion)
     priorFov = camera.fov
     stale = false
+    present(picture)
+  }
+
+  function present(picture: Target) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.viewport(0, 0, canvas.width, canvas.height)
     output.use()
@@ -1385,6 +1389,9 @@ export function engine(
   }
   return {
     render,
+    // WebGL may discard the default framebuffer after compositing. Reuse
+    // the resolved still for export without rendering the geometry again.
+    presentStill: () => present(latest),
     setRain,
     live,
     settled,

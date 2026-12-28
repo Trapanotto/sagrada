@@ -10,7 +10,7 @@ Nach dem Laden erscheint **Starten**, darunter liegt die Karte. Der Knopf beginn
 
 [Durch die Tür](docs/eingang.jpg) · [Querschiff](docs/querschiff.jpg) · [Ins Langhaus](docs/ankunft.jpg) · [Beurteilung und Vergleich](docs/BILDQUALITAET.md)
 
-Mit **T** oder der Lautsprechertaste den Raumklang einschalten. Die Schritte reagieren auf den tatsächlichen Weg. Der Hall wird im Durchgang stärker, die Straße tritt akustisch zurück. Ein erneuter Druck auf T schaltet den Ton aus. Wer in den Systemeinstellungen reduzierte Bewegung wählt, läuft ohne Kopfschwingung und automatische Kamerafahrt im Blickfeld.
+Mit **T** oder der Lautsprechertaste den Raumklang einschalten. Die Schritte reagieren auf den tatsächlichen Weg. Der Hall wird im Durchgang stärker, die Straße tritt akustisch zurück. Ein erneuter Druck auf T schaltet den Ton aus. Unter **? → Bewegung** schaltet **Ruhige Kamera** Kopfschwingung, Bewegungsunschärfe und die automatische Blickführung am Eingang ab. **Reduziert** hält zusätzlich die Umgebung an. Geführte Wege und Sprünge bewegen die Kamera weiterhin. **System** folgt den Geräteeinstellungen. Eine systemweite Bewegungsreduktion hat immer Vorrang. Der Browser merkt sich die Wahl, wenn lokaler Speicher verfügbar ist.
 
 Auf dem Startbildschirm und unter **?** kannst du Deutsch, Englisch, Spanisch oder Katalanisch wählen. Für einen Link in einer bestimmten Sprache ergänze vor dem Ortsnamen `?lang=de`, `?lang=en`, `?lang=es` oder `?lang=ca`. So öffnet `?lang=ca#museum` das Museum auf Katalanisch. Wenn der Browser keine Einstellungen speichern kann, bleibt die Sprachwahl beim Neuladen über die Adresse erhalten.
 
@@ -37,15 +37,33 @@ Für die Gestaltung der Krypta dienten die [Publikation der Basilika zur Krypta 
 
 **C** oder das Kartensymbol öffnet die Karte. Sie zeigt schlicht gezeichnet die Basilika, die beiden Plätze und die vier Straßen ringsum. Ein Klick auf einen Namen oder eine freie Stelle bringt dich direkt dorthin. Dein Standort erscheint blau, das Blickfeld zeigt deine Richtung. Über der Karte wechselst du zu Krypta und Metro. Auf schmalen Bildschirmen erscheinen die Ziele von Basilika und [Krypta](docs/karte-krypta-mobil.jpg) als Nummern. Tippe auf eine Nummer oder den zugehörigen Namen unter dem Plan.
 
+**Blick ausrichten** ist auf der Karte deiner aktuellen Ebene verfügbar, wenn du frei steuerst. Wähle einen Namen, um vom Standort aus zum Motiv zu schauen, oder tippe für einen waagerechten Blick auf einen Kartenpunkt. Die gestrichelte Linie zeigt die Richtung, auch durch Wände. Der blaue Blickwinkel auf beiden Karten passt sich dem Zoom und dem Bildschirmformat an. Beim nächsten Öffnen ist wieder der Ortswechsel aktiv.
+
 Die Umgebung ist begehbar. Du kannst auch mit **F** abheben und auf einer freien Fläche wieder landen. Straßen und Häuser sind frei gestaltet. Mit **B** wählst du ein Ziel an der Basilika und wirst dorthin zurückgeführt.
 
 ## Dem Licht folgen
 
-Über **Rundgänge** oder **G** lassen sich drei Wege mit je fünf Stationen öffnen. „Licht im Stein“ führt durch das Innere, „Der Aufstieg“ bis zur Turmspitze und „Vier Seiten“ vom Teich über die Portale bis zum Blick von oben. Das [Entwicklungskonzept](docs/KONZEPT.md) beschreibt die gestalterischen Entscheidungen und nächsten Schritte.
+Über **Rundgänge** oder **G** lassen sich sechs Wege mit je fünf Stationen öffnen. „Licht im Stein“ führt durch das Innere, „Der Aufstieg“ bis zur Turmspitze und „Vier Seiten“ vom Teich über die Portale bis zum Blick von oben. „Unter der Basilika“ führt von der Krypta über Gaudís Grab und das Museum zum Hängemodell und in die Modellwerkstatt. „Gesichter im Stein“ zeigt fünf Nahansichten der Geburts- und Passionsfassade. „Unter dem Gewölbe“ führt vom Kapitell zum Obergaden, unter die Gewölbefächer, über die Vierung und an die Lampen des Baldachins. Das [Entwicklungskonzept](docs/KONZEPT.md) beschreibt die gestalterischen Entscheidungen und nächsten Schritte.
 
-Jede Station hat eine eigene Adresse. Kopiere sie, um den Rundgang an dieser Stelle zu teilen oder später fortzusetzen. `#rundgang/licht/3` öffnet zum Beispiel die Vierung mit dem Hinweis zur dritten Station und dem Licht um 12 Uhr. Die beiden anderen Rundgänge beginnen bei `#rundgang/aufstieg/1` und `#rundgang/stadt/1`.
+**Automatischer Stationswechsel** startet mit dem Dreieck neben der Stationsleiste. Der Ring zählt 15 Sekunden pro Station. Eine laufende Ansage wird zu Ende gesprochen. Die Pause-Taste, manuelle Navigation oder ein Tabwechsel stoppen die Automatik. An der letzten Station bleibt die Kamera stehen. Ein erneuter Start dort beginnt die Führung von vorn.
+
+**Rundgang vorlesen** (Kopfhörer oder **U**) liest den Namen und Hinweis der aktuellen und jeder weiteren Station vor. Erneutes Drücken, das Öffnen des Erkundungsmenüs, ein Tabwechsel oder das Verlassen der Führung beendet die Ansage. Die sechs Führungen verwenden die Sprachausgabe des Browsers, bevorzugt eine lokale Stimme in der gewählten Sprache. Je nach Gerät kann ein Onlinedienst zum Einsatz kommen oder eine Stimme fehlen. Eigene Ansichten und der Verlauf bleiben ausgenommen.
+
+**Station wählen** öffnet unter jedem Rundgang fünf Bilder mit Uhrzeit und Beobachtungshinweis. Über **Lageplan und Höhen** siehst du Kamerastandorte und Blickrichtung. Die fünf nummerierten Balken zeigen die Kamerahöhen relativ zum Bodenniveau der Basilika. Wähle eine Nummer oder blättere mit **←** und **→** durch die Vorschau. Die Ortswechsel sind Kamerasprünge. Wähle ein Bild, um dort einzusteigen. **Esc** führt zur Rundgangsauswahl zurück. **Rundgang starten** beginnt weiterhin bei der ersten Station.
+
+**Drucken / PDF** in der Stationsauswahl öffnet den Druckdialog. Im Hochformat passen alle fünf Stationen mit Vorschaubildern, Uhrzeiten und Hinweisen auf ein A4-Blatt. Bei PDF-Ausgabe mit Linkunterstützung öffnet jede Zeile die Station in der gewählten Sprache auf derselben Website. Die Druckansicht enthält keinen persönlichen Fortschritt.
+
+**Weiter** springt zur nächsten noch offenen Station nach deinem letzten Besuch. Hast du am Ende der Route noch Stationen ausgelassen, geht es bei der ersten Lücke weiter. Ein Häkchen markiert besuchte Stationen und vollständig erkundete Rundgänge. Der Fortschritt zählt nur Besuche im jeweiligen Rundgang und bleibt beim Neuladen im selben Tab erhalten. Bei gesperrtem Sitzungsspeicher gilt er bis zum Neuladen.
+
+Jede Station hat eine eigene Adresse. Kopiere sie, um den Rundgang an dieser Stelle zu teilen oder später fortzusetzen. `#rundgang/licht/3` öffnet zum Beispiel die Vierung mit dem Hinweis zur dritten Station und dem Licht um 12 Uhr. Die weiteren Rundgänge beginnen bei `#rundgang/aufstieg/1`, `#rundgang/stadt/1`, `#rundgang/krypta/1`, `#rundgang/skulptur/1` und `#rundgang/gewoelbe/1`. Beim Verlassen der unterirdischen Route bleibt der aktuelle Ort als Direktlink erhalten.
 
 Mit **N** geht es weiter, mit **P** zurück. Über die fünf Striche lässt sich eine Station direkt wählen. Sobald du mit **Tab** die Stationsleiste erreichst, wechseln **←** und **→** die Station. **Pos1** und **Ende** springen zur ersten und letzten Station. Jede Station setzt eine eigene Uhrzeit. Über die Uhr kannst du Morgen, Mittag und Abend vergleichen oder die Zeit in Viertelstunden einstellen. Das Kreuz neben „Rundgänge“ beendet die Führung an Ort und Stelle. Die Karte erreichst du über **C**. Die Wahl eines Orts auf der Karte führt in die freie Erkundung.
+
+### Sonnenbahn am Zeitregler
+
+Über der Zeitleiste zeigt die goldene Kurve die Sonnenhöhe im Modell von 7 bis 23 Uhr. Tippe auf die Kurve oder ziehe den Lichtpunkt, um die Zeit in Viertelstunden zu wählen. Im Winter, Frühling und Sommer zeigt die Uhr auch den modellierten Sonnenuntergang. Die Einstellung **Rundgang** nutzt einen frei gestalteten Lichtverlauf. Die Anzeige berücksichtigt keine Abschattung durch Gebäude.
+
+**Uhr → Fassadenlicht** zeigt den direkten Sonneneinfall auf Geburts-, Glorien- und Passionsfassade sowie Apsis. Die Streifen reichen von 07:00 bis 23:00 Uhr. Helleres Gold bedeutet mehr direktes Licht, der weiße Strich markiert die aktuelle Zeit. Wähle eine Zeile, um zur stärksten Viertelstunde der jeweiligen Seite zu springen. Der Standort bleibt gleich. Grundlage sind die Ausrichtung senkrechter Flächen und die Sonnenstärke im Modell. Schatten, Reflexionen und die Krümmung der Apsis bleiben unberücksichtigt.
 
 ### Nacht, Regen und Zeitraffer
 
@@ -55,6 +73,10 @@ Mit **Enter** auf der Uhr gelangst du direkt zum Zeitregler. Die Pfeiltasten ver
 
 Mit **Uhr → Vergleichen** siehst du denselben Blick unter zwei Bedingungen. Links bleibt die aktuelle Ansicht (A) stehen. Rechts wählst du mit dem unteren Regler eine zweite Zeit (B) in Viertelstunden von 7 bis 23 Uhr. Ziehe die Trennlinie mit Maus oder Finger oder verschiebe sie mit den Pfeiltasten. **Pos1** und **Ende** zeigen jeweils eine Ansicht bildfüllend. **Übernehmen** wechselt zu B, **Esc** kehrt zu A zurück. Der Vergleich hält einen laufenden Zeitraffer an.
 
+Das Kreissymbol unter der Kamera aktiviert den **Kreisvergleich**. Im Kreis siehst du A, außen B. Ziehe den Kreis mit Finger oder Maus oder verschiebe ihn mit den Pfeiltasten. **Pos1** zentriert ihn. Mit Mausrad, **+**, **−** oder der Prozenttaste änderst du den Radius von 10 bis 40 Prozent der kürzeren Bildschirmseite. Erneutes Drücken des Kreissymbols stellt die Trennlinie wieder her. Der JPEG-Export übernimmt den Kreis ohne Rand und Beschriftung.
+
+Mit dem Kamerasymbol links oben speicherst du die aktuelle Aufteilung als JPEG ohne Bedienelemente und Trennstrich. Schiebe die Trennlinie ganz nach links oder rechts, um nur B oder A zu speichern. Die Bildgröße entspricht der Vergleichsansicht mit höchstens 2.073.600 Pixeln. Im Dateinamen stehen die Uhrzeiten A und B und der prozentuale Anteil von A. Beim Kreisvergleich stehen dort stattdessen die prozentualen Koordinaten des Mittelpunkts und der Radius.
+
 Für B kannst du auch die Sonnenbahn, den Bauzustand der Glorienfassade und **Nach dem Regen** ändern. Mit **Gleiche Uhrzeit** (auf kleinen Bildschirmen **A=B**) setzt du den Zeitregler auf die Uhrzeit von A. So lässt sich zum Beispiel an der [Glorienfassade](https://trapanotto.github.io/sagrada/#ort/7) die Baustelle von 2026 mit der modellierten Vollendung bei gleichem Licht vergleichen. Lass die Jahreszeit dafür unverändert. Mit dem Tropfen schaltest du die nassen Oberflächen ein oder aus.
 
 **Nach dem Regen** legt Pfützen auf Platz und Straßen. Sie spiegeln Fassaden, Bäume und Lichter, auf nassem Stein klingen die Schritte anders. Unter den Vorhallen bleibt der Boden trocken. In der leichten Stufe zeigen die Pfützen nur ein vereinfachtes Spiegelbild von Himmel und Umgebung.
@@ -63,7 +85,9 @@ Für B kannst du auch die Sonnenbahn, den Bauzustand der Glorienfassade und **Na
 
 ## Zu Fuß durch die Basilika
 
-**Zu Fuß** oder **B** öffnet die [Wegwahl](docs/weg.jpg) mit 27 Zielen. Wähle einen Turm, den Chor, die Empore, einen Vorplatz oder eines der beiden Teichufer. Die Führung beginnt am aktuellen Standort. **Umschalt** beschleunigt sie. **Esc** oder eine Bewegungstaste gibt dir auf einem Fußweg die Kontrolle zurück. Im Flugmodus zuerst mit **F** auf einer freien Fläche landen. **Orte** und **Rundgänge** behalten den direkten Kamerasprung.
+Aktiviere im Menü **B** die Option **Weg vor dem Start anzeigen** und wähle ein Ziel. Die Karte zeigt die Route vom blauen Startpunkt zum goldenen Zielring. Weiße Rauten markieren den Ebenenwechsel. Bei mehreren Ebenen kannst du die Pläne wechseln. Die Streckenlänge schließt Höhenunterschiede ein, die Zeit gilt für normales Tempo einschließlich Aufzug. **Ziele** führt zurück zur Auswahl, **Losgehen** startet den angezeigten Weg.
+
+**Zu Fuß** oder **B** öffnet die [Wegwahl](docs/weg.jpg) mit 27 Zielen. Wähle einen Turm, den Chor, die Empore, einen Vorplatz oder eines der beiden Teichufer. Die Führung beginnt am aktuellen Standort. Die Minikarte zeichnet den Weg auf der aktuellen Ebene ein. Öffne unterwegs mit **C** die große Karte, um die Führung anzuhalten. Grau gestrichelt ist die zurückgelegte Strecke, goldfarben der restliche Weg. Punkte markieren die beteiligten Ebenen. **Orte einblenden** aktiviert wieder die Ortswahl auf der Karte. Schließe die Karte, um den Weg fortzusetzen. Oben siehst du Fortschritt, Reststrecke und geschätzte Restzeit in Minuten und Sekunden. **Umschalt** verdreifacht das Tempo und passt die Restzeit an. **Esc** oder eine Bewegungstaste gibt dir auf einem Fußweg die Kontrolle zurück. Im Flugmodus zuerst mit **F** auf einer freien Fläche landen. **Orte** und **Rundgänge** behalten den direkten Kamerasprung.
 
 * Zum selbstständigen Erkunden im Querschiff neben dem Ost- oder Westportal an den [Aufzug](docs/lift.jpg) treten und **E** drücken. Alternativ direkt vor den Türen bei `/#turm` oder `/#westturm` starten.
 * Die [Kabine](docs/kabine.jpg) fährt im Modell 60 m nach oben. Die Fahrt dauert einschließlich Ein- und Ausstieg 23 Sekunden. **Esc** pausiert sie, **E** setzt sie fort.
@@ -98,13 +122,35 @@ Für den Direkteinstieg im Morgenlicht den passenden Pfad auf dem lokalen Server
 
 ## Neue Orte entdecken
 
-Mit **M** öffnest du **Orte**. Die Anzeige zählt 62 Ansichten in sechs Bereichen, vom Säulenwald bis zum Verbindungstunnel. Ein Häkchen kennzeichnet besuchte Ziele. **Neues entdecken** öffnet eine zufällige, noch unbekannte Ansicht. Wähle zuerst einen Bereich oder suche etwa nach „Harfenist“, um nur unter diesen Treffern zu stöbern. Der Zähler passt sich der Auswahl an und schließt Detailansichten ein.
+Mit **M** öffnest du **Orte**. Unter **In der Nähe** stehen bis zu acht Kamerastandorte derselben Kartenebene, sortiert nach räumlicher Luftlinie. Die Pfeile zeigen den Höhenunterschied. Über den Namen springst du zur Ansicht. Das Fadenkreuz dreht die Kamera zum Motiv, auch wenn eine Wand dazwischenliegt. **Nur unentdeckte Orte** filtert bereits besuchte Ansichten aus. **Neues entdecken** wählt dabei aus der angezeigten Liste. Während einer geführten Fußstrecke oder Aufzugfahrt ist die Liste ausgeblendet.
+
+Das Fernglassymbol neben der Karte oder **Y** zeigt sofort die Motive im Blickfeld. **Umschalt+Y** öffnet das Fernglas direkt beim mittigsten markierten Motiv. **Esc** führt über die Markierungen zurück zur Erkundung. Dieser Schnellzugriff zeigt auch bereits besuchte Motive. Für eine gefilterte Auswahl nutze das Ortsmenü.
+
+**Orte → In der Nähe → Motive im Bild** markiert bis zu acht Motive in Blickrichtung auf der aktuellen Ebene. Wähle eine Nummer oder nutze die Pfeiltasten. Unten stehen der Name und die räumliche Entfernung zum Motiv. **Ansicht öffnen** springt zur zugehörigen Kamera. **Esc** führt zur Liste zurück. Der Filter **Nur unentdeckte Orte** gilt auch hier. Die Markierungen zeigen Richtungen bis 130 Meter und lassen eng benachbarte Ziele aus. Das Modell trennt Innen- und Außenbereiche näherungsweise. Bauteile und Pflanzen können Motive verdecken.
+
+Das **Fernglas** neben dem gewählten Motiv zentriert die Kamera und zeigt das Detail mit **2×**, **4×** oder **8×** Vergrößerung. Standort und Tageszeit bleiben gleich. **Esc** oder der Pfeil oben links stellt den ursprünglichen Blick wieder her. Beim Wechsel zur Karte wird das Fernglas ebenfalls geschlossen.
+
+Im Fernglas wechselst du mit einem seitlichen Wisch oder durch Ziehen mit der Maus das Motiv. Spreize zwei Finger zum Vergrößern und ziehe sie zum Verkleinern zusammen. Mit **+** und **−** erreichst du dieselben Zoomstufen.
+
+Die Pfeile links und rechts vom Motivnamen oder **←** und **→** blättern bei unveränderter Vergrößerung durch die Motive des ursprünglichen Bildausschnitts. Dazu gehören auch dicht beieinanderliegende Details ohne eigenen Punkt. **Pos1** und **Ende** springen zum ersten und letzten Motiv. Beim Zurückkehren erhält das zuletzt betrachtete Motiv bevorzugt eine Markierung, sofern es noch im Bild liegt.
+
+Das Lesezeichen neben den Pfeilen speichert den aktuellen Fernglasblick unter **Orte → Meine Ansichten**. Der vorgeschlagene Name enthält Motiv und Vergrößerung. Du kannst ihn umbenennen und die Ansicht in eigene Rundgänge aufnehmen. Beim Öffnen kehrst du mit diesem Bildausschnitt in die Erkundung zurück. Beim erneuten Vergrößern sind nur Stufen verfügbar, die mindestens einen Grad vertikalen Bildwinkel lassen.
+
+Mit dem Kameraknopf oder **O** speicherst du den Fernglasblick als JPEG. Der Dateiname enthält Motiv, Vergrößerung und Uhrzeit. **X** wechselt das Format, **Umschalt+O** blendet das Drittelraster ein oder aus. Diese beiden Einstellungen gelten auch nach dem Schließen für normale Fotos. Raster, Randabdunklung und Bedienelemente erscheinen nur in der Vorschau.
+
+**Orte → Zuletzt besucht** zeigt bis zu zwölf verschiedene Ziele aus dem Ortsverzeichnis in diesem Tab. Erneut besuchte Orte rücken nach vorn. Das Bild öffnet die reguläre Ansicht des Ziels in der freien Erkundung. Für einen eigenen Kamerawinkel nutze **Blick merken**. **Liste leeren** lässt Entdeckungsstand und gespeicherte Ansichten unverändert. Bis zum nächsten Ortsbesuch ist **Rückgängig** möglich. Bei gesperrtem Sitzungsspeicher bleibt die Liste bis zum Neuladen verfügbar.
+
+Ab zwei Zielen startet **Als Rundgang starten** eine Momentaufnahme der Liste vom ältesten bis zum neuesten Besuch. Mit **N** und **P** oder den Punkten springst du durch die Stationen, ohne den Verlauf umzusortieren. An der Orgel bleibt die Kamera im Rundgang, ohne den Spielmodus zu öffnen.
+
+Die Bildvorschauen zeigen feste Kamerapositionen und Lichtstimmungen aus dem Modell. Sie laden erst beim Öffnen der jeweiligen Liste. Die Anzeige zählt 67 Ansichten in sechs Bereichen, vom Säulenwald bis zum Verbindungstunnel. Ein Häkchen kennzeichnet besuchte Ziele. **Neues entdecken** öffnet eine zufällige, noch unbekannte Ansicht. Wähle zuerst einen Bereich oder suche etwa nach „Harfenist“, um nur unter diesen Treffern zu stöbern. Der Zähler passt sich der Auswahl an und schließt Detailansichten ein.
 
 Der Fortschritt bleibt beim Neuladen im selben Tab erhalten. Wenn der Browser den Sitzungsspeicher sperrt, zählt die aktuelle Seite bis zum Neuladen weiter.
 
 ## Eigene Ansichten speichern
 
-Öffne **Orte** mit **M** und wähle **Blick merken**. Unter **Meine Ansichten** kannst du bis zu zwölf Blickwinkel sammeln. Ein Klick auf einen Eintrag stellt Kameraposition, Blickrichtung, Zoom, Flugmodus, Uhrzeit, Jahreszeit, Regen und Bauzustand wieder her. Auch die Station eines laufenden Rundgangs bleibt erhalten. So kannst du zum Beispiel dasselbe Fenster im Winter und Sommer vergleichen.
+Öffne **Orte** mit **M** und wähle **Blick merken**. Unter **Meine Ansichten** kannst du bis zu zwölf Blickwinkel sammeln. Ein Klick auf einen Eintrag stellt Kameraposition, Blickrichtung, Zoom, Flugmodus, Uhrzeit, Jahreszeit, Regen, Bauzustand, Fotoformat und Drittelraster wieder her. Auch die Station eines laufenden Rundgangs bleibt erhalten. So kannst du zum Beispiel dasselbe Fenster im Winter und Sommer vergleichen.
+
+Unter **C → Meine Ansichten** kannst du die gespeicherten Perspektiven durchblättern. Die Karte wechselt zur passenden Ebene. Der goldene Fächer zeigt die gespeicherte Blickrichtung und das Sichtfeld bei der aktuellen Bildschirmbreite. Blau markiert deinen Standort, sofern er auf der Karte liegt. Bei Ansichten außerhalb des Plans erscheint ein Hinweis. Erst **Ansicht öffnen** versetzt dich an den gespeicherten Ort.
 
 Über den Stift gibst du einer Ansicht einen Namen. **Enter** bestätigt ihn, **Esc** verwirft die Eingabe. Mit **×** entfernst du einen Eintrag. Die letzte Entfernung lässt sich direkt rückgängig machen. Die Ansichten bleiben im Browser auf diesem Gerät. Ist der Speicher gesperrt, weist die App darauf hin und behält sie bis zum Neuladen. Die Adresse verweist weiter auf den Ausgangsort der Ansicht.
 
@@ -112,7 +158,13 @@ Der Fortschritt bleibt beim Neuladen im selben Tab erhalten. Wenn der Browser de
 
 Sobald du mindestens zwei Ansichten gespeichert hast, erscheint unter **Orte** die Schaltfläche **Route planen**. Tippe die Ansichten in der gewünschten Reihenfolge an. Die Zahlen zeigen die Reihenfolge, ein erneuter Klick nimmt die Station heraus. Wähle dann **Rundgang starten**.
 
-Mit **P** und **N** oder den Pfeilen neben **Orte** wechselst du die Station. Die Striche über dem Hinweis springen direkt zu einer Ansicht. **R** stellt den gespeicherten Blick wieder her. Mit **×** erkundest du den letzten Standort frei weiter. Die Reihenfolge gilt für diesen Durchgang. Die gespeicherten Ansichten bleiben erhalten und die Adresse zeigt jeweils auf den Ausgangsort der einzelnen Ansicht.
+Mit **P** und **N** oder den Pfeilen neben **Orte** wechselst du die Station. Die Striche über dem Hinweis springen direkt zu einer Ansicht. **R** stellt den gespeicherten Blick wieder her. Mit **×** erkundest du den letzten Standort frei weiter. Die Adresse zeigt jeweils auf den Ausgangsort der einzelnen Ansicht.
+
+**Route bearbeiten** — Öffne unter **Orte → Meine Routen** den Stift neben einer Route. Ändere den Namen, verschiebe Stationen mit ↑ und ↓ oder kehre die Reihenfolge um. Mit **Ansicht hinzufügen** hängst du eine gespeicherte Ansicht an. Mit **×** entfernst du eine Station. Eine Route hat zwei bis zwölf Stationen. **Route speichern** aktualisiert das Original, **Als Kopie speichern** legt eine zweite Variante an. **Esc** verwirft den Entwurf.
+
+**Routen zwischen Geräten übertragen** — Klicke unter **Orte → Meine Routen** auf den Download-Pfeil neben einer Route. Die JSON-Datei enthält den Routennamen und alle Stationen mit ihren Bezeichnungen, Kamerawerten, Licht- und Fotoeinstellungen. Unter **Orte → Route importieren** kannst du die Datei auch in einem leeren Browser öffnen. Die Route wird lokal hinzugefügt. Bestehende Routen bleiben erhalten, identische Importe öffnen den vorhandenen Eintrag. Der Import startet keine Wiedergabe.
+
+Mit **Route speichern** kannst du bis zu zwölf Rundgänge im Browser behalten. Vergib einen Namen oder lass das Feld leer, damit Start und Ziel als Titel erscheinen. Unter **Orte → Meine Routen** startest du die Route erneut. Jede Route enthält eigene Kopien ihrer Stationen, auch wenn du später die ursprünglichen Ansichten löschst. Mit **×** entfernst du eine Route, mit **Rückgängig** holst du sie direkt zurück. Bei gesperrtem Browserspeicher bleiben die Routen bis zum Neuladen verfügbar.
 
 ## Orte finden
 
@@ -124,7 +176,7 @@ Das Suchfeld durchsucht alle Bereiche und Details in allen vier Sprachen gleichz
 
 ## Aus der Nähe
 
-Unter **Orte → Bereich → Detailansichten** stehen 33 zusätzliche Kamerapositionen zur Wahl. Mit der Maus und den Bewegungstasten lässt sich jede Position frei verlassen. Der [aktuelle Vergleich](docs/vergleich/index.html?nah#profil) zeigt sieben Bildpaare zu Gesichtern, Fassaden und Blättern. Die [vorige Serie](docs/vergleich/index.html?kunst#meer) zeigt den Stand nach dem Ausbau von Stadt, Gewändern und Baumkronen. Der [vorige Vergleich](docs/vergleich/index.html?studien#kreuz) zeigt die Überarbeitung der Figuren, des Stadtraums und der Pflanzen. Zwei weitere Vergleiche zeigen Änderungen an [Fassaden und Garten](docs/vergleich/index.html?ausbau#west) sowie an [Figuren und Stadt](docs/vergleich/index.html?details#geburt).
+Unter **Orte → Bereich → Detailansichten** stehen 40 zusätzliche Kamerapositionen zur Wahl. Mit der Maus und den Bewegungstasten lässt sich jede Position frei verlassen. Der [aktuelle Vergleich](docs/vergleich/index.html?nah#profil) zeigt sieben Bildpaare zu Gesichtern, Fassaden und Blättern. Die [vorige Serie](docs/vergleich/index.html?kunst#meer) zeigt den Stand nach dem Ausbau von Stadt, Gewändern und Baumkronen. Der [vorige Vergleich](docs/vergleich/index.html?studien#kreuz) zeigt die Überarbeitung der Figuren, des Stadtraums und der Pflanzen. Zwei weitere Vergleiche zeigen Änderungen an [Fassaden und Garten](docs/vergleich/index.html?ausbau#west) sowie an [Figuren und Stadt](docs/vergleich/index.html?details#geburt).
 
 | Motiv | Pfad | Browseraufnahme |
 | --- | --- | --- |
@@ -164,7 +216,7 @@ npm run dev
 
 Ein Linksklick in die Szene fängt den Mauszeiger ein. Beweg die Maus zum Umsehen und zoome mit dem Mausrad oder den Tasten **+** und **−**. **WASD** oder die Pfeiltasten bewegen dich relativ zur Blickrichtung. **Umschalt** beschleunigt, die **Leertaste** lässt dich springen, hoch genug für das Geländer der Chorempore. **Esc** gibt den Mauszeiger frei und zeigt die Bedienung. Auch die Menüs **C** (Stadtkarte), **M** (Orte), **G** (Rundgänge) und **B** (Fußwege) geben die Maus frei. Ein weiterer Klick ins Bild aktiviert die Ego-Ansicht erneut. Auf einem Touchscreen oder bei gesperrter Maussteuerung kannst du zum Umsehen ziehen. Mit der Tastatur geht es über **IJKL**.
 
-Oben rechts zeigt eine kleine runde Karte deinen Standort und deine Blickrichtung. **V** blendet sie aus und wieder ein.
+Oben rechts zeigt eine kleine runde Karte deinen Standort und deine Blickrichtung. Außerhalb des Kartenbereichs zeigt ein goldener Pfeil die Richtung zur Basilika relativ zu deinem Blick. Zeigt er nach oben zur blauen Markierung, schaust du in ihre Richtung. Die Entfernung ist die horizontale Luftlinie zum zentralen Turm. Mit **C → Zur Basilika blicken** richtest du den Blick direkt auf ihn, auch wenn Häuser die Sicht verdecken. **V** blendet Karte und Richtungshilfe aus und wieder ein.
 
 Über **? → Fotoformat** oder mit **X** wählst du zwischen Bildschirmformat, 16:9, 3:2, 1:1, 4:5, 9:16 und dem Panorama 21:9. Der helle Rahmen zeigt den späteren Ausschnitt. **Umschalt+O** blendet ein Drittelraster ein. Rahmen und Raster passen sich beim Drehen des Geräts an.
 
@@ -186,7 +238,12 @@ npm run build
 npm run smoke
 npm run photo-formats
 npm run discoveries
+npm run tour-shelf
+npm run itinerary
+npm run motion
+npm run map-aim
 npm run personal-tour
+npm run path-preview
 npm run bookmarks
 npm run recovery
 npm run quality
@@ -201,11 +258,13 @@ npm run organ
 npm run preview
 ```
 
-Die Browsertests erkennen Edge oder Chrome auch unter macOS automatisch. Bei Bedarf BROWSER_PATH auf die ausführbare Datei setzen. HD=1 aktiviert Full HD und zusätzliche Aufnahmen ohne Bedienung. Die Bilder liegen danach als view*.jpg im Projektordner. WALKS=1 speichert zusätzlich alle Stationen mit ihren Hinweisen. COVERS=1 erneuert die drei Menüfotos direkt aus dem Browser in public/walks. Anschließend den Build wiederholen, damit die neuen Fotos in dist liegen. Für die Veröffentlichung den Inhalt von dist über HTTP ausliefern.
+Die Browsertests erkennen Edge oder Chrome auch unter macOS automatisch. Bei Bedarf BROWSER_PATH auf die ausführbare Datei setzen. HD=1 aktiviert Full HD und zusätzliche Aufnahmen ohne Bedienung. Die Bilder liegen danach als view*.jpg im Projektordner. WALKS=1 speichert zusätzlich alle Stationen mit ihren Hinweisen. COVERS=1 erneuert die sechs Menüfotos direkt aus dem Browser in public/walks. **npm run walk-thumbnails** erzeugt die 30 Stationsbilder im WebP-Format aus dem letzten Build. Mit `TOUR=gewoelbe npm run walk-thumbnails` wird nur dieser Rundgang aktualisiert. Für alle übrigen Ortsbilder gibt es **npm run view-thumbnails** und für Einzelbilder zum Beispiel **VIEW=palme npm run view-thumbnails**. Anschließend den Build wiederholen, damit die neuen Fotos in dist liegen. Für die Veröffentlichung den Inhalt von dist über HTTP ausliefern.
 
 **npm run photo-formats** prüft die JPEG-Abmessungen und den Blickwinkel im Hoch- und Querformat sowie den Abbruch einer Panoramaaufnahme auf einem schmalen Bildschirm.
 
 **npm run discoveries** prüft Zähler und Vorschläge in Suchtreffern und Untergeschossen sowie den Fortschritt nach einem Neuladen und bei gesperrtem Sitzungsspeicher.
+
+**npm run tour-shelf** prüft den Dateidownload, Import, Duplikate, ungültige Dateien, volle Sammlungen, gespeicherte Rundgänge nach dem Löschen der Einzelansichten, den Wechsel der Sprache, konkurrierende Änderungen in einem anderen Tab und gesperrten Browserspeicher.
 
 **npm run personal-tour** prüft die Reihenfolge eigener Rundgänge, Kamera und Wetter, Untergeschosse, gespeicherte Stationen aus anderen Rundgängen sowie die Touchbedienung mit zwölf Ansichten.
 

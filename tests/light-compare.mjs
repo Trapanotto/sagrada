@@ -70,8 +70,108 @@ try {
   await key('m')
   assert.equal(await page.evaluate(() => window.draws), 0)
   assert.ok((await pose()).every((n, i) => Math.abs(n - original[i]) < 0.001))
+  // Decode each downloaded JPEG while its object URL is live. A 37% split
+  // exercises an off-centre cut and distinguishes screen from canvas pixels.
+  await page.evaluate(() => {
+    const click = HTMLAnchorElement.prototype.click
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download.endsWith('.jpg')) window.saved = { href: this.href, name: this.download }
+      else click.call(this)
+    }
+  })
+  for (const percent of [37, 0, 100, 'circle']) {
+    const circular = percent === 'circle'
+    if (circular) {
+      await page.evaluate(() => { window.draws = 0 })
+      await page.tap('#compare-lens')
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'lens-area')
+      await key('ArrowRight')
+      await key('ArrowUp')
+      await key('=')
+      assert.equal(await page.$eval('#lens-size', el => el.textContent), '24%')
+      const box = () => page.$eval('#lens-area > div', el => {
+        const r = el.getBoundingClientRect()
+        return [r.x + r.width / 2, r.y + r.height / 2, r.width].map(Math.round)
+      })
+      assert.deepEqual(await box(), [499, 288, 288])
+      await key('Home')
+      await key('-')
+      assert.deepEqual(await box(), [480, 300, 264])
+      const finger = await page.touchscreen.touchStart(480, 300)
+      await finger.move(576, 270)
+      await finger.end()
+      assert.deepEqual(await box(), [576, 270, 264])
+      await page.mouse.move(576, 270)
+      await page.mouse.wheel({ deltaY: -100 })
+      await page.waitForFunction(() => document.querySelector('#lens-size').textContent === '24%')
+      await page.mouse.wheel({ deltaY: 100 })
+      await page.waitForFunction(() => document.querySelector('#lens-size').textContent === '22%')
+      assert.equal(await page.evaluate(() => window.draws), 0)
+    }
+    await page.evaluate(value => {
+      window.saved = null
+      window.draws = 0
+      if (value === 'circle') return
+      const slider = document.querySelector('#split')
+      slider.valueAsNumber = value
+      slider.dispatchEvent(new Event('input'))
+    }, percent)
+    await page.tap('#compare-save')
+    await page.waitForFunction(() => !!window.saved, { timeout: 5000 })
+    const output = await page.evaluate(async () => {
+      const blob = await (await fetch(saved.href)).blob()
+      const image = await createImageBitmap(blob)
+      const ctx = new OffscreenCanvas(48, 24).getContext('2d')
+      const sx = image.width / 960, sy = image.height / 600
+      ctx.drawImage(image, 120 * sx, 130 * sy, 720 * sx, 320 * sy, 0, 0, 48, 24)
+      const size = [image.width, image.height]
+      image.close()
+      return { size, type: blob.type, name: saved.name, draws, pixels: Array.from(ctx.getImageData(0, 0, 48, 24).data) }
+    })
+    assert.deepEqual(output.size, await page.$eval('#comparison canvas', c => [c.width, c.height]))
+    assert.equal(output.type, 'image/jpeg')
+    assert.equal(output.name, 'sagrada-08-00-21-00-' + (circular ? 'circle-60-45-22' : percent) + '.jpg')
+    assert.equal(output.draws, percent === 100 ? 0 : 1)
+    let error = 0
+    for (let i = 0; i < day.length; i++) {
+      const x = 120 + (Math.floor(i / 4) % 48 + .5) * 15
+      const y = 130 + (Math.floor(i / (4 * 48)) + .5) * 320 / 24
+      const inReference = circular ? Math.hypot(x - 576, y - 270) < 132 : x < 960 * percent / 100
+      const expected = inReference ? day : night
+      error += Math.abs(expected[i] - output.pixels[i])
+    }
+    console.log('JPEG', percent, output.size, 'draws', output.draws, 'mean error', error / day.length)
+    assert.ok(error / day.length < diff / 3)
+  }
+  await page.click('#compare-lens')
+  assert.equal(await page.$eval('#split', s => s.value), '100')
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'split')
+  await page.evaluate(() => {
+    const encode = HTMLCanvasElement.prototype.toBlob
+    HTMLCanvasElement.prototype.toBlob = function (done) {
+      HTMLCanvasElement.prototype.toBlob = encode
+      done(null)
+    }
+  })
+  await page.click('#compare-save')
+  assert.equal(await page.$eval('#compare-status', el => el.textContent), 'Das Foto ist nicht gelungen.')
+  assert.ok(await page.$eval('#compare-save', b => !b.disabled))
+  // A delayed encoder must not download after a cancelled comparison.
+  await page.evaluate(() => {
+    window.saved = null
+    const encode = HTMLCanvasElement.prototype.toBlob
+    HTMLCanvasElement.prototype.toBlob = function (done) {
+      HTMLCanvasElement.prototype.toBlob = encode
+      window.finishExport = () => done(new Blob(['late']))
+      window.outputCanvas = this
+    }
+  })
+  await page.click('#compare-save')
   const reference = await page.$('#comparison canvas')
   await key('Escape')
+  await page.waitForSelector('#comparison:not([open])')
+  await page.evaluate(() => window.finishExport())
+  assert.deepEqual(await page.evaluate(() => [window.saved, window.outputCanvas.width, window.outputCanvas.height]), [null, 0, 0])
   assert.equal(await clock(), '08:00')
   assert.equal(await page.evaluate(() => document.activeElement.id), 'clock')
   assert.ok(await reference.evaluate((el) => !el.isConnected && !el.width && !el.height))
@@ -85,6 +185,9 @@ try {
     await open()
     assert.equal(await page.$eval('#comparison', (d) => d.ariaLabel), label)
     assert.ok(await page.$eval('#comparison canvas', (el) => el.width * el.height <= 2073600))
+    await page.tap('#compare-lens')
+    await page.tap('#lens-size')
+    assert.equal(await page.$eval('#lens-size', el => el.textContent), '28%')
     const blocked = await page.$$eval('#comparison button, #comparison select, #compare-hour', (els) => els.filter((el) => {
       const box = el.getBoundingClientRect()
       return !el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
@@ -100,12 +203,14 @@ try {
     assert.equal(await page.$('#comparison canvas'), null)
   }
   await open()
+  await page.click('#compare-lens')
   await viewport(390, 844)
   await page.waitForFunction(() => {
     const copy = document.querySelector('#comparison canvas')
     return copy && copy.width < copy.height
   })
   await ready()
+  assert.equal(await page.$eval('#lens-area > div', el => Math.round(el.getBoundingClientRect().width)), 172)
   await page.click('#compare-close')
   assert.equal(await clock(), '07:15')
   await viewport(960, 600)

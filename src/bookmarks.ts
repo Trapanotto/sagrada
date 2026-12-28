@@ -2,6 +2,7 @@ import { seasons, type Season } from './daylight'
 import type { Era } from './ground'
 import { stationTitle, tr, uiText } from './i18n'
 import { route } from './route'
+import { tourShelf } from './tourShelf'
 
 export type View = {
   link: string
@@ -19,6 +20,8 @@ export type View = {
   season: Season
   era: Era
   rain: boolean
+  format: string
+  grid: boolean
 }
 
 export type Bookmark = View & { label?: string }
@@ -41,13 +44,16 @@ function valid(v: Bookmark) {
     && v.level >= -18 && v.level <= 110 && Math.abs(v.pitch) <= Math.PI / 2
     && v.fov > 0 && v.fov < 180 && v.hour >= 7 && v.hour <= 23
     && seasons.includes(v.season) && (v.era === '2026' || v.era === 'complete')
+    && ['', '16:9', '3:2', '1:1', '4:5', '9:16', '21:9'].includes(v.format)
+    && typeof v.grid === 'boolean'
     && typeof v.fly === 'boolean' && typeof v.rain === 'boolean'
 }
 
 function read(): Bookmark[] {
   try {
     const data = JSON.parse(localStorage.getItem(key) ?? '[]')
-    if (Array.isArray(data)) return data.filter(valid).slice(0, limit)
+    // Views saved before framing was available used the full screen.
+    if (Array.isArray(data)) return data.map((v) => ({ format: '', grid: false, ...v })).filter(valid).slice(0, limit)
   } catch {}
   return []
 }
@@ -59,7 +65,7 @@ export function viewInfo(view: Bookmark) {
   const time = [Math.floor(minutes / 60), minutes % 60].map((n) => String(n).padStart(2, '0')).join(':')
   const season = { winter: u.seasonWinter, sommer: u.seasonSommer, equinox: u.seasonEquinox, rundgang: u.seasonRundgang }
   const details = [
-    time, season[view.season], Math.round(view.fov) + '°',
+    time, season[view.season], Math.round(view.fov) + '°', view.format, view.grid && u.gridToggle.split(' (')[0],
     view.rain && u.rain, view.era === 'complete' && u.eraComplete,
   ].filter(Boolean).join(' · ')
   return { place, label: view.label || place, time, details }
@@ -68,7 +74,7 @@ export function viewInfo(view: Bookmark) {
 export function bookmarks(
   capture: () => View | undefined,
   restore: (view: View) => void,
-  startTour: (views: Bookmark[]) => void,
+  startTour: (views: Bookmark[], name?: string) => void,
 ) {
   const panel = document.querySelector<HTMLElement>('#bookmarks')!
   const add = panel.querySelector<HTMLButtonElement>('#save-view')!
@@ -96,15 +102,31 @@ export function bookmarks(
     }
   }
 
+  const shelf = tourShelf({
+    valid, startTour,
+    views: () => views,
+    label: (view) => viewInfo(view).label,
+    details: (view) => viewInfo(view).details,
+    selection: () => order,
+    saved() {
+      order = undefined
+      list.hidden = true
+      render()
+    },
+  })
+
   function numberStops() {
     if (!order) return
     const u = uiText()
+    shelf.selectionChanged(order.length)
     play.disabled = order.length < 2
     play.textContent = u.startWalk + ' · ' + order.length
     for (const [index, row] of Array.from(list.children).entries()) {
       const button = row.querySelector('button')!
       const position = order.indexOf(views[index]) + 1
-      button.dataset.order = position ? String(position) : '+'
+      const next = position ? String(position) : '+'
+      if (button.dataset.order === next) continue
+      button.dataset.order = next
       button.setAttribute('aria-pressed', String(!!position))
       button.setAttribute('aria-description', position ? u.myTour + ' · ' + position : u.planTour)
     }
@@ -119,12 +141,15 @@ export function bookmarks(
   play.onclick = () => {
     if (order && order.length >= 2) startTour(order.map((view) => ({ ...view })))
   }
+  function contains(current: View) {
+    const fields = Object.keys(current) as (keyof View)[]
+    return views.some(v => fields.every(field => current[field] === v[field]))
+  }
   function render() {
     const u = uiText()
     const captured = capture()
     const current = captured && valid(captured) ? captured : undefined
-    const fields = current ? Object.keys(current) as (keyof View)[] : []
-    const exists = current && views.some((v) => fields.every((field) => current[field] === v[field]))
+    const exists = current && contains(current)
     add.disabled = !current || !!exists || views.length >= limit
     add.querySelector('span')!.textContent = exists ? u.viewSaved : u.saveView
     toggle.textContent = u.savedViews + ' · ' + views.length
@@ -134,6 +159,7 @@ export function bookmarks(
     plan.textContent = order ? u.photoCancel : u.planTour
     plan.setAttribute('aria-pressed', String(!!order))
     instructions.hidden = !order
+    shelf.planning(!!order)
     if (order) instructions.querySelector('p')!.textContent = u.chooseStops
     toggle.setAttribute('aria-expanded', String(!list.hidden))
     undo.hidden = !removed || !!order
@@ -218,12 +244,33 @@ export function bookmarks(
     list.hidden = !list.hidden
     toggle.setAttribute('aria-expanded', String(!list.hidden))
   }
+  function save(view: View, label?: string) {
+    removed = undefined
+    views.unshift(label ? { ...view, label: label.slice(0, 48) } : view)
+    persist()
+  }
+  function saveDetail(label: string) {
+    const u = uiText()
+    const view = capture()
+    if (!view || !valid(view)) return u.viewUnavailable
+    // The direct finder can open without the directory ever reading storage.
+    if (!temporary) {
+      const latest = read()
+      if (JSON.stringify(views) !== JSON.stringify(latest)) {
+        views = latest
+        rendered = ''
+      }
+    }
+    if (!contains(view)) {
+      if (views.length >= limit) return u.viewsFull
+      save(view, label)
+    }
+    return temporary ? u.temporaryViews : u.viewSaved
+  }
   add.onclick = () => {
     const view = capture()
     if (!view || !valid(view) || views.length >= limit) return
-    removed = undefined
-    views.unshift(view)
-    persist()
+    save(view)
     list.hidden = false
     render()
     toggle.focus()
@@ -237,9 +284,10 @@ export function bookmarks(
     render()
     toggle.focus()
   }
-  return () => {
+  function open() {
     // Pick up changes from other tabs on opening, but preserve unsaved views.
     order = undefined
+    shelf.open()
     if (!temporary) {
       const saved = read()
       if (JSON.stringify(saved) !== rendered) views = saved
@@ -248,4 +296,9 @@ export function bookmarks(
     removed = undefined
     render()
   }
+  return Object.assign(open, {
+    saveDetail,
+    snapshot: () => temporary ? views.slice() : read(),
+    restore,
+  })
 }

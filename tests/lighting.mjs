@@ -25,6 +25,7 @@ try {
   await page.keyboard.press('Escape')
   assert.equal(await focus(), 'clock')
   await page.keyboard.press('Enter')
+  await page.click('#sun [data-season="winter"]')
   for (const [width, height] of [[640, 320], [320, 640], [390, 844], [1120, 720]]) {
     await viewport(width, height)
     for (const lang of ['en', 'de', 'es', 'ca']) {
@@ -43,6 +44,66 @@ try {
       assert.deepEqual(blocked, [], lang + ' ' + width + '×' + height + ': ' + blocked.join(', '))
     }
   }
+  await page.select('#lang', 'de')
+  const details = '#facade-light'
+  const profile = details + ' button'
+  const readings = () => page.$$eval(profile + ' b', els => els.map(el => el.textContent))
+  assert.equal(await page.$(profile), null)
+  await page.click(details + ' summary')
+  await page.waitForSelector(profile, { visible: true })
+  assert.deepEqual(await readings(), ['08:00', '08:45', '16:15', '16:45'])
+  await page.focus(profile + ':last-child')
+  await page.keyboard.press('Enter')
+  assert.equal(await page.$eval('time', el => el.textContent), '16:45')
+  const address = page.url()
+  await page.click('#sun [data-season="sommer"]')
+  assert.deepEqual(await readings(), ['07:00', '08:45', '16:15', '19:30'])
+  await page.tap(profile + ':last-child')
+  assert.equal(await page.$eval('time', el => el.textContent), '19:30')
+  assert.equal(page.url(), address)
+  const names = new Set()
+  for (const [w, h, lang] of [[1120,720,'de'],[640,320,'es'],[320,640,'ca'],[390,844,'en']]) {
+    await viewport(w, h)
+    await page.select('#lang', lang)
+    names.add(await page.$eval(details + ' summary', el => el.textContent))
+    await page.$eval(details, el => el.scrollIntoView({block:'nearest'}))
+    assert.ok(await page.$eval('#sun', el => el.scrollWidth <= el.clientWidth), lang)
+    assert.ok(await page.$$eval('#facade-light canvas', strips => strips.length === 4 && strips.every(c => {
+      const ctx = c.getContext('2d')
+      return ctx.getImageData(505, 10, 1, 1).data[0] === 255 && ctx.getImageData(645, 10, 1, 1).data[0] === 20
+    })))
+    assert.ok(await page.$$eval('#facade-light button', buttons => buttons.every(b => {
+      const rect = b.getBoundingClientRect()
+      return b.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+    })), lang)
+  }
+  assert.equal(names.size, 4)
+  await viewport(1120,720)
+  await page.select('#lang', 'de')
+  await page.click(details + ' summary')
+  await page.click('#sun [data-season="winter"]')
+  const chart = await page.$eval('#solar-arc', el => {
+    const box = el.getBoundingClientRect()
+    return { left: box.left, y: box.top + box.height / 2, width: box.width }
+  })
+  const x = hour => chart.left + chart.width * (16 + 38 * (hour - 7)) / 640
+  const read = () => page.$$eval('#solar-info span', labels => labels.map(el => el.textContent))
+  await page.touchscreen.tap(x(12.5), chart.y)
+  assert.equal(await page.$eval('time', el => el.textContent), '12:30')
+  assert.equal((await read())[0], 'Sonnenhöhe 25°')
+  assert.equal((await read())[1], 'Untergang 17:00')
+  await page.click('#sun [data-season="sommer"]')
+  assert.equal((await read())[0], 'Sonnenhöhe 72°')
+  assert.match((await read())[1], /^Untergang 20:/)
+  await page.mouse.move(x(12.5), chart.y)
+  await page.mouse.down()
+  await page.mouse.move(x(21), chart.y, { steps: 4 })
+  await page.mouse.up()
+  assert.equal(await page.$eval('time', el => el.textContent), '21:00')
+  assert.equal((await read())[0], 'Sonne unter dem Horizont')
+  await page.click('#sun [data-season="rundgang"]')
+  assert.equal((await read())[1], '')
+  await page.click('#sun [data-hour="7.5"]')
   // A light update should not cause dozens of identical screen-reader announcements.
   const stats = await page.evaluate(async () => {
     const time = document.querySelector('#clock time')

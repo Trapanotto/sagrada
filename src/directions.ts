@@ -50,6 +50,21 @@ export const destinations: Destination[] = [
   { name: 'Plaça de Gaudí', index: 8, point: [95.6, -63.4], height: 0 },
 ]
 export type Leg = { x: number; z: number; h: number; kind: 'walk' | 'steps' | 'lift' }
+export const walkingSpeed = { walk: 2.32, steps: 1.58 }
+
+export function journeyStats([x, z]: Point, h: number, legs: Leg[]) {
+  let metres = 0, seconds = 0
+  for (const leg of legs) {
+    const length = Math.hypot(leg.x - x, leg.z - z, leg.h - h)
+    metres += length
+    seconds += leg.kind === 'lift' ? rideTime : length / walkingSpeed[leg.kind]
+    x = leg.x
+    z = leg.z
+    h = leg.h
+  }
+  return { metres, seconds }
+}
+
 export function journey(start: Point, h: number, dest: Destination, bounds: Ground): Leg[] | null {
   if (h < 0 || dest.height < 0) return undergroundRoute(start, h, dest, (p, y, d) => journey(p, y, d, bounds))
   const legs: Leg[] = []

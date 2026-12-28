@@ -94,6 +94,40 @@ export function sunDirection(hour: number, season: Season = 'rundgang') {
   return new T.Vector3(x, r * Math.cos(a), r * Math.sin(a))
 }
 
+// The renderer raises low rays and later switches to the moon. The diagram
+// needs the underlying solar altitude, not the direction of that night light.
+export function solarAltitude(hour: number, season: Season): number | null {
+  if (season === 'rundgang') {
+    return hour < 19 ? Math.asin(sunDirection(hour).y) * 180 / Math.PI : null
+  }
+  const { alt } = solarParams(hour, season)
+  return alt >= 0 ? alt * 180 / Math.PI : null
+}
+
+export function solarWindow(season: Season) {
+  if (season === 'rundgang') return { sunrise: null, sunset: 19 }
+  const { sunrise, sunset } = solarParams(12.5, season)
+  return { sunrise, sunset }
+}
+
+/** Direct light on vertical model planes, sampled at the clock's quarter hours.
+ * Ignore occlusion and never count the night renderer's moon as sunlight. */
+export function facadeLight(season: Season) {
+  const rows = [7, 6, 5, 4].map(station => ({ station, samples: [] as number[], peak: -1 }))
+  for (let quarter = 0; quarter <= 64; quarter++) {
+    const hour = 7 + quarter / 4
+    const { x, z } = sunDirection(hour, season)
+    const power = solarAltitude(hour, season) === null ? 0 : nightfall(hour, season)[1]
+    const facing = [x, z, -x, -z]
+    rows.forEach((row, i) => {
+      const light = Math.max(0, facing[i] * power)
+      row.samples.push(light)
+      if (light > (row.samples[row.peak] ?? 1e-8)) row.peak = quarter
+    })
+  }
+  return rows
+}
+
 export const windowGLSL = `
 uniform vec3 toSun;
 // The six side windows face along X. PlaneGeometry's U decreases towards +Z.

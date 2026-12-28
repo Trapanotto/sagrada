@@ -79,6 +79,11 @@ export const studies: Record<string, [number, Station, number, number]> = {
   '#nacht': [7, ['Geburtsfassade bei Nacht', [108, 1.67, -60], [10, 40, -60]], 62, 21],
   '#lichter': [11, ['Lichter der Stadt', [146, 155, -173], [0, 71, -36]], 55, 21.5],
   '#paternoster': [6, ['Pater-Noster-Portal', [0, 2.6, 12.2], [0, 5.8, 1.0]], 62, 12.25],
+  '#kapitell': [0, ['Verzweigtes Kapitell', [2.5, 16.4, -24.1], [7.5, 18.6, -30]], 54, 8.5],
+  '#obergaden': [1, ['Fenster im Obergaden', [5, 37.5, -26.25], [7.5, 38.25, -26.25]], 83, 9.25],
+  '#faecher': [0, ['Fächergewölbe', [0, 30.8, -22.5], [0, 44.7, -22.6]], 78, 14.5],
+  '#vierungsblick': [2, ['Über der Vierung', [0, 41, -59], [0, 1, -64]], 72, 16.5],
+  '#baldachin': [3, ['Lampen am Baldachin', [3.6, 6.35, -68.3], [0, 6.6, -72]], 54, 11.25],
   '#credo': [6, ['Credo-Giebel der Glorie', [3.2, 15.5, 36], [0, 41, 3]], 54, 15.5],
 }
 export function free(x: number, z: number, world: Ground) {

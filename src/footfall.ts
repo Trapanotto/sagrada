@@ -76,7 +76,17 @@ export class Gait {
     if (this.weight < 0.003) this.weight = 0
     return active || settling
   }
-  draw(camera: PerspectiveCamera, draw: () => void) {
+  draw(camera: PerspectiveCamera, draw: () => void, steady = false) {
+    if (steady) {
+      const y = camera.position.y
+      camera.position.y += this.height
+      try {
+        draw()
+      } finally {
+        camera.position.y = y
+      }
+      return
+    }
     if (!this.weight && !this.airborne && !this.knees) return draw()
     const { position: p, rotation: r } = camera
     const { x, y, z } = p

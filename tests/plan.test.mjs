@@ -43,7 +43,9 @@ const { approach } = await load('approach')
 const { behindPortal } = await load('engine/visibility')
 const { readField } = await load('engine/indirect')
 const { stairTrack, liftX, liftZ, towerHeight, stairX, stairZ, onBridge } = await load('ascent')
-const { journey, destinations, cityDestinations, ride, rideTime } = await load('directions')
+const { walkProgress } = await load('walkProgress')
+const { Escort } = await load('escort')
+const { journey, journeyStats, destinations, cityDestinations, ride, rideTime } = await load('directions')
 const { horizon } = await load('horizon')
 const { lowerGoals, belowFree, lowerLanding, shafts } = await load('below')
 const { elevation, surface, coast } = await load('land')
@@ -354,10 +356,16 @@ test('Erhöhte Wege erlauben kein Durchqueren des Geländers', () => {
   assert.equal(upperStep(29, -60, 60), null)
 })
 
-test('Drei Rundgänge erschließen jeden Ort der Basilika', () => {
-  assert.equal(walks.length, 3)
+test('Sechs Rundgänge erschließen die Basilika, den Untergrund und die Fassadenskulpturen', () => {
+  assert.equal(walks.length, 6)
   const stops = walks.flatMap((w) => w.stops)
-  const visited = new Set(walks.flatMap((w) => w.stops.map((s) => s.place)))
+  const visited = new Set(stops.map((s) => s.place).filter(Number.isInteger))
+  const links = stops.map((s) => s.place).filter((place) => typeof place === 'string')
+  const below = links.filter(hash => !studies[hash])
+  assert.deepEqual(links.filter(hash => studies[hash]), ['#madonna', '#kind', '#harfe', '#mantel', '#kreuzweg',
+    '#kapitell', '#obergaden', '#faecher', '#vierungsblick', '#baldachin'])
+  assert.deepEqual(below, ['#krypta', '#gaudi', '#museum', '#modell', '#werkstatt'])
+  for (const hash of below) assert.ok(lowerGoals.some((d) => d.street === hash && d.height === -10))
   // The view over the city is left to those who find it.
   assert.deepEqual([...visited].sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14])
   for (const w of walks) {
@@ -1178,4 +1186,93 @@ test('Vollendete Glorienfassade hat vier Türme, gültige Netze und offenen Zuga
   } finally {
     model.bounds.setEra('2026')
   }
+})
+
+test('Walking preview uses 3D stair lengths and a fixed lift cycle', () => {
+  assert.deepEqual(journeyStats([0, 0], 0, []), { metres: 0, seconds: 0 })
+  const stats = journeyStats([0, 0], -3, [
+    { x: 23.2, z: 0, h: -3, kind: 'walk' },
+    { x: 23.2, z: 4, h: 0, kind: 'steps' },
+    { x: 23.2, z: 4, h: 60, kind: 'lift' },
+  ])
+  assert.equal(stats.metres, 88.2)
+  assert.ok(Math.abs(stats.seconds - (10 + 5 / 1.58 + rideTime)) < 1e-8)
+})
+
+test('Walking progress tracks stairs, acceleration, cabin doors and pauses', () => {
+  const camera = new T.PerspectiveCamera()
+  camera.position.set(liftX, 1.67, liftZ - 2.15)
+  const origin = { x: liftX, z: liftZ - 2.15, h: 0 }
+  const legs = [
+    { ...origin, h: 60, kind: 'lift' },
+    { ...origin, h: 60, z: origin.z + 23.2, kind: 'walk' },
+    { ...origin, h: 57, z: origin.z + 27.2, kind: 'steps' },
+  ]
+  const escort = new Escort(legs, () => {}, origin)
+  let height = 0
+  const advance = (seconds, fast = false) => {
+    height = escort.advance(camera, height, seconds, fast, true)
+  }
+  advance(1)
+  assert.equal(escort.remaining.metres, 88.2)
+  advance(10)
+  assert.ok(Math.abs(escort.remaining.metres - (88.2 - height)) < 1e-8)
+  const paused = { ...escort.remaining }
+  escort.paused = true
+  advance(4)
+  assert.deepEqual(escort.remaining, paused)
+  escort.paused = false
+  advance(12)
+  assert.equal(escort.riding, false)
+  advance(3, true)
+  const split = escort.mapRoute(camera.position.x, camera.position.z, height)
+  assert.deepEqual(split.past.slice(0, -1), [origin, legs[0]])
+  assert.deepEqual(split.ahead.slice(1), legs.slice(1))
+  assert.deepEqual(split.past.at(-1), split.ahead[0])
+  assert.ok(Math.abs(split.ahead[0].z - origin.z - 9 * 2.32) < 1e-8)
+  assert.ok(Math.abs(escort.remaining.seconds - (1 + 5 / 1.58)) < 1e-8)
+  advance(10)
+  assert.ok(escort.done)
+  assert.ok(Math.abs(escort.remaining.metres) < 1e-8)
+  assert.ok(Math.abs(escort.remaining.seconds) < 1e-8)
+})
+
+test('Tour progress skips visited stops for every partial selection and keeps shared viewpoints separate', () => {
+  for (const walk of walks) {
+    const total = walk.stops.length
+    for (let mask = 1; mask < 1 << total; mask++) {
+      for (let last = 0; last < total; last++) {
+        if (!(mask & (1 << last))) continue
+        const progress = walkProgress()
+        const expected = walk.stops.map((_, i) => !!(mask & (1 << i)))
+        expected.forEach((seen, i) => { if (seen) progress.record(walk, i) })
+        progress.record(walk, last)
+        const { count, visited, next } = progress.summary(walk)
+        assert.deepEqual(visited, expected)
+        assert.equal(count, expected.filter(Boolean).length)
+        const open = expected.map((_, i) => (last + i + 1) % total).find(i => !expected[i])
+        assert.equal(next, open ?? -1)
+        for (const other of walks) {
+          if (other !== walk) assert.equal(progress.summary(other).count, 0)
+        }
+      }
+    }
+  }
+})
+
+test('Die ruhige Kamera behält beim Sprung nur die tatsächliche Höhe und stellt die Position bei Fehlern wieder her', () => {
+  const gait = new Gait()
+  const camera = new T.PerspectiveCamera()
+  camera.position.set(2, 1.67, 4)
+  gait.advance(0.15, 0.05, () => {})
+  gait.hop()
+  gait.advance(0.1, 0.05, () => {})
+  assert.ok(gait.lift > 0)
+  assert.throws(() => gait.draw(camera, () => {
+    assert.deepEqual(camera.position.toArray(), [2, 1.67 + gait.lift, 4])
+    assert.equal(camera.rotation.x, 0)
+    assert.equal(camera.rotation.z, 0)
+    throw new Error('render interrupted')
+  }, true), /render interrupted/)
+  assert.deepEqual(camera.position.toArray(), [2, 1.67, 4])
 })

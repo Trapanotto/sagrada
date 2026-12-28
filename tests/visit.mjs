@@ -90,7 +90,7 @@ try {
   await page.goto(server.resolvedUrls.local[0])
   await page.waitForSelector('aside.ready,aside > button:not([hidden])', { timeout: 60000 })
   assert.equal(await page.$eval('aside', (el) => el.className), 'ready', issues.join('\n'))
-  const blocked = () => page.$$eval('canvas, main, #minimap', (els) => els.map((el) => el.inert))
+  const blocked = () => page.$$eval('body > canvas, main, #minimap', (els) => els.map((el) => el.inert))
   assert.deepEqual(await blocked(), [true, true, true])
   await page.focus('canvas')
   assert.ok(await page.$eval('#start', (el) => document.activeElement === el))
@@ -316,9 +316,20 @@ try {
       ['licht', 0],
       ['aufstieg', 13],
       ['stadt', 8],
+      ['krypta', '#krypta'],
+      ['skulptur', '#madonna'],
+      ['gewoelbe', '#vierungsblick'],
     ]) {
-      await page.click('#menu')
-      await choosePlace(i)
+      if (i === '#madonna' || i === '#vierungsblick') {
+        await page.evaluate(hash => location.hash = hash, i)
+        await page.waitForFunction(title => document.querySelector('h1').textContent === title, {},
+          i === '#madonna' ? 'Maria mit Kind' : 'Über der Vierung')
+      } else await page.click('#menu')
+      if (i === '#krypta') {
+        await page.click('#lower-areas [data-height="-10"]')
+        await page.click('#links [data-street="' + i + '"]')
+        await loose(page)
+      } else if (typeof i === 'number') await choosePlace(i)
       await page.keyboard.press('h')
       await page.evaluate(
         () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
@@ -445,18 +456,31 @@ try {
       await page.keyboard.press('g')
       await page.$$eval('#choices img', (imgs) => Promise.all(imgs.map((img) => img.decode())))
       if (i === 0) await capture('-walks')
-      await page.click('#choices button:nth-child(' + (i + 1) + ')')
+      await page.click('#choices article:nth-child(' + (i + 1) + ') button:first-child')
       assert.equal(await idle(), false)
       assert.equal(await page.$eval('#back', (b) => b.disabled), true)
     }
     const seen = new Set()
     const historyLength = await page.evaluate(() => history.length)
-    for (let i = 0; i < 3; i++) {
+    const lower = ['Krypta', 'Gaudís Grab', 'Museum', 'Hängemodell', 'Modellwerkstatt']
+    const details = ['Maria mit Kind', 'Das schlafende Kind', 'Harfe', 'Verleugnung des Petrus', 'Veronika mit dem Tuch']
+    const high = ['Verzweigtes Kapitell', 'Fenster im Obergaden', 'Fächergewölbe', 'Über der Vierung', 'Lampen am Baldachin']
+    for (let i = 0; i < 6; i++) {
       await openWalk(i)
       for (let j = 0; j < 5; j++) {
         const stop = await title()
         seen.add(stop)
-        assert.equal(new URL(page.url()).hash, '#rundgang/' + ['licht', 'aufstieg', 'stadt'][i] + '/' + (j + 1))
+        if (i === 4 || i === 5) {
+          assert.equal(stop, (i === 4 ? details : high)[j])
+          assert.ok(await page.$eval('#sculpture', el => el.hidden))
+          await page.keyboard.press('r')
+          assert.equal(await title(), stop)
+        }
+        if (i === 3) {
+          assert.equal(stop, lower[j])
+          assert.match(await page.$eval('#number', (el) => el.textContent), /Unter der Basilika/)
+        }
+        assert.equal(new URL(page.url()).hash, '#rundgang/' + ['licht', 'aufstieg', 'stadt', 'krypta', 'skulptur', 'gewoelbe'][i] + '/' + (j + 1))
         assert.equal(await page.evaluate(() => history.length), historyLength)
         assert.equal(await page.$eval('#steps button[aria-current=true]', (b) => b.title), stop)
         assert.equal(await page.$$eval('#steps button', (bs) => bs.length), 5)
@@ -517,7 +541,8 @@ try {
         }
       }
     }
-    assert.deepEqual(seen, new Set(Object.values(names)))
+    assert.equal(new URL(page.url()).hash, '#baldachin')
+    assert.deepEqual(seen, new Set([...Object.values(names), ...lower, ...details, ...high]))
     await page.click('#walks')
     await page.click('#choices button')
     const firstStep = await page.$('#steps button')
@@ -540,7 +565,7 @@ try {
     await page.click('#all-places')
     await choosePlace(0)
     assert.equal(await title(), names[0])
-    console.log('3 tours, 15 stops, light controls and free visit OK')
+    console.log('6 tours, 30 stops, light controls and free visit OK')
   }
   if (!process.env.VIEWS || process.env.VIEWS?.split(',').includes('11')) {
     await page.click('#menu')

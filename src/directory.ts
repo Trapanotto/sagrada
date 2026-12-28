@@ -1,4 +1,6 @@
-import { lowerGoals } from './below'
+import { viewImage } from './viewImage'
+import { deckAt } from './atlas'
+import { lowerGoals, sites } from './below'
 import { route, studies, beyond } from './route'
 import { destinations, type Destination } from './directions'
 import { dict, languages, onLangChange, stationTitle, tr, uiText } from './i18n'
@@ -35,10 +37,26 @@ function updateText(el: HTMLElement, value: string) {
   if (el.textContent !== value) el.textContent = value
 }
 
+function preview(button: HTMLElement, hash: string) {
+  if (button.firstElementChild instanceof HTMLImageElement) return
+  const image = new Image(360, 225)
+  image.alt = ''
+  image.className = 'view-image'
+  image.loading = 'lazy'
+  image.decoding = 'async'
+  image.onerror = () => { image.hidden = true }
+  image.src = import.meta.env.BASE_URL + viewImage(hash)
+  button.prepend(image)
+}
+
+type Origin = { x: number; y: number; z: number; level: number }
+
 export function directory(
   visit: (index: number) => void,
   openLink: (hash: string) => void,
   walk: (destination: Destination) => void,
+  face: (x: number, z: number, y: number) => void,
+  replay: (places: (number | string)[]) => void,
 ) {
   const find = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
   const search = find<HTMLInputElement>('find-place')
@@ -59,11 +77,13 @@ export function directory(
   function place(name: string, numberText: string, select: () => void, goal?: Destination) {
     const row = document.createElement('div')
     const open = button(row, name, select)
+    const caption = document.createElement('span')
     const number = document.createElement('small')
     number.textContent = numberText
     const foot = goal ? button(row, uiText().onFootShort, () => walk(goal)) : undefined
     list.append(row)
-    return { row, open, number, foot, name }
+    open.replaceChildren(number, caption)
+    return { row, open, number, caption, foot, name }
   }
   const stations = route.flatMap(([name], i) => {
     if (i === beyond) return []
@@ -89,9 +109,16 @@ export function directory(
   const details = Object.entries(studies)
     .filter(([, [i]]) => i !== beyond)
     .map(([hash, [i, [name]]]) => {
-      const el = button(find('studies'), name, () => openLink(hash))
-      return { el, hash, i, raw: name, text: searchText(name, i, true) }
+      const el = button(find('studies'), '', () => openLink(hash))
+      const caption = document.createElement('span')
+      el.append(caption)
+      return { el, caption, hash, i, raw: name, text: searchText(name, i, true) }
     })
+  function previewDetails() {
+    if (!more.open || results.hidden) return
+    for (const { el, hash } of details) if (!el.hidden) preview(el, hash)
+  }
+  more.ontoggle = previewDetails
   const tiles = areas.map((area, areaIdx) => {
     const tile = button(gallery, '', () => {
       show(areaIdx)
@@ -108,9 +135,11 @@ export function directory(
   })
   const areaOf = (index: number) => areas.findIndex((area) => area.places.includes(index))
   const entries = [
-    ...stations.map((s) => ({ el: s.open, row: s.row, hash: '#ort/' + (s.i + 1), name: s.name, area: areaOf(s.i) })),
-    ...underground.map((s) => ({ el: s.open, row: s.row, hash: s.hash, name: s.name, area: s.height })),
-    ...details.map((s) => ({ el: s.el, row: s.el, hash: s.hash, name: s.raw, area: areaOf(s.i) })),
+    ...stations.map((s) => ({ el: s.open, row: s.row, place: s.i, hash: '#ort/' + (s.i + 1), name: s.name, area: areaOf(s.i), deck: 0, eye: route[s.i][1], target: route[s.i][2] })),
+    ...underground.map((s) => ({ el: s.open, row: s.row, place: s.hash, hash: s.hash, name: s.name, area: s.height,
+      deck: s.height, eye: [sites[s.hash][2][0], s.height + 1.67, sites[s.hash][2][1]], target: sites[s.hash][3] })),
+    ...details.map((s) => ({ el: s.el, row: s.el, place: s.hash, hash: s.hash, name: s.raw, area: areaOf(s.i),
+      deck: 0, eye: studies[s.hash][1][1], target: studies[s.hash][1][2] })),
   ]
   const destinationsByName = new Map(entries.map(({ name, hash }) => [name, hash]))
   destinationsByName.set('Orgel', '#orgel')
@@ -122,15 +151,36 @@ export function directory(
     parent.append(badge)
     return { badge, group: entries.filter((s) => s.area === area) }
   })
+  const recentKey = 'sagrada.recent.v1'
+  const byHash = new Map(entries.map(entry => [entry.hash, entry]))
+  const limit = 12
+  let recent: string[] = []
+  let cleared: string[] | undefined
+  try {
+    const data: unknown = JSON.parse(sessionStorage.getItem(recentKey) ?? '[]')
+    if (Array.isArray(data)) recent = [...new Set(data.filter(hash => byHash.has(hash)))].slice(0, limit)
+  } catch { /* Only catalogue entries can be restored. */ }
+  function saveRecent() {
+    try {
+      if (recent.length) sessionStorage.setItem(recentKey, JSON.stringify(recent))
+      else sessionStorage.removeItem(recentKey)
+    } catch { /* Keep the list available in memory. */ }
+  }
   const storageKey = 'sagrada.discoveries.v1'
   const visited = new Set<string>()
   try {
     const stored = JSON.parse(sessionStorage.getItem(storageKey) ?? '[]')
     if (Array.isArray(stored)) for (const { hash } of entries) if (stored.includes(hash)) visited.add(hash)
   } catch { /* Storage may be unavailable. Keep tracking in this document. */ }
-  function discover(name: string) {
+  function discover(name: string, recordRecent = true) {
     const hash = destinationsByName.get(name)
-    if (!hash || visited.has(hash)) return
+    if (!hash) return
+    if (recordRecent && recent[0] !== hash) {
+      cleared = undefined
+      recent = [hash, ...recent.filter(item => item !== hash)].slice(0, limit)
+      saveRecent()
+    }
+    if (visited.has(hash)) return
     visited.add(hash)
     try {
       sessionStorage.setItem(storageKey, JSON.stringify([...visited]))
@@ -143,7 +193,6 @@ export function directory(
   let unseen: HTMLButtonElement[] = []
   surprise.onclick = () => unseen[Math.floor(Math.random() * unseen.length)]?.click()
   function progress(home: boolean) {
-    const u = uiText()
     unseen = []
     let total = 0
     for (const { el, row, hash } of entries) {
@@ -152,7 +201,10 @@ export function directory(
       if (!visited.has(hash)) unseen.push(el)
     }
     hide(panel, !total)
-    if (!total) return
+    if (total) updateProgress(total)
+  }
+  function updateProgress(total: number) {
+    const u = uiText()
     const count = total - unseen.length
     updateText(counter, u.discovered + ' · ' + count + ' / ' + total)
     if (meter.max !== total) meter.max = total
@@ -179,11 +231,128 @@ export function directory(
       if (el.ariaDescription !== u.discovered) el.ariaDescription = u.discovered
     }
   }
+  const recentToggle = find('recent-toggle')
+  const recentPanel = find('recent-panel')
+  const recentList = find('recent-list')
+  const recentClear = find('recent-clear')
+  const recentPlay = find('recent-play')
+  recentPlay.onclick = () => {
+    if (recent.length < 2) return
+    replay(recent.map(hash => byHash.get(hash)!.place).reverse())
+  }
+  let recentOpen = false
+  function renderRecent() {
+    const u = uiText()
+    hide(recentPlay, recent.length < 2)
+    updateText(recentPlay, u.replayRecent)
+    const info = recent.length ? u.recentInfo : u.recentEmpty
+    updateText(find('recent-info'), info)
+    updateText(recentClear, cleared ? u.undoView : u.recentClear)
+    updateText(status, recent.length ? u.recentPlaces + ' · ' + recent.length : info)
+    recentList.replaceChildren(...recent.map(hash => {
+      const { el } = byHash.get(hash)!
+      const jump = document.createElement('button')
+      jump.onclick = () => el.click()
+      jump.dataset.hash = hash
+      preview(jump, hash)
+      const label = document.createElement('span')
+      label.textContent = el.title || el.textContent
+      jump.append(label)
+      if (el.ariaCurrent === 'true') jump.ariaCurrent = 'location'
+      return jump
+    }))
+  }
+  recentClear.onclick = () => {
+    if (cleared) {
+      recent = cleared
+      cleared = undefined
+    } else {
+      cleared = recent
+      recent = []
+    }
+    saveRecent()
+    renderRecent()
+  }
+  recentToggle.onclick = () => {
+    recentOpen = !recentOpen
+    nearOpen = false
+    show()
+  }
+  const nearToggle = find('near-toggle')
+  const nearPanel = find('near-panel')
+  const nearList = find('near-list')
+  const onlyUnseen = find<HTMLInputElement>('near-unseen')
+  let origin: Origin | undefined
+  let nearOpen = false
+
+  // Rank camera positions in 3D, but aim at the actual subject. Stairs
+  // between the two underground floors follow the same split as the atlas.
+  function renderNearby(from: Origin) {
+    const u = uiText()
+    const deck = deckAt(from.level)
+    const ranked = entries.flatMap(({ hash, el, deck: floor, eye, target }) => {
+      if (floor !== deck) return []
+      const [x, y, z] = eye
+      const delta = y - from.y
+      const distance = Math.hypot(x - from.x, delta, z - from.z)
+      if (distance < .05) return []
+      const label = el.title || el.textContent!
+      return [{ hash, el, distance, delta, target, label }]
+    }).sort((a, b) => a.distance - b.distance)
+    const candidates = (onlyUnseen.checked ? ranked.filter(c => !visited.has(c.hash)) : ranked).slice(0, 8)
+    unseen = candidates.filter(c => !visited.has(c.hash)).map(c => c.el)
+    updateProgress(candidates.length || ranked.length)
+    const metres = new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 1 })
+    updateText(find('near-hint'), candidates.length ? u.nearHint : u.allSeen)
+    nearList.replaceChildren(...candidates.map(({ hash, el, distance, delta, target, label }) => {
+      const row = document.createElement('div')
+      const jump = button(row, '', () => el.click())
+      jump.dataset.hash = hash
+      const title = document.createElement('strong')
+      title.textContent = label
+      const info = document.createElement('span')
+      info.textContent = metres.format(distance) + ' m'
+      if (Math.abs(delta) >= 1) info.textContent += (delta > 0 ? ' · ↑ ' : ' · ↓ ') + metres.format(Math.abs(delta)) + ' m'
+      jump.append(title, info)
+      preview(jump, hash)
+      if (visited.has(hash)) {
+        jump.classList.add('visited')
+        jump.ariaDescription = u.discovered
+      }
+      const [x, y, z] = target
+      const aim = button(row, '', () => face(x, z, y))
+      aim.title = u.aimView + ' · ' + label
+      aim.setAttribute('aria-label', aim.title)
+      aim.disabled = Math.hypot(x - from.x, y - from.y, z - from.z) < .01
+      aim.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 1v7m0 8v7M1 12h7m8 0h7"/></svg>'
+      return row
+    }))
+    updateText(status, u.nearby + ' · ' + candidates.length)
+  }
+  nearToggle.onclick = () => {
+    recentOpen = false
+    nearOpen = !nearOpen
+    show()
+  }
+  onlyUnseen.onchange = () => { if (origin && nearOpen) renderNearby(origin) }
+  nearList.onkeydown = e => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+    const buttons = [...nearList.querySelectorAll<HTMLButtonElement>('button[data-hash]')]
+    const index = buttons.indexOf(e.target as HTMLButtonElement)
+    if (index < 0) return
+    e.preventDefault()
+    buttons[index + (e.key === 'ArrowDown' ? 1 : -1)]?.focus()
+  }
   let canWalk = true
   let activeArea: number | undefined
   function refreshLabels() {
     const d = dict()
     const u = d.ui
+    updateText(recentToggle, u.recentPlaces)
+    recentList.setAttribute('aria-label', u.recentPlaces)
+    updateText(nearToggle, u.nearby)
+    updateText(nearPanel.querySelector('label span')!, u.onlyUnseen)
+    nearList.setAttribute('aria-label', u.nearby)
     tiles.forEach((label, idx) => (label.textContent = d.areas[idx].title))
     for (const { el, height } of levels) {
       const depth = document.createElement('span')
@@ -192,14 +361,14 @@ export function directory(
     }
     for (const s of [...stations, ...underground]) {
       const label = 'i' in s ? stationTitle(s.i) : tr(s.name)
-      s.open.replaceChildren(s.number, label)
+      s.caption.textContent = label
       s.open.title = label
       if (s.foot) {
         s.foot.textContent = u.onFootShort
         s.foot.setAttribute('aria-label', u.onFootShort + ' · ' + label)
       }
     }
-    details.forEach((entry) => (entry.el.textContent = tr(entry.raw)))
+    details.forEach((entry) => (entry.caption.textContent = tr(entry.raw)))
     labelVisits()
     show(activeArea)
   }
@@ -208,12 +377,23 @@ export function directory(
     const area = areaIdx !== undefined ? areas[areaIdx] : undefined
     const query = normalize(search.value).trim()
     const home = areaIdx === undefined && !query
-    hide(find('bookmarks'), !home)
-    hide(floors, !home)
-    hide(gallery, !home)
+    if (!home) recentOpen = false
+    if (!home || !origin) nearOpen = false
+    hide(recentToggle, !home || (!recent.length && !cleared))
+    hide(recentPanel, !recentOpen)
+    hide(surprise, recentOpen)
+    if (recentToggle.ariaExpanded !== String(recentOpen)) recentToggle.ariaExpanded = String(recentOpen)
+    hide(nearToggle, !home || !origin)
+    hide(nearPanel, !nearOpen)
+    if (nearToggle.ariaExpanded !== String(nearOpen)) nearToggle.ariaExpanded = String(nearOpen)
+    hide(find('bookmarks'), !home || nearOpen || recentOpen)
+    hide(floors, !home || nearOpen || recentOpen)
+    hide(gallery, !home || nearOpen || recentOpen)
     hide(results, home)
     if (home) {
+      if (nearOpen && origin) return renderNearby(origin)
       progress(true)
+      if (recentOpen) return renderRecent()
       return updateText(status, '')
     }
     const d = dict()
@@ -223,14 +403,20 @@ export function directory(
       areaIdx === undefined ? contains(text) : !!area?.places.includes(i)
     let count = 0,
       closeups = 0
-    for (const { row, foot, i, text } of stations) {
+    for (const { row, open, foot, i, text } of stations) {
       hide(row, !matches(i, text))
-      if (!row.hidden) count++
+      if (!row.hidden) {
+        count++
+        preview(open, '#ort/' + (i + 1))
+      }
       if (foot) hide(foot, !canWalk)
     }
-    for (const { row, height, foot, text } of underground) {
+    for (const { row, open, hash, height, foot, text } of underground) {
       hide(row, areaIdx !== undefined ? areaIdx !== height : !contains(text))
-      if (!row.hidden) count++
+      if (!row.hidden) {
+        count++
+        preview(open, hash)
+      }
       if (foot) hide(foot, !canWalk)
     }
     for (const { el, i, text } of details) {
@@ -242,6 +428,7 @@ export function directory(
     hide(more, !closeups)
     const expanded = Boolean(query && closeups)
     if (more.open !== expanded) more.open = expanded
+    if (expanded) previewDetails()
     updateText(find('detail-count'), String(closeups))
     const total = count + closeups
     const heading = areaIdx !== undefined
@@ -296,7 +483,9 @@ export function directory(
   onLangChange(refreshLabels)
   refreshLabels()
   let active: HTMLButtonElement | undefined
-  function open(title: string, walking: boolean) {
+  function open(title: string, walking: boolean, position?: Origin) {
+    origin = position
+    recentOpen = nearOpen = false
     labelVisits()
     canWalk = walking
     const hash = destinationsByName.get(title)
@@ -308,5 +497,9 @@ export function directory(
     }
     reset()
   }
-  return { open, discover }
+  function subjects(level: number, direct: boolean) {
+    const deck = deckAt(level)
+    return entries.filter(s => s.deck === deck && (direct || !onlyUnseen.checked || !visited.has(s.hash)))
+  }
+  return { open, discover, subjects }
 }

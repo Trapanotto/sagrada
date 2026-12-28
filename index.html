@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="./src/gallery.css" />
   </head>
   <body>
+    <article id="walk-sheet"></article>
     <canvas
       inert
       tabindex="0"
@@ -15,7 +16,10 @@
     ></canvas>
     <div id="photo-frame" aria-hidden="true" hidden><div id="thirds" hidden></div></div>
     <main inert>
-      <button id="passage" hidden></button>
+      <button id="passage" aria-labelledby="passage-label" aria-describedby="remaining" hidden>
+        <span id="passage-label"></span>
+        <span id="remaining" hidden></span>
+      </button>
       <div id="arrival" hidden>
         <button id="enter" title="Durch das Mittelportal zur Vierung gehen">
           Hineingehen <span aria-hidden="true">↑</span>
@@ -36,7 +40,18 @@
         </div>
       </div>
       <div id="observation" hidden>
-        <div id="steps" role="toolbar"></div>
+        <div class="tour-controls">
+          <div id="steps" role="toolbar"></div>
+          <button id="auto-tour" hidden aria-pressed="false">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <path class="play" d="M12 9L23 16L12 23Z" fill="currentColor"/>
+              <g class="pause"><path d="M13 10V22M19 10V22" stroke-width="3"/><circle cx="16" cy="16" r="14" pathLength="15" stroke-dasharray="15" transform="rotate(-90 16 16)"/></g>
+            </svg>
+          </button>
+          <button id="narrate" hidden aria-pressed="false" aria-keyshortcuts="U">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-4a9 9 0 0 1 18 0v4"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></svg>
+          </button>
+        </div>
         <p aria-live="polite"></p>
       </div>
       <section id="sun" hidden aria-labelledby="hour-label">
@@ -47,7 +62,11 @@
             <span></span>
           </button>
         </div>
-        <input id="hour" type="range" min="7" max="23" step=".25" value="16.5" />
+        <div id="solar-control">
+          <canvas id="solar-arc" width="640" height="128" aria-hidden="true"></canvas>
+          <input id="hour" type="range" min="7" max="23" step=".25" value="16.5" aria-describedby="solar-info" />
+          <span id="solar-info"><span></span><span></span></span>
+        </div>
         <div>
           <button data-hour="7.5">Morgen</button>
           <button data-hour="12">Mittag</button>
@@ -68,6 +87,14 @@
           <button data-era="2026" aria-pressed="true">Baustelle 2026</button>
           <button data-era="complete" aria-pressed="false">Vollendet</button>
         </div>
+        <details id="facade-light">
+          <summary></summary>
+          <p></p>
+          <div></div>
+          <span class="light-axis" aria-hidden="true">
+            <span>07</span><span>11</span><span>15</span><span>19</span><span>23</span>
+          </span>
+        </details>
       </section>
       <footer>
         <div aria-live="polite">
@@ -98,6 +125,9 @@
         <div class="tools">
           <button id="open-atlas" aria-label="Karte" title="Karte · C" aria-haspopup="dialog">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>
+          </button>
+          <button id="open-sights" aria-haspopup="dialog" aria-keyshortcuts="Y Shift+Y">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="16" r="4.5"/><circle cx="18" cy="16" r="4.5"/><path d="M2 14 6 4h4v12m4 0V4h4l4 10M10 9h4"/></svg>
           </button>
           <button id="clock" aria-labelledby="hour-label clock-value" aria-controls="sun" title="Licht ändern" aria-expanded="false">
             <svg viewBox="0 0 24 24">
@@ -137,6 +167,24 @@
           <button data-h="0">Basilika</button>
           <button data-h="-10">Krypta &amp; Museum</button>
           <button data-h="-18">Metro &amp; Kanal</button>
+          <button id="view-layer" aria-expanded="false" aria-controls="view-browser" hidden></button>
+        </div>
+        <div id="view-browser" hidden>
+          <button id="view-prev">←</button>
+          <div aria-live="polite" aria-atomic="true">
+            <strong></strong><span></span>
+            <button id="view-open"></button>
+          </div>
+          <button id="view-next">→</button>
+        </div>
+        <div id="route-summary" hidden>
+          <div><strong></strong><span></span></div>
+          <button id="route-places" aria-pressed="false" aria-controls="map-destinations"></button>
+        </div>
+        <button id="face-basilica" hidden></button>
+        <div id="map-aim" hidden>
+          <button id="aim-toggle" aria-pressed="false" aria-describedby="aim-hint"></button>
+          <span id="aim-hint"></span>
         </div>
         <div class="map-frame">
           <svg id="plan" class="plan" aria-hidden="true"></svg>
@@ -147,9 +195,59 @@
       <section id="selection" hidden>
         <small>Rundgänge &nbsp; / &nbsp; Sagrada Família</small>
         <h2 id="selection-title">Dem Licht folgen</h2>
-        <p>Drei Wege mit je fünf Stationen. Wähle dein Tempo und verändere das Licht an jedem Ort.</p>
+        <p>Sechs Wege mit je fünf Stationen. Wähle dein Tempo und verändere das Licht an jedem Ort.</p>
         <div id="choices"></div>
         <button id="all-places">Alle Orte &nbsp; →</button>
+      </section>
+      <section id="itinerary" hidden>
+        <button id="back-to-walks"></button>
+        <h2 id="itinerary-title"></h2>
+        <div class="itinerary-actions">
+          <button id="walk-map-toggle" aria-expanded="false" aria-controls="walk-map"></button>
+          <button id="print-walk"></button>
+        </div>
+        <div id="walk-layout">
+          <div id="walk-map" hidden></div>
+          <div id="itinerary-list"></div>
+        </div>
+      </section>
+      <section id="sights" hidden>
+        <button id="sight-back">← <span id="sight-title"></span></button>
+        <div id="sight-pins" role="toolbar"></div>
+        <div id="sight-optics" hidden>
+          <span id="sight-gesture" aria-hidden="true"></span>
+          <span id="sight-message" role="status" hidden></span>
+          <div id="sight-browser">
+            <button id="sight-prev" aria-keyshortcuts="ArrowLeft">←</button>
+            <span aria-live="polite" aria-atomic="true">
+              <span id="sight-count"></span>
+              <span id="sight-name"></span>
+            </span>
+            <button id="sight-next" aria-keyshortcuts="ArrowRight">→</button>
+            <button id="sight-save">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+            </button>
+          </div>
+          <div role="group">
+            <button data-scale="2">2×</button>
+            <button data-scale="4">4×</button>
+            <button data-scale="8">8×</button>
+            <button id="sight-format" aria-keyshortcuts="X"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 11V9h3m6 6h3v-2"/></svg><span></span></button>
+            <button id="sight-grid" aria-keyshortcuts="Shift+O" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="3"/><path d="M9 2v20M15 2v20M2 9h20M2 15h20"/></svg>
+            </button>
+            <button id="sight-photo" aria-keyshortcuts="O">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3Z"/><circle cx="12" cy="13" r="3.6"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="sight-info">
+          <span id="sight-caption" aria-live="polite"></span>
+          <button id="sight-zoom" aria-controls="sight-optics">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="16" r="4.5"/><circle cx="18" cy="16" r="4.5"/><path d="M2 14 6 4h4v12m4 0V4h4l4 10M10 9h4"/></svg>
+          </button>
+          <button id="sight-open"></button>
+        </div>
       </section>
       <section id="places">
         <small>Sagrada Família</small>
@@ -173,10 +271,23 @@
             <span id="discovered"></span>
             <progress id="explored" aria-labelledby="discovered"></progress>
           </div>
+          <button id="near-toggle" aria-expanded="false" aria-controls="near-panel"></button>
+          <button id="recent-toggle" aria-expanded="false" aria-controls="recent-panel"></button>
           <button id="surprise">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m16 8-3 5-5 3 3-5z"/></svg>
             <span></span>
           </button>
+        </div>
+        <div id="recent-panel" hidden>
+          <div><span id="recent-info"></span><button id="recent-clear"></button></div>
+          <button id="recent-play" aria-describedby="recent-info"></button>
+          <div id="recent-list" role="group" aria-describedby="recent-info"></div>
+        </div>
+        <div id="near-panel" hidden>
+          <label><input type="checkbox" id="near-unseen"><span></span></label>
+          <button id="sight-toggle" aria-controls="sights"></button>
+          <p id="near-hint"></p>
+          <div id="near-list" role="group" aria-describedby="near-hint"></div>
         </div>
         <div id="bookmarks">
           <div>
@@ -186,13 +297,23 @@
             </button>
             <button id="saved-toggle" aria-controls="saved-list" aria-expanded="false" hidden></button>
             <button id="plan-views" aria-controls="saved-list" aria-pressed="false" hidden></button>
+            <button id="tour-toggle" aria-controls="tour-list" aria-expanded="false" hidden></button>
+            <button id="import-tour"></button>
+            <input id="tour-file" type="file" accept=".json,application/json" hidden />
+            <button id="undo-tour" hidden></button>
             <button id="undo-view" hidden></button>
           </div>
           <p role="status"></p>
           <div id="view-plan" hidden>
             <p></p>
             <button id="play-views" disabled></button>
+            <form id="save-tour">
+              <input type="text" maxlength="48" autocomplete="off" />
+              <button type="submit" disabled></button>
+            </form>
           </div>
+          <p id="tour-status" role="status"></p>
+          <div id="tour-list" hidden></div>
           <div id="saved-list" hidden></div>
         </div>
         <div id="areas" role="group" aria-label="Bereiche"></div>
@@ -230,7 +351,18 @@
         <small>Vom aktuellen Standort</small>
         <h2 id="foot-title">Zu Fuß</h2>
         <p id="explain" aria-live="polite"></p>
+        <label id="preview-option"><input type="checkbox" id="preview-toggle" /> <span></span></label>
         <div id="targets"></div>
+        <div id="path-preview" hidden>
+          <h3 id="path-goal"></h3>
+          <p id="path-stats"></p>
+          <div id="path-decks" role="group"></div>
+          <svg class="plan" id="path-map" aria-hidden="true"></svg>
+          <div class="path-actions">
+            <button id="path-back"></button>
+            <button id="path-start" aria-describedby="path-goal path-stats"></button>
+          </div>
+        </div>
         <button id="all">Alle Orte →</button>
       </section>
       <section id="instructions">
@@ -252,6 +384,14 @@
             <option value="ca" lang="ca">Català</option>
           </select>
         </label>
+        <label id="motions"><span>Bewegung</span>
+          <select id="motion" aria-describedby="motion-help">
+            <option value="system">System</option>
+            <option value="steady">Ruhige Kamera</option>
+            <option value="reduced">Reduziert</option>
+          </select>
+        </label>
+        <p id="motion-help" aria-live="polite"></p>
         <label id="tiers"><span>Grafikstufe</span>
           <select id="tier">
             <option value="">Automatisch</option>
@@ -278,15 +418,43 @@
         <p id="map-help"></p>
       </section>
     </dialog>
+    <dialog id="tour-editor" aria-labelledby="edit-title">
+      <form>
+        <h2 id="edit-title" tabindex="-1" autofocus></h2>
+        <input type="text" maxlength="48" autocomplete="off" />
+        <div class="edit-actions">
+          <button type="button" id="reverse-tour"></button>
+          <span role="status"></span>
+        </div>
+        <ol></ol>
+        <select></select>
+        <div class="edit-actions">
+          <button id="apply-tour" type="submit"></button>
+          <button id="copy-tour" type="submit"></button>
+          <button id="cancel-tour" type="button"></button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="comparison">
       <input id="split" type="range" min="0" max="100" value="50" />
       <div class="split-line" aria-hidden="true">
         <svg viewBox="0 0 32 32"><path d="M12 10l-6 6 6 6m8-12 6 6-6 6"/></svg>
       </div>
+      <div id="lens-area" tabindex="0" role="group" hidden>
+        <div aria-hidden="true"><span>A</span></div>
+      </div>
       <div class="compare-times">
         <div><span id="reference-time"></span><small id="reference-sky"></small></div>
         <div><span id="alternate-time"></span><small id="alternate-sky"></small></div>
+        <span id="compare-status" role="status"></span>
       </div>
+      <button id="compare-save" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3Z" /><circle cx="12" cy="13" r="3.6" /></svg>
+      </button>
+      <button id="compare-lens" aria-pressed="false" aria-controls="lens-area">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg>
+      </button>
+      <button id="lens-size" hidden></button>
       <button id="compare-close">×</button>
       <div class="compare-settings">
         <div class="compare-options">

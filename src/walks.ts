@@ -2,7 +2,7 @@ export interface Walk {
   title: string
   cover: string
   description: string
-  stops: { place: number; hour: number; note: string }[]
+  stops: { place: number | `#${string}`; hour: number; note: string }[]
 }
 
 export const walks: Walk[] = [
@@ -99,6 +99,102 @@ export const walks: Walk[] = [
         place: 10,
         hour: 17.25,
         note: 'Von hier siehst du zwei Seiten zugleich. Suche die Passionsfassade und die Glorienfassade und vergleiche die Höhe ihrer Türme mit den Türmen über der Vierung.',
+      },
+    ],
+  },
+  {
+    title: 'Unter der Basilika',
+    cover: 'krypta',
+    description: 'Vom Gewölbe der Krypta über Gaudís Grab zum Hängemodell und in die Werkstatt.',
+    stops: [
+      {
+        place: '#krypta',
+        hour: 10.0,
+        note: 'Folge einer Rippe vom blauen Kreis an der Decke bis zu den Säulen. Wo findest du die Kreisform am Boden wieder?',
+      },
+      {
+        place: '#gaudi',
+        hour: 10.25,
+        note: 'Sieh auf die weißen Blumen am Grab. Folge dem rot-grünen Band im Boden und suche es auf der anderen Seite wieder.',
+      },
+      {
+        place: '#museum',
+        hour: 10.5,
+        note: 'Links stehen die Farbmuster der Fenster, rechts die hellen Formen der Fassade. Welche Farben erkennst du aus dem Kirchenschiff wieder?',
+      },
+      {
+        place: '#modell',
+        hour: 10.75,
+        note: 'Gehe ein Stück zur Seite und folge den Schnüren bis zu den Gewichten. Stell dir die hängenden Bögen auf den Kopf gedreht vor.',
+      },
+      {
+        place: '#werkstatt',
+        hour: 11.0,
+        note: 'Suche die kleinen Türme auf den Arbeitstischen. Vergleiche ihre Spitzen mit den Linien auf der blauen Zeichnung rechts.',
+      },
+    ],
+  },
+  {
+    title: 'Gesichter im Stein',
+    cover: 'skulptur',
+    description: 'Von der Geburt zur Passion. Fünf Nahansichten von Händen, Gesichtern und Gewändern.',
+    stops: [
+      {
+        place: '#madonna',
+        hour: 7.5,
+        note: 'Folge Marias Blick zum Kind. Wo tragen ihre Hände den Körper, und wo verschwindet eine Hand unter dem Stoff?',
+      },
+      {
+        place: '#kind',
+        hour: 9.25,
+        note: 'Schau auf die geschlossenen Augenlider und die leicht geöffneten Lippen. Vergleiche den Schatten unter der Nase mit den tiefen Falten im Tuch.',
+      },
+      {
+        place: '#harfe',
+        hour: 8,
+        note: 'Folge den Saiten der Harfe bis zu den Fingerspitzen. Hinter dem Instrument läuft eine lange Falte schräg über das Gewand.',
+      },
+      {
+        place: '#mantel',
+        hour: 16.5,
+        note: 'Wechsle den Blick von den Gesichtern links zu Petrus. Wie viele Bögen bildet sein Mantel unter dem gesenkten Kopf?',
+      },
+      {
+        place: '#kreuzweg',
+        hour: 16.75,
+        note: 'Suche das Gesicht auf Veronikas Tuch. Vergleiche die Strahlen um das Gesicht mit den geraden Balken des Kreuzes rechts.',
+      },
+    ],
+  },
+  {
+    title: 'Unter dem Gewölbe',
+    cover: 'gewoelbe',
+    description: 'Vom verzweigten Kapitell zu den hohen Fenstern und über die Vierung zum Baldachin.',
+    stops: [
+      {
+        place: '#kapitell',
+        hour: 8.5,
+        note: 'Suche die leuchtenden Medaillons am Kapitell. Wie teilen sich die Äste darüber auf?',
+      },
+      {
+        place: '#obergaden',
+        hour: 9.25,
+        note: 'Folge einer Schleife im runden Fenster. Wo kreuzt sie den nächsten Bogen?',
+      },
+      {
+        place: '#faecher',
+        hour: 14.5,
+        note: 'Vier Lichtpunkte bilden ein Quadrat. Folge den Rippen zu den farbigen Fenstern an den Seiten.',
+      },
+      {
+        place: '#vierungsblick',
+        hour: 16.5,
+        note: 'Schau aus 41 Metern Höhe auf den Kreis im Boden. Von welcher Seite fällt das farbige Licht ein?',
+      },
+      {
+        place: '#baldachin',
+        hour: 11.25,
+        note: 'Zwischen den Lampen hängen Trauben. Welche Formen ragen oben über den Rand des Baldachins?',
       },
     ],
   },

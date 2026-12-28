@@ -15,7 +15,7 @@ function copyRuntimeAssets(): Plugin {
     },
     closeBundle() {
       const pub = join(root, 'public')
-      for (const dir of ['bereiche', 'pack', 'walks'])
+      for (const dir of ['bereiche', 'pack', 'walks', 'views'])
         cpSync(join(pub, dir), join(out, dir), { recursive: true })
       mkdirSync(join(out, 'atelier'), { recursive: true })
       for (const name of ['indirect.sgz', 'portraits.sgz'])

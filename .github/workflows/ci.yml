@@ -44,11 +44,26 @@ jobs:
       - name: Verify discovery progress and filtered suggestions
         run: npm run discoveries
 
+      - name: Verify saved tour snapshots and storage fallback
+        run: npm run tour-shelf
+
       - name: Check personal tours across saved views and on touchscreens
         run: npm run personal-tour
 
       - name: Verify saved views, lighting and storage fallback
         run: npm run bookmarks
+
+      - name: Check tour images, stop selection and keyboard navigation
+        run: npm run itinerary
+
+      - name: Check motion preferences and idle rendering
+        run: npm run motion
+
+      - name: Verify map aiming, zoom and camera position
+        run: npm run map-aim
+
+      - name: Walking route preview
+        run: npm run path-preview
 
       - name: Check touch flight and accessible controls
         run: npm run touch

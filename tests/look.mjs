@@ -81,7 +81,9 @@ export async function checkMouseLook(page) {
   assert.match(await page.$eval('#tip .for-mouse', (el) => el.textContent), /Click/)
   await page.focus('#guide')
   await page.keyboard.press('Enter')
-  assert.equal(await page.$$eval('#instructions dd', (entries) => entries.length), 23)
+  assert.equal(await page.$$eval('#instructions dd', (entries) => entries.length), 25)
+  assert.ok(await page.$$eval('#instructions dt', terms =>
+    terms.some(term => term.textContent === 'Read tour aloud' && term.nextElementSibling.textContent === 'U')))
   assert.match(await page.$eval('#map-help', (el) => el.textContent), /On the map/)
   await page.select('#lang', 'de')
   assert.match(await page.$eval('#map-help', (el) => el.textContent), /Wähle auf der Karte/)
