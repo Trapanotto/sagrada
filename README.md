@@ -20,7 +20,7 @@ Schon während des Ladens kannst du den **Startort** ändern. Ohne Auswahl begin
 
 [Durch die Tür](docs/eingang.jpg) · [Querschiff](docs/querschiff.jpg) · [Ins Langhaus](docs/ankunft.jpg) · [Beurteilung und Vergleich](docs/BILDQUALITAET.md)
 
-Mit **T** oder der Lautsprechertaste den Raumklang einschalten. Die Schritte reagieren auf den tatsächlichen Weg. Der Hall wird im Durchgang stärker, die Straße tritt akustisch zurück. Ein erneuter Druck auf T schaltet den Ton aus. Unter **? → Bewegung** schaltet **Ruhige Kamera** Kopfschwingung, Bewegungsunschärfe und die automatische Blickführung am Eingang ab. **Reduziert** hält zusätzlich die Umgebung an. Geführte Wege und Sprünge bewegen die Kamera weiterhin. **System** folgt den Geräteeinstellungen. Eine systemweite Bewegungsreduktion hat immer Vorrang. Der Browser merkt sich die Wahl, wenn lokaler Speicher verfügbar ist.
+Mit **T** oder der Lautsprechertaste den Raumklang einschalten. [Stereo-Hörprobe anhören](docs/klangprobe.m4a). Schritte klingen auf dem Pflaster, dem Marmor und in der Krypta unterschiedlich. Auf nassem Pflaster hörst du zusätzlich Spritzer. Beim Betreten der Basilika treten Verkehr und Blätterrauschen zurück, die Schritte hallen im Gewölbe nach. Am Teich hörst du kleine Wellen, morgens Vogelrufe und nachts Grillen. In der vollendeten Ansicht antwortet eine tiefere Glocke. Der Browser erzeugt die Klänge lokal, auch im vollständigen Offline-Paket. Ein erneuter Druck auf T schaltet den Ton aus. Unter **? → Bewegung** schaltet **Ruhige Kamera** Kopfschwingung, Bewegungsunschärfe und die automatische Blickführung am Eingang ab. **Reduziert** hält zusätzlich die Umgebung an. Geführte Wege und Sprünge bewegen die Kamera weiterhin. **System** folgt den Geräteeinstellungen. Eine systemweite Bewegungsreduktion hat immer Vorrang. Der Browser merkt sich die Wahl, wenn lokaler Speicher verfügbar ist.
 
 Auf dem Startbildschirm und unter **?** kannst du Deutsch, Englisch, Spanisch oder Katalanisch wählen. Für einen Link in einer bestimmten Sprache ergänze vor dem Ortsnamen `?lang=de`, `?lang=en`, `?lang=es` oder `?lang=ca`. So öffnet `?lang=ca#museum` das Museum auf Katalanisch. Wenn der Browser keine Einstellungen speichern kann, bleibt die Sprachwahl beim Neuladen über die Adresse erhalten.
 
@@ -322,6 +322,7 @@ npm run touch
 npm run windows
 npm run towers
 npm run comparison
+npm run sound
 npm run organ
 npm run preview
 ```
@@ -347,6 +348,8 @@ Die Browsertests erkennen Edge oder Chrome auch unter macOS automatisch. Bei Bed
 **npm run refinement** simuliert eine beschädigte Textur und einen abgebrochenen Grafikupload. Bei einzelnen Fehlern bleiben die kleineren Texturen sichtbar, während die übrigen Details weiterladen. Nach drei aufeinanderfolgenden Fehlern endet das Nachladen.
 
 **npm run recovery** prüft die Fehleranzeige in allen vier Sprachen, fehlende und beschädigte Modelldaten, die Ersatzberechnung bei begrenzter Worker-Anzahl, den Neustart per Tastatur und die Wiederherstellung bei verlorenem WebGL-Kontext. Der Browser simuliert diese Fehler nur innerhalb des Tests.
+
+**npm run sound** prüft den Stereoausgang beim Wechsel vom Vorplatz über den Teich ins Kirchenschiff und zurück in den nächtlichen Park. Der Test misst die Lautstärke und kontrolliert, ob der Audiokontext nach dem Ausschalten pausiert.
 
 **npm run organ** setzt sich an die Orgel und prüft Tasten, Register, eigene Speicher, Wiedergabe und das Weitergehen bei laufendem Stück.
 

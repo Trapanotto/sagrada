@@ -72,9 +72,9 @@ export class Room {
     this.damping = 1 - Math.exp((-2 * Math.PI * 8450) / rate)
     this.earlyL = new Float32Array(Math.round(rate * 0.09))
     this.earlyR = new Float32Array(this.earlyL.length)
-    this.offset = [16.2, 21.4, 31.9, 37.7, 45.8, 53.3, 67.1, 74.6].map((t) => Math.round((rate * t) / 1000))
-    this.diffuseL = new Diffuser(rate, [4.07, 6.53, 11.89, 17.17])
-    this.diffuseR = new Diffuser(rate, [4.79, 8.03, 10.67, 15.37])
+    this.offset = [18.9, 24.7, 33.6, 39.2, 51.1, 58.4, 72.7, 85.6].map((t) => Math.round((rate * t) / 1000))
+    this.diffuseL = new Diffuser(rate, [3.91, 7.13, 12.83, 18.53])
+    this.diffuseR = new Diffuser(rate, [4.43, 8.71, 11.39, 16.97])
   }
   dampTail() {
     // On a timeline jump suppress recirculation for a moment. Already

@@ -61,6 +61,7 @@ const { filmPose } = await load('tourFilm')
 const { filmCaption } = await load('filmCaptions')
 const { constructionPlan } = await load('constructionPlan')
 const { milestones } = await load('buildingHistory')
+const foley = await load('foley')
 await vite.close()
 
 test('Jede Filmeinstellung hat vier kurze Untertitel und eine reproduzierbare Kamerafahrt', () => {
@@ -1384,4 +1385,30 @@ test('Die ruhige Kamera behält beim Sprung nur die tatsächliche Höhe und stel
     throw new Error('render interrupted')
   }, true), /render interrupted/)
   assert.deepEqual(camera.position.toArray(), [2, 1.67, 4])
+})
+
+test('soundscape sources have headroom, distinct surfaces and continuous loop splices', () => {
+  const { ambience, bronze, foot, splash, render, rate } = foley
+  const random = seed(92731)
+  function peak(data) {
+    let value = 0
+    for (const x of data) value = Math.max(value, Math.abs(x))
+    assert.ok(value > 0.01 && value < 1, 'unexpected sample peak ' + value)
+    return value
+  }
+  const surfaces = ['paving', 'marble', 'crypt'].map(floor => foot(seed(12), floor))
+  assert.equal(new Set(surfaces.map(peak)).size, 3)
+  for (let i = 0; i < 5; i++) peak(splash(random))
+  for (const deep of [true, false]) {
+    const bell = bronze(deep, random)
+    peak(bell)
+    assert.ok(Math.abs(bell.at(-1)) < 0.0001)
+    assert.ok(peak(bell.subarray(0, rate)) > peak(bell.subarray(rate * 2, rate * 3)))
+  }
+  for (const kind of ['leaves', 'rain', 'pond', 'avenue', 'nave']) peak(ambience(random, kind, 8))
+  const oscillator = t => Math.sin(2 * Math.PI * 73.25 * t)
+  const loop = render(1, oscillator, true)
+  assert.ok(Math.abs(loop[0] - oscillator(1)) < 1e-6)
+  assert.equal(voices(1).crickets, 1)
+  assert.equal(voices(1).chirps, 0)
 })

@@ -15,6 +15,7 @@
     "release-check": "npm run startup && npm run visit-ui && npm run accessibility && npm run offline && npm run visual",
     "preview": "vite preview",
     "organ": "node tests/play.mjs",
+    "sound": "node tests/sound.mjs",
     "towers": "node tests/towers.mjs",
     "windows": "node tests/windows.mjs",
     "photo-formats": "node tests/photo-formats.mjs",

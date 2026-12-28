@@ -49,7 +49,7 @@ export function makeBank(rate: number): Bank {
   const waveforms: Bank = {}
   const harmonics = Array.from({ length: 64 }, (_, k) =>
     Float32Array.from({ length: period }, (_, i) =>
-      Math.sin((2 * Math.PI * i * (k + 1)) / period + 0.83 * Math.sin(k * 1.31)),
+      Math.sin((2 * Math.PI * i * (k + 1)) / period + 0.56 * Math.sin(k * 1.73) + 0.19 * Math.sin(k * 0.71)),
     ),
   )
   for (const [name, { spectrum, resonance }] of Object.entries(colours)) {
@@ -61,8 +61,19 @@ export function makeBank(rate: number): Bank {
         const f = n * max
         if (f > Math.min(14500, rate * 0.46)) break
         let amp = spectrum[n - 1] ?? spectrum.at(-1)! * (spectrum.length / n) ** (resonance ? 1.38 : 2.8)
-        if (resonance) amp *= 1 + 2.2 * Math.exp(-2.8 * Math.log2((f * 0.89) / resonance) ** 2)
-        amp /= 1 + (f / (resonance ? 8100 : 5900)) ** 2
+        // Warmer flues with a singing middle, and two distinct formants
+        // for reeds. Keep the spectral shifts tied to Hz across the compass.
+        if (resonance) {
+          const centre = f / resonance
+          amp *= 0.81 + 1.92 * Math.exp(-4.1 * Math.log2(centre) ** 2)
+            + 0.61 * Math.exp(-6.5 * Math.log2(centre / 2.42) ** 2)
+        } else {
+          const strings = name === 'string' || name === 'viol' || name === 'geigen'
+          const focus = strings ? 1920 : name === 'wood' ? 510 : 940
+          amp *= 1 + (strings ? 0.61 : 0.34) * Math.exp(-1.3 * Math.log2(f / focus) ** 2)
+          if (n > 1) amp *= strings ? 1.08 : (n % 2 ? 0.91 : 0.76)
+        }
+        amp /= 1 + (f / (resonance ? 6850 : 4760)) ** 2
         energy += amp * amp
         const h = harmonics[n - 1]
         for (let i = 0; i < period; i++) wave[i] += amp * h[i]

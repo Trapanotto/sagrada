@@ -79,9 +79,9 @@ class Voice {
     this.mode = this.reed ? colours[tone].resonance! : this.pitch * (capped ? 3 : 2) * (1 + 0.085 * mouth)
     this.loss = Math.exp((-Math.PI * (this.reed ? 120 : 13 + 0.029 * this.mode)) / rate)
     this.driftRate = 1.7 + sample(id * 7) * 2.5 + sample(pipe.number * 17)
-    this.colour = (this.reed ? 9200 : 4900) * (0.82 + 0.36 * sample(id * 13))
+    this.colour = (this.reed ? 7300 : 4250) * (0.82 + 0.36 * sample(id * 13))
     this.rise = (colours[tone]?.rise || 0.003) * (0.83 + 0.34 * sample(id * 5)) * (230 / hz) ** 0.32
-    this.fall = 0.014 * (260 / hz) ** 0.4
+    this.fall = 0.023 * (260 / hz) ** 0.4
     this.flow = pipe.percussion ? 0 : (this.reed ? 1.4 : 1) * pipe.gain ** 0.65 * (diameter / 0.067) ** 0.46
     this.delay = 0.004 + sample(id * 19) * 0.006 + Math.min(0.022, 0.47 / hz)
   }
@@ -99,7 +99,7 @@ class Voice {
     const level = this.envelope * p.gain
     const delta = (level - this.amplitude) / n
     const transient = open ? Math.max(0, this.foot - this.envelope) : 0
-    const air = p.hz < 4500 ? (this.reed ? 0.047 : 0.11) * transient + 0.0048 : 0
+    const air = p.hz < 4500 ? (this.reed ? 0.037 : 0.145) * transient + 0.0031 : 0
     const bend = (pressure - 1) * (this.reed ? 0.028 : 0.069) - transient * (this.reed ? 0.012 : 0.006)
     const drift =
       0.00028 * Math.sin(this.age * this.driftRate + p.id) + 0.00013 * Math.sin(this.age * 7.1 + p.chest)
@@ -134,7 +134,7 @@ class Voice {
       mx = a * prev - b * my + drive * jet + (i === 0 ? edge : 0)
       my = b * prev + a * my
       amp += delta
-      const out = (0.34 * tone + 0.66 * body + air * noise + mx) * amp
+      const out = (0.22 * tone + 0.78 * body + air * noise + mx) * amp
       l[i] += out * this.left
       r[i] += out * this.right
       phase += step
@@ -152,16 +152,17 @@ class Voice {
   strike(l: Float32Array, r: Float32Array, n: number, tuning: number) {
     const drum = this.pipe.tone === 'drum',
       bells = this.pipe.tone === 'bells'
-    const decay = drum ? 7 : bells ? 1.45 : 2.8
+    const decay = drum ? 8.3 : bells ? 1.18 : 3.1
     // Once struck, a bell or drum coasts at its original tuning.
     const hz = (this.strikePitch ??= this.pitch * tuning)
     for (let i = 0; i < n; i++) {
       const t = Math.max(0, this.age - (n - i) / this.rate)
-      const phase = t * Math.PI * 2 * hz + (drum ? 6 * (1 - Math.exp(-32 * t)) : 0)
-      const gain = this.pipe.gain * Math.exp(-t * decay) * Math.min(1, 600 * t)
+      const phase = t * Math.PI * 2 * hz + (drum ? 8.4 * (1 - Math.exp(-41 * t)) : 0)
+      const gain = this.pipe.gain * Math.exp(-t * decay) * Math.min(1, 380 * t)
       let x =
-        Math.sin(phase) + 0.44 * Math.sin(phase * (drum ? 1.58 : bells ? 2.76 : 2.01)) * Math.exp(-2 * t)
-      if (hz * 4.13 < this.rate * 0.46) x += 0.32 * Math.sin(phase * 4.13) * Math.exp(-4 * t)
+        Math.sin(phase) + 0.39 * Math.sin(phase * (drum ? 1.51 : bells ? 2.69 : 1.995)) * Math.exp(-2.7 * t)
+      if (bells) x += 0.24 * Math.sin(phase * 1.186) * Math.exp(-0.76 * t)
+      if (hz * 3.96 < this.rate * 0.46) x += 0.25 * Math.sin(phase * 3.96) * Math.exp(-5.2 * t)
       l[i] += gain * x * this.left
       r[i] += gain * x * this.right
     }

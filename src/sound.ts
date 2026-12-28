@@ -1,3 +1,4 @@
+import { ambience, bronze, foot, rate, render, splash } from './foley'
 import { seed } from './fabric'
 import type { Era } from './ground'
 import { enclosure } from './footfall'
@@ -6,7 +7,7 @@ import { Vector3, type PerspectiveCamera } from 'three'
 
 // Original, synthesized foley. All times are seconds and positions are metres.
 function soundscape(ctx: AudioContext) {
-  const random = seed(3017),
+  const random = seed(92731),
     sr = ctx.sampleRate
   const bus = (volume: number) => {
     const g = ctx.createGain()
@@ -22,19 +23,21 @@ function soundscape(ctx: AudioContext) {
   limiter.threshold.value = -13
   limiter.ratio.value = 4
   master.connect(limiter).connect(ctx.destination)
-  const impulse = ctx.createBuffer(2, Math.round(4.8 * sr), sr)
+  const impulse = ctx.createBuffer(2, Math.round(5.7 * sr), sr)
   for (let channel = 0; channel < 2; channel++) {
     const y = impulse.getChannelData(channel)
+    const damping = 1 - Math.exp(-2 * Math.PI * 1280 / sr)
     let low = 0
-    for (let i = 0; i < y.length; i++) {
+    for (let i = Math.floor(sr * 0.052); i < y.length; i++) {
       const t = i / sr
-      low += 0.24 * (2 * random() - 1 - low)
-      if (t > 0.087) y[i] = low * Math.exp(-t * 1.58) * 0.27
+      const n = random() * 2 - 1
+      low += damping * (n - low)
+      const bloom = Math.min(1, (t - 0.052) * 8)
+      y[i] = bloom * (0.29 * low * Math.exp(-1.31 * t) + 0.055 * (n - low) * Math.exp(-2.98 * t))
     }
-    // Discrete early arrivals from the side aisles before the diffuse vault tail.
-    for (const d of [8.2, 15.3, 22.4, 29.7, 37.4, 51.3, 67.1, 82.4]) {
-      y[Math.round((d / 343 + random() * 0.006) * sr)] =
-        (random() < 0.5 ? 1 : -1) * 1.4 * Math.exp(-d * 0.029)
+    for (const d of [6.5, 11.8, 17.7, 24.3, 32.1, 43.7, 54.6, 73.8, 88.5]) {
+      y[Math.round((d / 343 + random() * 0.009) * sr)] +=
+        (random() < 0.5 ? 1 : -1) * 1.62 * Math.exp(-d * 0.026)
     }
   }
   const reverb = ctx.createConvolver()
@@ -42,11 +45,9 @@ function soundscape(ctx: AudioContext) {
   stone.connect(reverb).connect(wet).connect(master)
   stone.connect(dry).connect(master)
   outdoors.connect(master)
-  const noise = () => 2 * random() - 1
-  function buffer(seconds: number, fn: (t: number) => number) {
-    const b = ctx.createBuffer(1, Math.floor(sr * seconds), sr)
-    const x = b.getChannelData(0)
-    for (let i = 0; i < x.length; i++) x[i] = fn(i / sr)
+  function sample(data: Float32Array) {
+    const b = ctx.createBuffer(1, data.length, rate)
+    b.getChannelData(0).set(data)
     return b
   }
   function place(x: number, y: number, z: number, range: number) {
@@ -71,80 +72,22 @@ function soundscape(ctx: AudioContext) {
     }
     source.start()
   }
-  const feet = Array.from({ length: 8 }, (_, i) => {
-    const freq = 82 + random() * 31
-    const delay = 0.058 + random() * 0.036
-    let low = 0,
-      mid = 0
-    return buffer(0.39, (t) => {
-      const n = noise()
-      low += 0.058 * (n - low)
-      mid += 0.34 * (n - mid)
-      const u = Math.max(0, t - delay)
-      const heel = Math.sin(6.283 * t * (freq + 44 * Math.exp(-t * 76))) * 0.344 + low * 0.89 + mid * 0.178
-      const toe = (mid * 0.229 + low * 0.56) * Math.min(1, u * 183) * Math.exp(-u * 32)
-      const grit = (n - mid) * Math.exp(-t * 19) * 0.055 * (i < 4 ? 1 : 0.32)
-      return Math.min(1, t * 566) * Math.exp(-t * 39) * heel + toe + Math.min(1, t * 124) * grit
-    })
-  })
-  // A thin film of water: a bright slap as the sole lands, then a few drops.
-  const splashes = Array.from({ length: 4 }, () => {
-    let low = 0,
-      slow = 0,
-      drop = 0,
-      pitch = 0
-    return buffer(0.42, (t) => {
-      const n = noise()
-      low += 0.42 * (n - low)
-      slow += 0.09 * (n - slow)
-      if (t > 0.06 && random() < 0.0006) {
-        drop = 1
-        pitch = 1400 + random() * 1900
-      }
-      drop *= 0.9975
-      const slap = (low - slow) * Math.min(1, t * 210) * (Math.exp(-t * 27) + 0.22 * Math.exp(-t * 9))
-      return 0.5 * slap + 0.035 * drop * Math.sin(6.283 * pitch * t) * Math.exp(-t * 6)
-    })
-  })
-  // Two separate beds give the garden and street a bearing as the listener turns.
-  for (const [x, z, length, freq] of [
-    [61, -73, 11, 1160],
-    [57, -46, 14, 721],
-    [-68, -51, 17, 822],
-  ]) {
-    let low = 0,
-      air = 0
-    const b = buffer(length, (t) => {
-      const n = noise()
-      low += 0.009 * (n - low)
-      air += 0.086 * (n - air)
-      const wind =
-        0.49 + 0.13 * Math.sin((6.283 * t * 3) / length) + 0.18 * Math.sin((6.283 * t * 7) / length)
-      return (low * 0.29 + air * 0.029 * wind) * Math.min(1, t * 6, (length - t) * 6)
-    })
-    const filter = ctx.createBiquadFilter()
-    filter.frequency.value = freq
-    const gain = bus(0.77)
-    gain.connect(filter).connect(outdoors)
-    voice(b, place(x, 6, z, 11), gain, 1, 1, true)
-  }
-  // Distant cast bell. Inharmonic partials decay independently.
-  const bell = buffer(8.6, (t) => {
-    let value = 0
-    for (const [ratio, amp, fade] of bellModes)
-      value += amp * Math.cos(2 * Math.PI * 293.66 * ratio * t) * Math.exp(-fade * t)
-    return value * (1 - Math.exp(-213 * t)) * Math.min(1, 8.6 - t)
-  })
-  // Lower D3 bourdon bell in the completed Glory belfry answering Nativity antiphonally.
-  const bourdon = buffer(9.6, (t) => {
-    let value = 0
-    for (const [ratio, amp, fade] of bellModes)
-      value += amp * Math.cos(2 * Math.PI * 146.83 * ratio * t) * Math.exp(-fade * 0.85 * t)
-    return value * (1 - Math.exp(-160 * t)) * Math.min(1, 9.6 - t)
-  })
+  const steps = (floor: Parameters<typeof foot>[1]) => Array.from({ length: 5 }, () => sample(foot(random, floor)))
+  const paving = steps('paving'), marble = steps('marble'), crypt = steps('crypt')
+  const splashes = Array.from({ length: 5 }, () => sample(splash(random)))
+  voice(sample(ambience(random, 'leaves', 9)), place(61, 6, -73, 17), outdoors, 0.82, 1, true)
+  voice(sample(ambience(random, 'avenue', 17)), place(57, 2, -39, 13), outdoors, 0.69, 1, true)
+  voice(sample(ambience(random, 'leaves', 13)), place(-64, 7, -56, 19), outdoors, 0.85, 0.87, true)
+  const hush = bus(0)
+  hush.connect(master)
+  voice(sample(ambience(random, 'nave', 11)), place(0, 14, -52, 25), hush, 0.56, 1, true)
+  const bell = sample(bronze(false, random))
+  const bourdon = sample(bronze(true, random))
   let currentEra: Era = '2026'
+  let playing = false
   let answer = 0
   function strike() {
+    if (!playing) return
     voice(bell, place(25, 67, -51, 28), outdoors, 0.137)
     if (currentEra === 'complete') {
       clearTimeout(answer)
@@ -167,7 +110,7 @@ function soundscape(ctx: AudioContext) {
   const recorded = (make: typeof song, count: number) =>
     Array.from({ length: count }, () => {
       const notes = make(random)
-      return buffer(lengthOf(notes), sing(notes))
+      return sample(render(lengthOf(notes), sing(notes)))
     })
   const songs = recorded(song, 7),
     calls = recorded(chirps, 7)
@@ -176,54 +119,27 @@ function soundscape(ctx: AudioContext) {
   const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)]
   function bird() {
     const now = voices(hour)
-    if (random() < now.song * 0.7) voice(pick(songs), place(...pick(perches), 9), outdoors, 0.11, 0.94 + 0.1 * random())
-    if (random() < now.chirps * 0.8) voice(pick(calls), place(...pick(perches), 6), outdoors, 0.05, 0.92 + 0.18 * random())
+    if (playing && random() < now.song * 0.7) voice(pick(songs), place(...pick(perches), 9), outdoors, 0.11, 0.94 + 0.1 * random())
+    if (playing && random() < now.chirps * 0.8) voice(pick(calls), place(...pick(perches), 6), outdoors, 0.05, 0.92 + 0.18 * random())
     waiting = window.setTimeout(bird, 1300 + 5200 * random())
   }
   waiting = window.setTimeout(bird, 1500)
   const night = bus(0)
   night.connect(outdoors)
   for (const [x, z, pitch, beat] of [
-    [90, -40, 4210, 0.5],
-    [64, -82, 4475, 0.4],
-    [-66, -58, 4330, 0.625],
+    [90, -40, 3840, 0.5],
+    [64, -82, 4090, 0.4],
+    [-66, -58, 3670, 0.625],
   ]) {
-    const b = buffer(10, (t) => cricket(t, pitch, beat))
-    voice(b, place(x, 0.4, z, 5), night, 0.05, 1, true)
+    const b = sample(render(10, t => cricket(t, pitch, beat)))
+    voice(b, place(x, 0.4, z, 8), night, 0.043, 1, true)
   }
-  // Seamless post-rain eaves droplets and damp foliage bed (duration >= 10.5 s).
   const rainBus = bus(0)
   rainBus.connect(outdoors)
-  let dampLow = 0,
-    dampHigh = 0,
-    dropEnv = 0,
-    dropPitch = 1600
-  const rainBed = buffer(10.5, (t) => {
-    const n = noise()
-    dampLow += 0.03 * (n - dampLow)
-    dampHigh += 0.22 * (n - dampHigh)
-    if (random() < 0.00045) {
-      dropEnv = 0.7 + 0.3 * random()
-      dropPitch = 1250 + random() * 2100
-    }
-    dropEnv *= 0.9986
-    const patter = (dampHigh - dampLow) * 0.24
-    const drip = dropEnv * 0.18 * Math.sin(6.2832 * dropPitch * t)
-    return (patter + drip) * Math.min(1, t * 4, (10.5 - t) * 4)
-  })
-  voice(rainBed, place(56, 3.2, -58, 12), rainBus, 1, 1, true)
-  voice(rainBed, place(-44, 3.2, -54, 12), rainBus, 0.85, 0.93, true)
-  // Small waves between the stones of the pond.
-  let slow = 0,
-    quick = 0
-  const lap = buffer(12, (t) => {
-    const n = noise()
-    slow += 0.05 * (n - slow)
-    quick += 0.3 * (n - quick)
-    const wave = Math.max(0, Math.sin(6.2832 * t * 0.75) * Math.sin((6.2832 * t * 5) / 12)) ** 2
-    return (quick - slow) * wave * 0.5 * Math.min(1, t * 6, (12 - t) * 6)
-  })
-  voice(lap, place(70.5, 0.1, -52, 1.6), outdoors, 0.34, 0.8, true)
+  const rainBed = sample(ambience(random, 'rain', 12))
+  voice(rainBed, place(56, 3.2, -58, 17), rainBus, 1, 1, true)
+  voice(rainBed, place(-44, 3.2, -54, 17), rainBus, 0.85, 0.91, true)
+  voice(sample(ambience(random, 'pond', 13)), place(70.5, 0.1, -52, 3.5), outdoors, 0.51, 1, true)
   let toll = 0
   /** The bell strikes the hour once the time has been still for a moment. */
   function time(next: number, silent: boolean) {
@@ -231,7 +147,7 @@ function soundscape(ctx: AudioContext) {
     hour = next
     night.gain.setTargetAtTime(voices(hour).crickets, ctx.currentTime, 0.8)
     clearTimeout(toll)
-    if (silent || hour % 1) return
+    if (silent || !playing || hour % 1) return
     let left = hour % 12 || 12
     const ring = () => {
       strike()
@@ -263,6 +179,7 @@ function soundscape(ctx: AudioContext) {
     }
     const t = ctx.currentTime
     outdoors.gain.setTargetAtTime(1 - 0.924 * interior, t, 0.124)
+    hush.gain.setTargetAtTime(interior * (y < 0 ? 0.55 : 1), t, 0.32)
     const underground = y < 0 && interior === 1
     const reflection = underground ? (y < -11 ? 2.32 : z < -65 && Math.abs(x) < 20 ? 1.91 : 0.87) : 1.715
     wet.gain.setTargetAtTime(0.095 + reflection * interior, t, 0.107)
@@ -281,22 +198,21 @@ function soundscape(ctx: AudioContext) {
         1.45,
       )
       const inside = enclosure(x, y, z) > 0.49
-      const sample = Math.floor(4 * random()) + (inside ? 4 : 0)
-      voice(
-        feet[sample],
-        pan,
-        stone,
-        0.681 + 0.192 * random(),
-        0.921 + 0.126 * random() + (inside ? 0.119 : 0),
-      )
+      const bank = inside ? (y < 0 ? crypt : marble) : paving
+      voice(pick(bank), pan, stone, 0.71 + 0.17 * random(), 0.93 + 0.13 * random())
       if (rain && !inside && y < 3)
-        voice(splashes[Math.floor(4 * random())], place(x, y - 1.55, z, 1.45), stone, 0.42 + 0.2 * random(), 0.85 + 0.3 * random())
+        voice(pick(splashes), place(x, y - 1.55, z, 1.45), stone, 0.42 + 0.2 * random(), 0.85 + 0.3 * random())
     },
     audible(enabled: boolean) {
+      playing = enabled
+      if (!enabled) {
+        clearTimeout(toll)
+        clearTimeout(answer)
+      }
       master.gain.setTargetAtTime(enabled ? 0.83 : 0, ctx.currentTime, 0.021)
     },
     rain(on: boolean) {
-      rainBus.gain.setTargetAtTime(on ? 0.22 : 0, ctx.currentTime, 0.45)
+      rainBus.gain.setTargetAtTime(on ? 0.46 : 0, ctx.currentTime, 0.45)
     },
     era(next: Era) {
       currentEra = next
@@ -312,17 +228,6 @@ function soundscape(ctx: AudioContext) {
     },
   }
 }
-const bellModes = [
-  [0.5, 0.23, 0.61],
-  [1, 0.19, 0.7],
-  [1.2, 0.148, 0.86],
-  [1.499, 0.096, 1.17],
-  [2.002, 0.09, 1.26],
-  [2.741, 0.078, 1.382],
-  [3.03, 0.048, 2.42],
-  [4.177, 0.057, 3.13],
-]
-
 export function acoustics(button: HTMLButtonElement, camera: PerspectiveCamera, label?: (enabled: boolean) => string) {
   let sound: ReturnType<typeof soundscape> | undefined
   let rain = false
@@ -370,7 +275,7 @@ export function acoustics(button: HTMLButtonElement, camera: PerspectiveCamera, 
       sound?.time(next, !enabled)
     },
     step(side: number) {
-      if (enabled) sound?.step(camera, side, rain)
+      if (enabled && context?.state === 'running') sound?.step(camera, side, rain)
     },
     rain(on: boolean) {
       rain = on
