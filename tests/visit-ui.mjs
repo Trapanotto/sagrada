@@ -22,15 +22,40 @@ try {
     const el = await page.waitForSelector(selector, { visible: true })
     await el.scrollIntoView()
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-    const { x, y } = await el.clickablePoint()
-    // Slow frames can outlast the 5.2 s toolbar idle timer. The first input
-    // then wakes the controls without activating the button underneath.
-    if (await page.$('main.quiet:not([hidden])')) await page.keyboard.press('Shift')
-    const timestamp = Date.now() / 1000
-    await Promise.all([
-      input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }], timestamp }),
-      input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: timestamp + 0.05 }),
-    ])
+    // A slow resize can outlast the toolbar's idle timer. Wake it before
+    // measuring. Retry only if Chrome delivered no click to this control.
+    const clicked = await el.evaluateHandle(button => {
+      const result = { received: false }
+      button.addEventListener('click', e => { result.received = e.isTrusted }, { once: true, capture: true })
+      return result
+    })
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await page.keyboard.press('Shift')
+        await page.waitForFunction(button => {
+          const rect = button.getBoundingClientRect()
+          const x = (Math.max(0, rect.left) + Math.min(innerWidth, rect.right)) / 2
+          const y = (Math.max(0, rect.top) + Math.min(innerHeight, rect.bottom)) / 2
+          return button.contains(document.elementFromPoint(x, y))
+        }, {}, el)
+        const { x, y } = await el.clickablePoint()
+        if (await clicked.evaluate(state => state.received)) return
+        const timestamp = Date.now() / 1000
+        await Promise.all([
+          input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }], timestamp }),
+          input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: timestamp + 0.05 }),
+        ])
+        try {
+          await page.waitForFunction(state => state.received, { polling: 100, timeout: 5000 }, clicked)
+          return
+        } catch (error) {
+          if (error.name !== 'TimeoutError' || attempt) throw error
+          console.log('Touch did not activate', selector, 'after resize or idle, waking controls')
+        }
+      }
+    } finally {
+      await clicked.dispose()
+    }
   }
   const key = (k) => page.keyboard.press(k)
   const click = (s) => page.click(s)
