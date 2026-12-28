@@ -17,8 +17,7 @@ concurrency:
 
 jobs:
   build:
-    # Use the same Chrome platform as the local WebGL release checks.
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -39,7 +38,7 @@ jobs:
         run: npm run build
 
       - name: Test the production build before publication
-        run: npm run release-check
+        run: bash scripts/ci-browser.sh release-check
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
@@ -61,7 +60,7 @@ jobs:
 
   verify:
     needs: deploy
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
@@ -75,4 +74,4 @@ jobs:
       - name: Verify public gallery, service worker and 3D start
         env:
           PAGE_URL: ${{ needs.deploy.outputs.url }}
-        run: npm run published
+        run: bash scripts/ci-browser.sh published
