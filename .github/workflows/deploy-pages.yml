@@ -37,13 +37,35 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
-      - name: Test the production build before publication
-        run: bash scripts/ci-browser.sh release-check
-
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [startup, visit-ui, accessibility, offline, visual]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Load the production build
+        uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          path: pages-artifact
+      - run: mkdir dist && tar -xf pages-artifact/artifact.tar -C dist
+      - run: bash scripts/ci-browser.sh ${{ matrix.check }}
+    needs: build
 
   deploy:
     outputs:
@@ -52,7 +74,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    needs: build
+    needs: [build, browser]
     steps:
       - name: Deploy to GitHub Pages
         id: deployment

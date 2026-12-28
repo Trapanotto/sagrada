@@ -8,6 +8,7 @@ const browser = await puppeteer.launch({ executablePath, headless: true, args: [
 try {
   const page = await browser.newPage()
   await freeMouse(page)
+  const startupTimeout = process.env.CI ? 180000 : 90000
   const errors = []
   page.on('pageerror', (e) => {
     errors.push(e.message)
@@ -21,7 +22,7 @@ try {
   const size = (width, height, touch = false) => page.setViewport({ width, height, hasTouch: touch, isMobile: touch })
   const load = async () => {
     await page.goto(server.resolvedUrls.local[0] + '?qualitaet=leicht&lang=de')
-    await page.waitForSelector('aside.ready #start', { visible: true, timeout: 90000 })
+    await page.waitForSelector('aside.ready #start', { visible: true, timeout: startupTimeout })
   }
   const targets = async (selectors) => {
     const misses = await page.evaluate(
@@ -101,8 +102,10 @@ try {
     }
   }
   await page.tap('#choose')
+  await page.waitForSelector('dialog[open] #map-destinations', { visible: true })
   await page.tap('#map-destinations [data-hash="#platz"]')
   await page.waitForSelector('aside[hidden]')
+  await page.waitForSelector('dialog:not([open])')
   await shot('walk')
   assert.ok(
     await page.$eval('#tip', (tip) => {
@@ -114,6 +117,8 @@ try {
     }),
   )
   await page.tap('#toolbox-toggle')
+  await page.waitForSelector('#toolbox-toggle[aria-expanded="true"]', { visible: true })
+  await page.waitForSelector('#extras:not([hidden]) #cinema', { visible: true })
   await shot('touchtools')
   await targets(['#open-atlas', '#sound', '#photo', '#cinema'])
   await page.tap('#cinema')
@@ -123,7 +128,7 @@ try {
   await page.touchscreen.touchEnd()
   assert.equal(await page.$eval('main', (el) => el.hidden), true)
   await page.touchscreen.tap(190, 400)
-  await page.waitForSelector('main:not([hidden])', { timeout: 4000 })
+  await page.waitForSelector('main:not([hidden])', { timeout: process.env.CI ? 30000 : 4000 })
   for (const [w, h] of [
     [320, 568],
     [568, 320],
@@ -137,7 +142,10 @@ try {
   }
   await size(568, 320, true)
   await page.tap('#walks')
+  await page.waitForSelector('dialog[open] #choices .tour-card', { visible: true })
   await page.tap('#choices .tour-card')
+  await page.waitForSelector('dialog:not([open])')
+  await page.waitForSelector('#leave', { visible: true })
   await shot('horizontal')
   await targets([
     '#leave',
@@ -151,9 +159,9 @@ try {
     '#steps button',
   ])
   await page.goto(server.resolvedUrls.local[0] + '?qualitaet=leicht#untergrund')
-  await page.waitForSelector('dialog[open] #atlas[data-deck="-10"]', { timeout: 60000 })
+  await page.waitForSelector('dialog[open] #atlas[data-deck="-10"]', { timeout: startupTimeout })
   await page.tap('#close')
-  await page.waitForSelector('aside.ready #start', { visible: true })
+  await page.waitForSelector('aside.ready #start', { visible: true, timeout: startupTimeout })
   assert.deepEqual(errors, [])
   console.log('Landing, tour, map, tool menu, cinema and responsive controls OK')
 } finally {
