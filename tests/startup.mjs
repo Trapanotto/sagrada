@@ -41,6 +41,18 @@ try {
     const [width, slow] = scenarios[i % scenarios.length]
     requests.length = 0
     const page = await browser.newPage()
+    if (process.env.CI) {
+      page.on('requestfailed', r => console.log('Request failed', r.url().slice(0, 120), r.failure()))
+      page.on('error', e => console.error('Page crashed', e))
+      page.on('console', m => {
+        if (m.type() !== 'error') console.log(m.text().slice(0, 200))
+      })
+      await page.evaluateOnNewDocument(() => {
+        setInterval(() => console.log('Startup', document.visibilityState,
+          document.querySelector('#percent')?.textContent, document.querySelector('aside [role=status]')?.textContent,
+          document.querySelector('aside')?.className, document.querySelector('#start')?.hidden), 10000)
+      })
+    }
     const errors = []
     page.on('pageerror', (e) => {
       console.error(e)
@@ -59,7 +71,7 @@ try {
     await page.setCacheEnabled(false)
     if (slow) await page.emulateNetworkConditions({ download: 500000, upload: 125000, latency: 100 })
     await page.goto(url, { waitUntil: 'domcontentloaded' })
-    await page.waitForSelector('aside.ready #start, #retry:not([hidden])', { visible: true, timeout: 60000 })
+    await page.waitForSelector('aside.ready #start, #retry:not([hidden])', { visible: true, timeout: process.env.CI ? 150000 : 60000 })
     const time = Math.round(await page.evaluate(() => performance.now()))
     const key = slow ? '4 Mbit/s' : width + ' px'
     if (!timings.has(key)) timings.set(key, [])
@@ -84,6 +96,7 @@ try {
   // Hold the preview file so that location selection is tested even on fast hosts.
   const page = await browser.newPage()
   await freeMouse(page)
+  if (process.env.CI) page.setDefaultTimeout(150000)
   await page.setViewport({ width: 390, height: 844, hasTouch: true, isMobile: true })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
