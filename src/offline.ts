@@ -1,7 +1,7 @@
 import { getLang, languages, uiText } from './i18n'
 
 type Mode = 'basic' | 'full'
-type Report = { mode: Mode | null; bytes: Record<Mode, number> }
+type Report = { busy?: boolean; mode: Mode | null; bytes: Record<Mode, number> }
 type InstallEvent = Event & { prompt: () => Promise<void> }
 const t = (de: string, en: string, es: string, ca: string) => [de, en, es, ca][languages.indexOf(getLang())]
 
@@ -76,37 +76,61 @@ export function offlinePanel() {
           : ''
   }
   let worker: ServiceWorker
-  async function request(mode: Mode | 'status' | null) {
+  type Request = Mode | 'status' | null
+  // The watchdog measures time without progress, not total download time.
+  async function exchange(mode: Request) {
+    const channel = new MessageChannel()
+    let timer = 0
+    try {
+      return await new Promise<Report>((resolve, reject) => {
+        function watch() {
+          clearTimeout(timer)
+          timer = window.setTimeout(() => reject(new Error('timeout')), mode === 'status' ? 15000 : 300000)
+        }
+        watch()
+        channel.port1.onmessage = ({ data }) => {
+          if (data.total) {
+            bar.max = data.total
+            bar.value = data.done
+            watch()
+          } else if (data.error) reject(new Error('offline'))
+          else resolve(data)
+        }
+        channel.port1.onmessageerror = () => reject(new Error('channel'))
+        worker.postMessage(mode, [channel.port2])
+      })
+    } finally {
+      clearTimeout(timer)
+      channel.port1.close()
+    }
+  }
+  async function request(mode: Request) {
     if (working || !worker) return
     working = true
     label()
     bar.hidden = mode === 'status' || mode === null
     bar.removeAttribute('value')
-    const channel = new MessageChannel()
+    let failure = false
     try {
-      report = await new Promise<Report>((resolve, reject) => {
-        const timer = setTimeout(reject, 300000)
-        channel.port1.onmessage = ({ data }) => {
-          if (data.total) {
-            bar.max = data.total
-            bar.value = data.done
-            return
-          }
-          clearTimeout(timer)
-          if (data.error) reject()
-          else resolve(data)
-        }
-        worker.postMessage(mode, [channel.port2])
-      })
-      working = false
-      label()
+      try {
+        report = await exchange(mode)
+      } catch (error) {
+        if (mode === 'status' || (error instanceof Error && error.message === 'offline')) throw error
+        // Losing the reply does not cancel the worker's download.
+        report = await exchange('status')
+      }
+      while (report.busy) {
+        await new Promise(resolve => setTimeout(resolve, 3000))
+        report = await exchange('status')
+      }
+      failure = mode !== 'status' && mode !== report.mode
     } catch {
-      working = false
-      label()
-      status.textContent = failed()
+      failure = true
     } finally {
-      channel.port1.close()
+      working = false
       bar.hidden = true
+      label()
+      if (failure) status.textContent = failed()
     }
   }
   document.querySelector<HTMLButtonElement>('#offline')!.onclick = () => {

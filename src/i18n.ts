@@ -69,6 +69,11 @@ export type Dict = {
   deckTitles: Record<string, string>
   ui: {
     curtainSub: string
+    miniEnter: string
+    miniTitle: string
+    miniHint: string
+    miniLess: string
+    miniMore: string
     firstPlace: string
     linkedPlace: string
     saveData: string
@@ -159,6 +164,7 @@ export type Dict = {
     noVoice: string
     leaveAria: string
     map: string
+    mapKeys: string
     directions: string
     replayRecent: string
     recentPlaces: string
@@ -439,6 +445,11 @@ const de: Dict = {
     loadFailed: 'Laden fehlgeschlagen. WebGL 2 und Verbindung prüfen.',
     restoring: 'Grafik wird wiederhergestellt…',
     retry: 'Erneut versuchen',
+    miniEnter: 'Begehbare 3D-Ansicht laden',
+    miniTitle: '3D-Modell der Basilika',
+    miniHint: 'Drehen · Ziehen oder Pfeiltasten',
+    miniLess: 'Verkleinern',
+    miniMore: 'Vergrößern',
     firstPlace: 'Startort',
     linkedPlace: 'Verlinkter Ort',
     saveData: 'Daten sparen · kompakte 3D-Ansicht',
@@ -525,6 +536,7 @@ const de: Dict = {
     noVoice: 'Sprachausgabe nicht verfügbar. Die Hinweise bleiben eingeblendet.',
     leaveAria: 'Rundgang verlassen',
     map: 'Karte',
+    mapKeys: 'Karte öffnen (C) · Minikarte ausblenden (V)',
     directions: 'Zu Fuß ab hier',
     replayRecent: 'Als Rundgang starten',
     recentPlaces: 'Zuletzt besucht',
@@ -867,6 +879,11 @@ const en: Dict = {
     loadFailed: 'Loading failed. Check WebGL 2 support and your connection.',
     restoring: 'Restoring graphics…',
     retry: 'Try again',
+    miniEnter: 'Load walkable 3D view',
+    miniTitle: '3D model of the basilica',
+    miniHint: 'Rotate · Drag or use arrow keys',
+    miniLess: 'Zoom out',
+    miniMore: 'Zoom in',
     firstPlace: 'Start at',
     linkedPlace: 'Linked destination',
     saveData: 'Save data · compact 3D view',
@@ -953,6 +970,7 @@ const en: Dict = {
     noVoice: 'Speech unavailable. Tour notes remain visible.',
     leaveAria: 'Leave tour',
     map: 'Map',
+    mapKeys: 'Open map (C) · Hide mini-map (V)',
     directions: 'Walk from here',
     replayRecent: 'Start as a tour',
     recentPlaces: 'Recent places',
@@ -1294,6 +1312,11 @@ const es: Dict = {
     loadFailed: 'Error de carga. Comprueba la compatibilidad con WebGL 2 y la conexión.',
     restoring: 'Restaurando los gráficos…',
     retry: 'Reintentar',
+    miniEnter: 'Cargar visita en 3D',
+    miniTitle: 'Modelo 3D de la basílica',
+    miniHint: 'Gira · Arrastra o usa las flechas',
+    miniLess: 'Alejar',
+    miniMore: 'Acercar',
     firstPlace: 'Punto de partida',
     linkedPlace: 'Destino del enlace',
     saveData: 'Ahorrar datos · vista 3D compacta',
@@ -1380,6 +1403,7 @@ const es: Dict = {
     noVoice: 'Voz no disponible. Las notas siguen visibles.',
     leaveAria: 'Salir de la ruta',
     map: 'Mapa',
+    mapKeys: 'Abrir mapa (C) · Ocultar minimapa (V)',
     directions: 'Ir a pie',
     replayRecent: 'Iniciar recorrido',
     recentPlaces: 'Visitas recientes',
@@ -1720,6 +1744,11 @@ const ca: Dict = {
     loadFailed: 'Error de càrrega. Comprova la compatibilitat amb WebGL 2 i la connexió.',
     restoring: 'Restaurant els gràfics…',
     retry: 'Torna-ho a provar',
+    miniEnter: 'Carrega la visita en 3D',
+    miniTitle: 'Model 3D de la basílica',
+    miniHint: 'Gira · Arrossega o usa les fletxes',
+    miniLess: 'Allunya',
+    miniMore: 'Apropa',
     firstPlace: 'Punt de partida',
     linkedPlace: 'Destinació de l’enllaç',
     saveData: 'Estalvia dades · vista 3D compacta',
@@ -1806,6 +1835,7 @@ const ca: Dict = {
     noVoice: 'Veu no disponible. Les notes continuen visibles.',
     leaveAria: 'Sortir de la ruta',
     map: 'Mapa',
+    mapKeys: 'Obre el mapa (C) · Amaga el minimapa (V)',
     directions: 'Anar a peu',
     replayRecent: 'Inicia el recorregut',
     recentPlaces: 'Visites recents',

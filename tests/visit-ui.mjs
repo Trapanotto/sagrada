@@ -1,3 +1,4 @@
+import { checkAccessibility } from './axe.mjs'
 import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer-core'
 import { preview } from 'vite'
@@ -92,6 +93,7 @@ try {
   )
   assert.deepEqual(duplicateIds, [])
   await shot('desk')
+  await checkAccessibility(page, '3D welcome')
   await click('#choose')
   await page.waitForSelector('dialog[open] #plan .visitor')
   await shot('map')
@@ -103,13 +105,21 @@ try {
   await key('Escape')
   await page.waitForSelector('main:not(.looking)')
   await shot('tour')
+  await checkAccessibility(page, '3D tour')
   await click('#toolbox-toggle')
+  assert.ok(await page.$eval('#visit-gallery', a => a.search === '?lang=de' && a.hash === location.hash && a.hash.startsWith('#rundgang/')))
   await click('#visit-action')
   await page.waitForSelector('dialog[open] #itinerary:not([hidden])')
   assert.equal(await page.$$eval('#itinerary-list button', (buttons) => buttons.length), 5)
   await click('#close')
   await click('#leave')
   await shot('room')
+  await page.focus('#menu')
+  await key('Enter')
+  await page.waitForSelector('dialog[open] #close:focus')
+  await checkAccessibility(page, '3D places')
+  await key('Escape')
+  await page.waitForSelector('#menu:focus')
   await click('#toolbox-toggle')
   await click('#visit-action')
   await page.waitForSelector('dialog[open] #foot:not([hidden])')
@@ -181,7 +191,17 @@ try {
     [930, 680],
   ]) {
     await size(w, h, true)
-    await key('Shift')
+    if (w === 320 || w === 568) {
+      await page.touchscreen.tap(w / 2, h / 2)
+      await page.waitForSelector('main.quiet')
+      assert.equal(await page.$eval('#mode', el => getComputedStyle(el).opacity), '0')
+      await shot('idle' + w)
+      await targets(['#menu'])
+      await page.tap('#menu')
+      await page.waitForSelector('dialog[open] #places:not([hidden])')
+      await page.tap('#close')
+      await page.waitForSelector('dialog:not([open])')
+    } else await key('Shift')
     await shot('visit' + w)
     await targets(['#menu', '#walks', '#mode', '#toolbox-toggle', '#clock', '#guide', '#open-sights', '#back', '#next'])
   }

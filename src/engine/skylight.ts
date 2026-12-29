@@ -2,8 +2,6 @@ import { program, unbound } from './device'
 
 /** Reflection levels, from a mirror to fully rough. The shader knows this number as well. */
 const levels = 6
-const width = 512,
-  height = 256
 const small = 32
 
 /** Decode one IEEE-754 binary16 value into a JS number. */
@@ -21,7 +19,8 @@ function halfToFloat(h: number): number {
  * is painted onto a chart, once for each time of day. From it come the blurred
  * reflections and nine numbers per colour that describe the diffuse light.
  */
-export function skylight(gl: WebGL2RenderingContext, prefilter: ReturnType<typeof program>, hdr: boolean) {
+export function skylight(gl: WebGL2RenderingContext, prefilter: ReturnType<typeof program>, hdr: boolean, width: 256 | 512) {
+  const height = width / 2
   const fbo = gl.createFramebuffer()!
   const chart = (count: number) => {
     const t = gl.createTexture()!
@@ -110,14 +109,6 @@ export function skylight(gl: WebGL2RenderingContext, prefilter: ReturnType<typeo
       unbound()
       gl.bindTexture(gl.TEXTURE_2D, raw)
       gl.generateMipmap(gl.TEXTURE_2D)
-      prefilter.use()
-      prefilter.float('texels', width * height)
-      for (let i = 0; i < levels; i++) {
-        attach(blurred, i)
-        prefilter.sampler('sky', 0, raw)
-        prefilter.float('rough', i / (levels - 1))
-        fullscreen()
-      }
       // Project a small copy onto the first nine spherical harmonics.
       if (fallback) {
         attach(fallback, 0, w, h)
@@ -143,6 +134,16 @@ export function skylight(gl: WebGL2RenderingContext, prefilter: ReturnType<typeo
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
         gl.readPixels(0, 0, w, h, gl.RGBA, readType, staging)
         decode()
+      }
+      // Keep the synchronous diffuse readback ahead of the expensive GGX
+      // convolution so the GPU can filter while the CPU prepares shadows.
+      prefilter.use()
+      prefilter.float('texels', width * height)
+      for (let i = 0; i < levels; i++) {
+        attach(blurred, i)
+        prefilter.sampler('sky', 0, raw)
+        prefilter.float('rough', i / (levels - 1))
+        fullscreen()
       }
     },
   }

@@ -1,4 +1,5 @@
 import { createServer } from 'vite'
+import { BoxGeometry } from 'three'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -8,12 +9,13 @@ const vite = await createServer({
   appType: 'custom',
 })
 const { pacemaker, frameTimer } = await vite.ssrLoadModule('/src/pace.ts')
-const { quality, advise } = await vite.ssrLoadModule('/src/quality.ts')
+const { quality, advise, shadowPlan, renderSize, workerPlan } = await vite.ssrLoadModule('/src/quality.ts')
 const { languages, getLang, setLang, dict, tr } = await vite.ssrLoadModule('/src/i18n.ts')
 const { studies, cityStarts } = await vite.ssrLoadModule('/src/route.ts')
 const { sites } = await vite.ssrLoadModule('/src/below.ts')
 const { facadeLight, sunDirection, nightfall, solarAltitude, solarWindow } = await vite.ssrLoadModule('/src/daylight.ts')
 const { photoFrame, croppedFov } = await vite.ssrLoadModule('/src/photoFrame.ts')
+const { simplify } = await vite.ssrLoadModule('/src/engine/simplify.ts')
 await vite.close()
 
 test('custom JPEG formats crop the viewfinder without exceeding the GPU or 16:9 pixel budget', () => {
@@ -198,4 +200,65 @@ test('Facade profiles respect opposite normals, seasonal peaks and darkness', ()
   }
   assert.equal(facadeLight('winter')[3].peak, 39)
   assert.equal(facadeLight('sommer')[3].peak, 50)
+})
+
+test('secondary shadows fit mobile budgets and preserve the portal, glass and high presets', () => {
+  for (const [tier, main, secondary] of [['leicht', 2048, 1024], ['mittel', 3072, 1536], ['hoch', 4096, 4096], ['ultra', 4096, 4096]]) {
+    const plan = shadowPlan(tier, 8192)
+    assert.deepEqual(plan, {
+      sun: main, room: main, entrance: Math.min(3072, main),
+      city: Math.min(3072, secondary), skyline: secondary,
+      roof: Math.min(2304, secondary), niche: Math.min(2048, secondary),
+    })
+    for (const limit of [1024, 2048]) {
+      const capped = shadowPlan(tier, limit)
+      for (const [key, side] of Object.entries(plan)) assert.equal(capped[key], Math.min(limit, side))
+    }
+  }
+})
+
+test('mesh simplification keeps independent, transferable levels after scratch reuse', () => {
+  const box = new BoxGeometry(2, 3, 4, 10, 12, 14)
+  box.computeBoundingSphere()
+  const steps = simplify({
+    position: box.attributes.position.array,
+    normal: box.attributes.normal.array,
+    index: new Uint32Array(box.index.array),
+    radius: box.boundingSphere.radius,
+    low: [-1, -1.5, -2],
+  })
+  assert.deepEqual(steps.map(s => [s.error, s.index.length, ...s.index.slice(0, 3)]), [
+    [1 / 6, 1248, 1, 31, 2],
+    [1 / 3, 312, 0, 45, 3],
+  ])
+  const delivered = structuredClone(steps, { transfer: steps.map(s => s.index.buffer) })
+  for (const { index } of delivered) assert.equal(index.buffer.byteLength, index.byteLength)
+})
+
+test('render budgets bound high DPI screens, preserve small views and never depend on orientation', () => {
+  for (const touch of [true, false]) {
+    let previous = 0
+    for (const tier of ['leicht', 'mittel', 'hoch', 'ultra']) {
+      assert.deepEqual(renderSize(tier, touch, 1280, 720, 1), { ratio: 1, native: 1 })
+      const size = renderSize(tier, touch, 1920, 1080, 2)
+      assert.deepEqual(size, renderSize(tier, touch, 1080, 1920, 2))
+      const display = 1920 * 1080 * size.ratio ** 2
+      const scene = Math.round(display * size.native ** 2)
+      assert.ok(scene >= previous && scene <= Math.round(display))
+      if (tier === 'leicht') assert.equal(scene, touch ? 1250000 : 1600000)
+      if (tier === 'mittel') assert.equal(scene, touch ? 1900000 : 2500000)
+      if (tier === 'hoch' || tier === 'ultra') assert.equal(scene, 8294400)
+      previous = scene
+    }
+  }
+})
+
+test('concurrent geometry pools share a CPU budget on smaller devices', () => {
+  for (let cores = 1; cores <= 24; cores++) {
+    const { carve, simplify } = workerPlan(cores, true)
+    assert.ok(carve >= 1 && simplify >= 1)
+    assert.ok(carve + simplify <= Math.max(2, Math.min(cores - 1, 6)))
+  }
+  assert.deepEqual(workerPlan(4, true), { carve: 2, simplify: 1 })
+  assert.deepEqual(workerPlan(12, false), { carve: 6, simplify: 6 })
 })

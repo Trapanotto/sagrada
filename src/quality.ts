@@ -51,7 +51,11 @@ const hour = 3600e3
 const month = 30 * 24 * hour
 function measure(): Tier {
   if (typeof document === 'undefined') return 'hoch'
+  // Do not block the first paint with a GPU readback when the result
+  // cannot change the choice, or CPU and shared memory are both scarce.
+  if (memory < 4) return 'leicht'
   const name = cardName()
+  if (memory <= 4 && navigator.hardwareConcurrency <= 4 && (touch || modest(name))) return 'leicht'
   const old = recall()
   const same = name && old.card === name ? old : {}
   const now = Date.now()
@@ -83,9 +87,33 @@ export function overstrained() {
 /** Smaller textures and simpler trees. */
 export const light = tier === 'leicht' || tier === 'mittel'
 
+/** Limit both the expensive scene pass and the full-size temporal history.
+ * A photograph supplies its own dimensions and bypasses both limits. */
+export function renderSize(tier: Tier, touch: boolean, width: number, height: number, dpr: number) {
+  const scene = tier === 'leicht' ? (touch ? 1250000 : 1600000)
+    : tier === 'mittel' ? (touch ? 1900000 : 2500000) : 8300000
+  const display = tier === 'leicht' ? (touch ? 1700000 : 2100000)
+    : tier === 'mittel' ? (touch ? 2600000 : 3200000) : 8300000
+  const area = Math.max(1, width * height)
+  const ratio = Math.min(dpr, Math.sqrt(display / area))
+  return { ratio, native: Math.min(1, Math.sqrt(scene / area) / ratio) }
+}
+
+/** Carving and simplification overlap during loading. Leave the main thread
+ * and browser room on small CPUs and avoid counting all phone cores as fast. */
+export function workerPlan(cores: number, light: boolean) {
+  if (light) {
+    const total = Math.max(2, Math.min(6, cores - 1))
+    const simplify = Math.max(1, Math.floor(total / 3))
+    return { carve: total - simplify, simplify }
+  }
+  return {
+    carve: Math.max(1, Math.min(6, cores - 2)),
+    simplify: Math.max(1, Math.min(6, cores > 8 ? Math.ceil(cores / 2) : 4, cores - 1)),
+  }
+}
+
 const high = {
-  /** Most pixels of the finished picture. */
-  pixels: 8300000,
   /** Leave out what a phone or a weak laptop can do without. */
   thrifty: false,
   shadow: 4096,
@@ -121,8 +149,6 @@ const high = {
   defines: { LAMPS: 24, SLICES: 2, STEPS: 4, CONTACT: 10, MARCH: 26, DETAIL: 2 },
 }
 const low: typeof high = {
-  // Full HD on a laptop, and more than the eye resolves on a phone.
-  pixels: touch ? 2600000 : 3200000,
   thrifty: true,
   shadow: 2048,
   anisotropy: 4,
@@ -173,4 +199,17 @@ const ultra: typeof high = {
   turf: 16,
   defines: { LAMPS: 32, SLICES: 3, STEPS: 6, CONTACT: 14, MARCH: 38, DETAIL: 3 },
 }
-export const quality = { leicht: low, mittel: middle, hoch: high, ultra }[tier]
+const profiles = { leicht: low, mittel: middle, hoch: high, ultra }
+export const quality = profiles[tier]
+
+/** Keep the main light, stained glass and portal sharp. The city, skyline,
+ * roof probe and shared street/sculpture atlas have their own pixel budget. */
+export function shadowPlan(tier: Tier, textureLimit: number) {
+  const main = Math.min(textureLimit, profiles[tier].shadow)
+  const secondary = Math.min(main, tier === 'leicht' ? 1024 : tier === 'mittel' ? 1536 : main)
+  return {
+    sun: main, room: main, entrance: Math.min(main, 3072),
+    city: Math.min(secondary, 3072), skyline: secondary,
+    roof: Math.min(secondary, 2304), niche: Math.min(secondary, 2048),
+  }
+}

@@ -24,9 +24,8 @@ export const breathe = () =>
     })
   })
 
-export async function site(meter: Meter, signal?: AbortSignal) {
+export async function site(meter: Meter, signal?: AbortSignal, files = depot(meter)) {
   signal?.throwIfAborted()
-  const files = depot(meter)
   signal?.addEventListener('abort', () => files.close(), { once: true, signal: files.signal })
   try {
     return await buildSite(meter, files)

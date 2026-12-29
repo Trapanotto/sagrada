@@ -17,7 +17,7 @@ const [
   { quarter },
   { route, free, leap, slide, studies, minFov, cityStarts },
   { upperStep, landing, leapStep, floorBelow, gallery },
-  { walks },
+  { walks, parseWalk },
   { sunDirection, nightfall },
 ] = await Promise.all(
   ['fabric', 'church', 'skyline', 'quarter', 'route', 'levels', 'walks', 'daylight'].map(load),
@@ -1411,4 +1411,18 @@ test('soundscape sources have headroom, distinct surfaces and continuous loop sp
   assert.ok(Math.abs(loop[0] - oscillator(1)) < 1e-6)
   assert.equal(voices(1).crickets, 1)
   assert.equal(voices(1).chirps, 0)
+})
+
+test('2D and 3D resolve all 30 shared stations and preserve optional portal details', () => {
+  for (const [index, walk] of walks.entries()) {
+    for (const stop of walk.stops.keys()) {
+      assert.deepEqual(parseWalk('#rundgang/' + walk.cover + '/' + (stop + 1)), { index, stop, detail: '' })
+    }
+  }
+  assert.deepEqual(parseWalk('#rundgang/stadt/2/hoffnungsportal/detail'), {
+    index: 2, stop: 1, detail: 'hoffnungsportal/detail',
+  })
+  for (const path of ['stadt/0', 'licht/6', 'unbekannt/1', 'stadt/-2', 'stadt/1a']) {
+    assert.equal(parseWalk('#rundgang/' + path), undefined)
+  }
 })

@@ -38,6 +38,8 @@ export default defineConfig({
       input: { index: resolve('index.html'), tour: resolve('tour.html') },
       output: {
         manualChunks(id) {
+          // The first interactive screen must not pull in Three.js or the scene.
+          if (id.endsWith('/src/depot.ts') || id.includes('vite/preload-helper')) return 'downloads'
           if (id.includes('workshop.worker.ts?worker')) return 'carving'
           if (id.includes('/node_modules/three/')) return 'three'
           if (id.endsWith('?raw') && id.includes('/src/engine/')) return 'shaders'

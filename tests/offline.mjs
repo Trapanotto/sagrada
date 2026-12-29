@@ -118,6 +118,9 @@ try {
   console.log('Full package saved')
   disconnected = true
   await page.setViewport({ width: 800, height: 600 })
+  await page.goto(root + '?modell=1&lang=de')
+  await page.waitForSelector('#quick-view.model #mini[data-level="2"]', { visible: true, timeout: 15000 })
+  console.log('Offline miniature and refinement OK')
   await page.goto(root + '?lang=de&qualitaet=leicht#rundgang/licht/1')
   await begin(page, process.env.CI ? 240000 : 120000)
   await page.waitForSelector('html[data-complete]', { timeout: process.env.CI ? 360000 : 120000 })

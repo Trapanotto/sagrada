@@ -107,7 +107,7 @@
         </div>
         <nav>
           <button id="back" aria-label="Vorheriger Ort">←</button>
-          <button id="menu">
+          <button id="menu" aria-haspopup="dialog">
             <svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" /></svg>Orte
           </button>
           <button id="next" aria-label="Nächster Ort">→</button>
@@ -167,6 +167,9 @@
           <button id="history-open" aria-keyshortcuts="Shift+H">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7M12 7v5l4 2"/></svg>
           </button>
+          <a id="visit-gallery" href="./tour.html" aria-label="2D · Offline">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="2"/><path d="m3 18 5-5 3 3 5-6 5 5"/></svg>
+          </a>
           <button id="cinema" aria-keyshortcuts="H">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M3 8h18M3 16h18"/></svg>
           </button>
@@ -206,7 +209,7 @@
         <div class="film-track"><i></i></div>
       </div>
     </section>
-    <button id="minimap" inert hidden tabindex="-1" aria-label="Kleine Karte, öffnet die große" title="Karte öffnen (C) · ausblenden (V)"></button>
+    <button id="minimap" inert hidden aria-haspopup="dialog" aria-keyshortcuts="C"></button>
     <div id="landing-hint" role="status" hidden></div>
     <dialog>
       <button id="close" aria-label="Schließen">×</button>
@@ -535,30 +538,42 @@
     </dialog>
     <aside>
       <a id="gallery-link" href="./tour.html">2D · Offline</a>
+      <div id="start-lang" role="group" aria-label="Sprache">
+        <button data-lang="de" lang="de" aria-label="Deutsch" title="Deutsch" aria-pressed="true">DE</button>
+        <button data-lang="en" lang="en" aria-label="English" title="English" aria-pressed="false">EN</button>
+        <button data-lang="es" lang="es" aria-label="Español" title="Español" aria-pressed="false">ES</button>
+        <button data-lang="ca" lang="ca" aria-label="Català" title="Català" aria-pressed="false">CA</button>
+      </div>
       <div id="signature">
         <svg viewBox="0 0 54 55" aria-hidden="true"><path d="M3 49h48M8 45Q9 16 13 13q4 8 4 21M37 34q0-13 4-21 4 3 5 32M17 45Q19 15 22 9q3 5 3 14M29 23q0-9 3-14 3 6 5 36M21 45q0-10 6-15 6 5 6 15M27 19V3M24 6h6"/><circle cx="13" cy="9" r="1"/><circle cx="41" cy="9" r="1"/></svg>
         <div><small>Virtueller Rundgang</small><span>Barcelona</span></div>
       </div>
       <h2>Sagrada <em>Família</em></h2>
       <div id="intro" hidden></div>
+      <div id="quick-view">
+        <img id="quick-photo" src="./walks/stops/stadt-2.webp" alt="" fetchpriority="high">
+        <canvas id="mini" tabindex="0" role="img" aria-describedby="mini-hint"></canvas>
+        <div id="mini-tools">
+          <span id="mini-hint"></span>
+          <button type="button" data-magnify="0.8">−</button>
+          <button type="button" data-magnify="1.25">+</button>
+        </div>
+        <button id="quick-prev" type="button">←</button>
+        <button id="quick-next" type="button">→</button>
+      </div>
+      <label id="first-choice"><span id="first-place-label"></span><select id="first-place"></select></label>
+      <label id="data-choice"><input type="checkbox" id="save-data"><span id="save-label"></span></label>
       <div id="progress" role="progressbar" aria-label="Ladefortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
       <strong id="percent" aria-hidden="true">0 %</strong>
       <p role="status">Die Basilika wird aufgebaut</p>
-      <label id="first-choice"><span id="first-place-label"></span><select id="first-place"></select></label>
-      <label id="data-choice"><input type="checkbox" id="save-data"><span id="save-label"></span></label>
+      <button id="load-visit" hidden></button>
       <button id="retry" hidden>Erneut versuchen</button>
       <div id="welcome" hidden>
         <button id="start" hidden><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
         <button id="start-tour" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="6" r="2.5"/><path d="M7.5 18H16a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8.5"/></svg><span></span></button>
         <button id="choose" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg><span></span></button>
       </div>
-      <div id="start-lang" hidden role="group" aria-label="Sprache">
-        <button data-lang="de" lang="de" aria-label="Deutsch" title="Deutsch" aria-pressed="true">DE</button>
-        <button data-lang="en" lang="en" aria-label="English" title="English" aria-pressed="false">EN</button>
-        <button data-lang="es" lang="es" aria-label="Español" title="Español" aria-pressed="false">ES</button>
-        <button data-lang="ca" lang="ca" aria-label="Català" title="Català" aria-pressed="false">CA</button>
-      </div>
     </aside>
-    <script type="module" src="./src/entry.ts"></script>
+    <script type="module" src="./src/boot.ts"></script>
   </body>
 </html>

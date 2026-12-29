@@ -1,4 +1,4 @@
-import { walks } from './walks'
+import { parseWalk, walks } from './walks'
 import { dict, getLang, setLang, stationTitle, tr, uiText, type Lang } from './i18n'
 import { filmCaption } from './filmCaptions'
 import { studies } from './stations'
@@ -20,13 +20,13 @@ let current = 0,
   stop = 0
 
 function render() {
-  const [, cover, number] = /^#rundgang\/([a-z]+)\/(\d+)$/.exec(location.hash) ?? []
-  current = Math.max(
-    0,
-    walks.findIndex((w) => w.cover === cover),
-  )
+  const selected = parseWalk(location.hash)
+  current = selected?.index ?? 0
+  stop = selected?.stop ?? 0
   const trip = walks[current]
-  stop = Math.min(trip.stops.length - 1, Math.max(0, (Number(number) || 1) - 1))
+  const focused = document.activeElement
+  const nav = el('nav')
+  const onThumbnail = nav.contains(focused)
   route.selectedIndex = current
   const { place, hour } = trip.stops[stop]
   const title = name(place)
@@ -46,13 +46,12 @@ function render() {
   image.alt = title + ' — ' + caption
   image.src = './gallery/' + trip.cover + '-' + (stop + 1) + '.webp'
   const open = el<HTMLAnchorElement>('#explore')
-  open.href = './?lang=' + getLang() + link(current, stop)
+  open.href = './?lang=' + getLang() + (selected ? location.hash : link(current, stop))
   open.textContent =
     { de: 'In 3D erkunden', en: 'Explore in 3D', es: 'Explorar en 3D', ca: 'Explora en 3D' }[getLang()] +
     ' ↗'
   previous.disabled = current === 0 && stop === 0
   next.disabled = current === walks.length - 1 && stop === trip.stops.length - 1
-  const nav = el('nav')
   nav.ariaLabel = dict().walks[current].title
   if (nav.dataset.route !== trip.cover || nav.lang !== getLang()) {
     nav.dataset.route = trip.cover
@@ -72,6 +71,9 @@ function render() {
     )
   }
   for (const [j, a] of nav.querySelectorAll('a').entries()) a.ariaCurrent = j === stop ? 'step' : 'false'
+  if (onThumbnail) nav.querySelector<HTMLAnchorElement>('a[aria-current="step"]')?.focus()
+  else if (focused === previous && previous.disabled) next.focus()
+  else if (focused === next && next.disabled) previous.focus()
   previous.ariaLabel = previous.title = u.backAria
   next.ariaLabel = next.title = u.nextAria
 }

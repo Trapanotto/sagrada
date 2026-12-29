@@ -86,15 +86,47 @@ function layers({ position: p, normal, color, uv }: Mesh, index: Uint32Array) {
   return { layer, count: known.count + 1 }
 }
 
-/** Merge vertices that share a cell. The result reuses the original vertices. */
-function cluster(m: Mesh, index: Uint32Array, cell: number, layer: Uint32Array, count: number) {
+/** Plane membership, original area and normal orientation are invariant
+ * across all seven cell sizes. Scratch buffers live for just this mesh. */
+function workspace(m: Mesh, index: Uint32Array) {
   const { position: p, normal } = m
-  const [lx, ly, lz] = m.low
+  const { layer, count } = layers(m, index)
   const n = p.length / 3
-  const slots = numbering(n)
-  const target = new Uint32Array(n),
-    best = new Uint32Array(n),
-    gap = new Float64Array(n).fill(Infinity)
+  const face = new Uint32Array(index.length / 3)
+  const before = new Float64Array(count)
+  if (count > 1) {
+    for (let i = 0; i < index.length; i += 3) {
+      const a = index[i], b = index[i + 1], c = index[i + 2]
+      const l = layer[a]
+      if (!l || l !== layer[b] || l !== layer[c]) continue
+      face[i / 3] = l
+      before[l] += spread(p, a, b, c)
+    }
+  }
+  // Keep the sides of an edge apart, or a flat door takes its light from the rim.
+  const side = new Uint8Array(n)
+  if (normal) {
+    for (let i = 0, o = 0; i < n; i++, o += 3) {
+      const a = Math.abs(normal[o]), b = Math.abs(normal[o + 1]), c = Math.abs(normal[o + 2])
+      side[i] = a >= b && a >= c ? (normal[o] > 0 ? 1 : 2)
+        : b >= c ? (normal[o + 1] > 0 ? 3 : 4) : normal[o + 2] > 0 ? 5 : 6
+    }
+  }
+  return {
+    layer, side, face, before, after: new Float64Array(count), slots: numbering(n),
+    target: new Uint32Array(n), best: new Uint32Array(n), gap: new Float64Array(n),
+    out: new Uint32Array(index.length),
+  }
+}
+
+/** Merge vertices that share a cell. The result reuses the original vertices. */
+function cluster(m: Mesh, index: Uint32Array, cell: number, work: ReturnType<typeof workspace>) {
+  const { layer, side, face, before, after, slots, target, best, gap, out } = work
+  const p = m.position
+  const [lx, ly, lz] = m.low
+  const n = target.length
+  slots.clear()
+  gap.fill(Infinity)
   for (let i = 0, o = 0; i < n; i++, o += 3) {
     const x = (p[o] - lx) / cell,
       y = (p[o + 1] - ly) / cell,
@@ -102,16 +134,7 @@ function cluster(m: Mesh, index: Uint32Array, cell: number, layer: Uint32Array, 
     const X = Math.floor(x),
       Y = Math.floor(y),
       Z = Math.floor(z)
-    // Keep the sides of an edge apart, or a flat door would take its light from the rim.
-    let side = 0
-    if (normal) {
-      const a = Math.abs(normal[o]),
-        b = Math.abs(normal[o + 1]),
-        c = Math.abs(normal[o + 2])
-      side =
-        a >= b && a >= c ? (normal[o] > 0 ? 1 : 2) : b >= c ? (normal[o + 1] > 0 ? 3 : 4) : normal[o + 2] > 0 ? 5 : 6
-    }
-    const id = slots.of(side + 8 * (X + 1024 * (Y + 1024 * (Z + 1024 * layer[i]))))
+    const id = slots.of(side[i] + 8 * (X + 1024 * (Y + 1024 * (Z + 1024 * layer[i]))))
     // The vertex closest to the middle represents its cell.
     const d = (x - X - 0.5) ** 2 + (y - Y - 0.5) ** 2 + (z - Z - 0.5) ** 2
     if (d < gap[id]) {
@@ -120,24 +143,18 @@ function cluster(m: Mesh, index: Uint32Array, cell: number, layer: Uint32Array, 
     }
     target[i] = id
   }
-  // Railings and mouldings narrower than a cell would vanish, although the many
-  // of them darken a front even from afar. Such layers keep their triangles.
-  const before = new Float64Array(count),
-    after = new Float64Array(count)
-  const flat = (i: number) => {
-    const l = layer[index[i]]
-    return l === layer[index[i + 1]] && l === layer[index[i + 2]] ? l : 0
+  // Narrow railings and mouldings keep their triangles if too much
+  // of their original area would disappear at this cell size.
+  if (before.length > 1) {
+    after.fill(0)
+    for (let i = 0; i < index.length; i += 3) {
+      const l = face[i / 3]
+      if (l) after[l] += spread(p, best[target[index[i]]], best[target[index[i + 1]]], best[target[index[i + 2]]])
+    }
   }
-  for (let i = 0; i < index.length; i += 3) {
-    const l = flat(i)
-    if (!l) continue
-    before[l] += spread(p, index[i], index[i + 1], index[i + 2])
-    after[l] += spread(p, best[target[index[i]]], best[target[index[i + 1]]], best[target[index[i + 2]]])
-  }
-  const out = new Uint32Array(index.length)
   let size = 0
   for (let i = 0; i < index.length; i += 3) {
-    const l = flat(i)
+    const l = face[i / 3]
     let a = index[i],
       b = index[i + 1],
       c = index[i + 2]
@@ -154,7 +171,7 @@ function cluster(m: Mesh, index: Uint32Array, cell: number, layer: Uint32Array, 
     out[size++] = b
     out[size++] = c
   }
-  return out.slice(0, size)
+  return out.subarray(0, size)
 }
 
 export function simplify(m: Mesh): Step[] {
@@ -165,18 +182,19 @@ export function simplify(m: Mesh): Step[] {
     for (let i = 0; i < list.length; i += 3) sum += spread(p, list[i], list[i + 1], list[i + 2])
     return sum
   }
-  const { layer, count: planes } = layers(m, index)
+  const work = workspace(m, index)
   const steps: Step[] = []
   let count = index.length / 3,
     full = 0
   for (const error of [1 / 420, 1 / 170, 1 / 75, 1 / 32, 1 / 14, 1 / 6, 1 / 3]) {
-    const list = cluster(m, index, error * m.radius, layer, planes)
+    const list = cluster(m, index, error * m.radius, work)
     if (list.length / 3 > count * 0.62) continue
     full ||= area(index)
     // Thin blades and mouldings would collapse into lines. Stop before they do.
     if (area(list) < full * 0.55) break
     count = list.length / 3
-    steps.push({ index: list, error })
+    // Only accepted levels need an independent, transferable buffer.
+    steps.push({ index: list.slice(), error })
   }
   return steps
 }

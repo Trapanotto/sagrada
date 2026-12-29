@@ -1,11 +1,11 @@
+import { light, workerPlan } from '../quality'
 import Simplifier from './simplify.worker?worker&inline'
 import {
   BufferGeometry,
   CylinderGeometry,
   SphereGeometry,
   TorusGeometry,
-  Uint32BufferAttribute,
-  type BufferAttribute,
+  BufferAttribute,
   type Vector3,
 } from 'three'
 import { simplify, type Mesh, type Step } from './simplify'
@@ -118,7 +118,7 @@ export function levelsOf(shape: BufferGeometry, helper?: Helper): Shape {
     normal: plain(at.normal as BufferAttribute, 3),
     color: plain(at.color as BufferAttribute, 3),
     uv: plain(at.uv as BufferAttribute, 2),
-    index: index ? Uint32Array.from(index.array) : undefined,
+    index: index ? new Uint32Array(index.array) : undefined,
     radius: shape.boundingSphere!.radius,
     low: [min.x, min.y, min.z],
   })
@@ -126,7 +126,7 @@ export function levelsOf(shape: BufferGeometry, helper?: Helper): Shape {
     for (const { index, error } of steps) {
       const coarse = new BufferGeometry()
       for (const [name, attribute] of Object.entries(shape.attributes)) coarse.setAttribute(name, attribute)
-      coarse.setIndex(new Uint32BufferAttribute(index, 1))
+      coarse.setIndex(new BufferAttribute(index, 1))
       // A vertex moves by half a cell at most, on average by a quarter.
       add(coarse, 1.15 / error)
     }
@@ -149,7 +149,7 @@ export const ahead = (shape: BufferGeometry) => void levelsOf(shape, (staff ??= 
 function recruit(): Helper | undefined {
   if (typeof Worker === 'undefined') return
   const cores = navigator.hardwareConcurrency || 2
-  const count = Math.max(1, Math.min(6, cores > 8 ? cores / 2 : 4, cores - 1))
+  const count = workerPlan(cores, light).simplify
   type Job = { describe: () => Mesh; done: (steps: Step[]) => void }
   const waiting: (() => void)[] = []
   const queue: Job[] = []

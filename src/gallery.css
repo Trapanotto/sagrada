@@ -85,7 +85,8 @@ button[aria-expanded='true'] {
 button:focus-visible {
   outline: 2px solid var(--gold);
 }
-button svg {
+button svg,
+#visit-gallery svg {
   width: 19px;
   height: 19px;
 }
@@ -1323,12 +1324,36 @@ html.touch main.quiet:not(:focus-within, :has(#sun:not([hidden]))) {
 }
 /* A tap on a faded control must wake the interface without activating it.
    Buttons normally opt back into pointer events, so include descendants. */
-html.touch main.quiet:not(:has(:focus-visible, #sun:not([hidden]))) > :not(#pad, #climb, #jump, #passage) {
+html.touch main.quiet:not(:has(:focus-visible, #sun:not([hidden]))) > :not(#pad, #climb, #jump, #passage, footer) {
   opacity: 0;
   pointer-events: none;
 }
 html.touch main.quiet:not(:has(:focus-visible, #sun:not([hidden]))) > :not(#pad, #climb, #jump, #passage) * {
   pointer-events: none;
+}
+/* Keep the same hit target through pointerdown and wake, including when
+   the phone layout uses display: contents for the navigation groups. */
+html.touch main.quiet:not(:has(:focus-visible, #sun:not([hidden]))) > footer {
+  pointer-events: none;
+  background: none;
+  border-color: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+  & nav {
+    background: none;
+  }
+  & > div:first-child,
+  & button:not(#menu) {
+    opacity: 0;
+    transition: none;
+  }
+  & nav #menu {
+    pointer-events: auto;
+    background: #191510ed;
+    color: var(--gold);
+    border-radius: 24px;
+    box-shadow: inset 0 0 0 1px #ffdd9a88;
+  }
 }
 html.touch main.quiet :is(#pad, #climb, #jump) {
   opacity: 0.55;

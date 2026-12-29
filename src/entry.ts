@@ -16,12 +16,10 @@ import { acoustics } from './sound'
 import { Gait } from './footfall'
 import { approach, firstLens, viewpoints } from './approach'
 import { walkProgress } from './walkProgress'
-import { walks, type Walk } from './walks'
+import { parseWalk, walks, type Walk } from './walks'
 import * as T from 'three'
-import { startup } from './startup'
 import { site, breathe } from './site'
 import { instructions } from './instructions'
-import { meter } from './meter'
 import { frameTimer } from './pace'
 import { light, overstrained, selectedTier, tier, tiers, touch } from './quality'
 import { walkingPad } from './touch'
@@ -43,74 +41,20 @@ import { solarChart } from './solarChart'
 import type { Season } from './daylight'
 import type { Era } from './ground'
 import { dict, getLang, onLangChange, setLang, stationTitle, tr, uiText, type Lang } from './i18n'
-const ui = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
-const bar = ui('#progress')
-const status = ui('aside p')
-const curtain = ui('aside')
-const retry = ui<HTMLButtonElement>('#retry')
-const choices = startup()
-const lifetime = new AbortController()
-retry.onclick = () => location.reload()
+import { canvas, choices, curtain, files, lifetime, lighting, linkGallery, loading, ui } from './landing'
 
-function labelCurtain() {
-  const u = uiText()
-  choices.label()
-  ui('aside small').textContent = u.curtainSub
-  ui('#start-lang').setAttribute('aria-label', u.langLabel)
-  bar.setAttribute('aria-label', u.progress)
-  const gallery = ui<HTMLAnchorElement>('#gallery-link')
-  gallery.href = './tour.html?lang=' + getLang() + (location.hash.startsWith('#rundgang/') ? location.hash : '')
-  gallery.ariaLabel = u.walks + ' · 2D · Offline'
-  retry.textContent = u.retry
-}
-labelCurtain()
-status.textContent = uiText().curtainLoading
-
-function interrupt(message: string) {
-  lifetime.abort()
-  ui<HTMLDialogElement>('#capture').close()
-  ui<HTMLDialogElement>('dialog').close()
-  if (document.pointerLockElement) document.exitPointerLock()
-  ui('main').inert = canvas.inert = ui('#minimap').inert = true
-  curtain.hidden = false
-  curtain.classList.remove('ready')
-  bar.hidden = ui('#percent').hidden = ui('#start-lang').hidden = true
-  status.textContent = message
-  retry.hidden = false
-  retry.focus()
-}
-
-// Several workers can report progress between two paints. Only the latest
-// value is visible. Commit completion synchronously even in a background tab.
-let percent = 0
-let progressFrame: number | undefined
-function paintProgress() {
-  progressFrame = undefined
-  if (lifetime.signal.aborted) return
-  bar.setAttribute('aria-valuenow', String(percent))
-  ui('#progress i').style.transform = `scaleX(${percent / 100})`
-  ui('#percent').textContent = percent + ' %'
-}
-const loading = meter((value) => {
-  percent = value
-  if (value === 100) {
-    if (progressFrame !== undefined) cancelAnimationFrame(progressFrame)
-    paintProgress()
-  } else progressFrame ??= requestAnimationFrame(paintProgress)
-})
 document.documentElement.classList.toggle('touch', touch)
-const canvas = ui<HTMLCanvasElement>('canvas')
-async function open() {
+export async function open() {
   const camera = new T.PerspectiveCamera(72, 1, 0.09, 1100)
   camera.rotation.order = 'YXZ'
   // The graphics driver compiles while the scans load and the building goes up.
   const programs = preparePrograms(canvas)
-  const { scene, palette, fabric, field, refine, fullSky, fullEntrance, close } = await site(loading, lifetime.signal)
+  const { scene, palette, fabric, field, refine, fullSky, fullEntrance, close } = await site(loading, lifetime.signal, files)
   if (lifetime.signal.aborted) {
     close()
     return
   }
-  status.textContent = uiText().curtainLight
+  lighting()
   loading.built(0.7)
   await breathe()
   const pipeline = engine(canvas, scene, camera, palette, field, fabric.bounds, programs)
@@ -212,8 +156,9 @@ async function open() {
     if (quietAt === Infinity) controls.classList.remove('quiet')
     quietAt = performance.now() + (walk ? 12500 : 5200)
   }
+  const idleAfter = light ? 15 : 45
   function activity() {
-    if (seen.rest > 45) {
+    if (seen.rest > idleAfter) {
       seen.rest = 0
       dirty = true
     }
@@ -945,9 +890,11 @@ async function open() {
   }
   const visitAction = ui<HTMLButtonElement>('#visit-action')
   function showExtras(visible: boolean) {
+    if (!visible && extras.contains(document.activeElement)) more.focus()
     extras.hidden = !visible
     more.setAttribute('aria-expanded', String(visible))
     if (visible) {
+      linkGallery(ui<HTMLAnchorElement>('#visit-gallery'))
       const tour = walk && 'cover' in walk ? walks.indexOf(walk) : -1
       ui<HTMLButtonElement>('#history-open').disabled = !canInspect() || guided
       visitAction.hidden = tour < 0 && (fly || !!escort || lowerLift.active || !!organSeat.organ?.seated)
@@ -961,7 +908,6 @@ async function open() {
   more.onclick = () => showExtras(extras.hidden)
   extras.addEventListener('click', e => {
     if (!(e.target instanceof Element) || !e.target.closest('button')) return
-    if (extras.contains(document.activeElement)) more.focus()
     showExtras(false)
   })
   const dismiss = (event: Event) => {
@@ -1551,6 +1497,7 @@ async function open() {
   }
   // Frames left until a picture without wind and water has settled.
   let settling = 0
+  let lastPaint = -Infinity
   let nightPending = false
   const seen = { position: new T.Vector3(), turn: new T.Quaternion(), rest: 0 }
   const timer = frameTimer()
@@ -1703,7 +1650,7 @@ async function open() {
     failed: () => showHint(uiText().compareFailed, 3200),
   })
   lifetime.signal.addEventListener('abort', () => comparison.close(), { once: true })
-  function frame(now: number) {
+  function drawFrame(now: number) {
     if (lifetime.signal.aborted) return
     if (now >= quietAt && extras.hidden && !playback.playing) {
       controls.classList.add('quiet')
@@ -1711,12 +1658,10 @@ async function open() {
     }
     if (photographer.posing) {
       last = now
-      requestAnimationFrame(frame)
       return
     }
     // Two of three pictures would come late. Every second one, evenly, looks calmer.
     if (pipeline.even && now - last < 26) {
-      requestAnimationFrame(frame)
       return
     }
     // Dragging a window can otherwise rebuild every render target on every
@@ -1732,7 +1677,6 @@ async function open() {
     if (comparison.active) {
       last = now
       comparison.frame()
-      requestAnimationFrame(frame)
       return
     }
     const dt = Math.min((now - last) / 1000, 0.07)
@@ -1790,13 +1734,19 @@ async function open() {
     }
     const still = reducedScene
     if (dirty) {
-      settling = 40
+      settling = light ? 20 : 40
       seen.rest = 0
     }
     const covered = dialog.open || curtain.classList.contains('ready')
     const undergroundStill = !fly && level < 0 && p.y < -2
-    const longIdle = seen.rest > 45 && lapse === undefined && !organSeat.organ?.playing
-    const animate = !still && !covered && !undergroundStill && !longIdle
+    const longIdle = seen.rest > idleAfter && lapse === undefined && !organSeat.organ?.playing
+    // Only wind, dust and water need fresh pictures in an unchanged view.
+    // Keep processing input and physics every tick. Never feed deliberately
+    // skipped frames into the adaptive quality controller.
+    const passive = light && !dirty && settling <= 0 && seen.rest >= 1.5 &&
+      lapse === undefined && !organSeat.organ?.playing && !film.active && !timeline.active
+    const animate = !still && !covered && !undergroundStill && !longIdle &&
+      (!passive || now - lastPaint >= 1000 / 30 - 0.5)
     if (dirty || animate || (!dialog.open && settling > 0)) {
       if (dirty) {
         if (!timeline.active) updateArea?.()
@@ -1816,9 +1766,10 @@ async function open() {
       else gait.draw(camera, draw, steadyCamera)
       dirty = false
       settling--
-      if (resting) timer.reset()
+      lastPaint = now
+      if (resting || passive) timer.reset()
       else pace(dt)
-    } else if (nightPending && !gait.airborne && lapse === undefined) {
+    } else if ((nightPending || (passive && !longIdle)) && !gait.airborne && lapse === undefined) {
       // In reduced motion and underground, the last sample can finish before
       // the idle threshold. Count the quiet time without drawing extra frames.
       seen.rest += dt
@@ -1827,7 +1778,10 @@ async function open() {
       nightPending = false
       void pipeline.prepareNight()
     }
-    requestAnimationFrame(frame)
+  }
+  function frame(now: number) {
+    drawFrame(now)
+    if (!lifetime.signal.aborted) requestAnimationFrame(frame)
   }
   addEventListener('resize', () => {
     resizePending = true
@@ -1924,18 +1878,14 @@ async function open() {
     }
     manualHour = false
     walk = undefined
-    const trip = /^#rundgang\/([a-z]+)\/([1-9]\d*)(?:\/(.+))?$/.exec(location.hash)
-    const view = trip ? '#' + (trip[3] ?? '') : location.hash
+    const trip = parseWalk(location.hash)
+    const view = trip ? '#' + trip.detail : location.hash
     const group = portalLinks.indexOf(view.replace(/\/detail$/, ''))
     const detail = view.endsWith('/detail') ? 2 : 1
     if (trip) {
-      const tour = walks.find((w) => w.cover === trip[1])
-      const step = Number(trip[2]) - 1
-      if (tour?.stops[step]) {
-        walk = tour
-        if (group >= 0 && tour.stops[step].place === 7) return goToStop(step, detail, group)
-        return goToStop(step)
-      }
+      walk = walks[trip.index]
+      if (group >= 0 && walk.stops[trip.stop].place === 7) return goToStop(trip.stop, detail, group)
+      return goToStop(trip.stop)
     }
     const place = /^#ort\/(\d+)$/.exec(location.hash)
     if (place && route[Number(place[1]) - 1]) return freeVisit(Number(place[1]) - 1)
@@ -2080,29 +2030,36 @@ async function open() {
   loading.built(0.85)
   await breathe()
   let lit = 0
+  let slice = performance.now()
   for (const _ of pipeline.relight()) {
     loading.built(0.85 + 0.03 * ++lit)
-    await breathe()
+    if (performance.now() - slice >= 8) {
+      await breathe()
+      if (lifetime.signal.aborted) return close()
+      slice = performance.now()
+    }
   }
   // A phone should not have to draw every distant ornament in full, even for a moment.
   if (light) await pipeline.simplified
-  frame(performance.now())
+  // Submit just one picture while the initial GPU fence is pending.
+  drawFrame(performance.now())
   // The first picture of a new visit takes longest. Keep the curtain down until it is there.
   await pipeline.settled()
   if (lifetime.signal.aborted) {
     close()
     return
   }
+  last = performance.now()
+  timer.reset()
+  requestAnimationFrame(frame)
   loading.finish()
+  choices.stop()
   curtain.classList.add('ready')
   const langSelect = ui<HTMLSelectElement>('#lang')
-  const startLangButtons = document.querySelectorAll<HTMLButtonElement>('#start-lang button')
   function applyLang(lang: Lang) {
     const d = dict(lang)
     const u = d.ui
     langSelect.value = lang
-    for (const b of startLangButtons) b.setAttribute('aria-pressed', String(b.dataset.lang === lang))
-    labelCurtain()
     labelVisit()
     enter.innerHTML = (guided ? u.stopEsc : u.enter + ' <span aria-hidden="true">↑</span>')
     enter.title = guided ? u.stopEsc : u.enterTitle
@@ -2212,16 +2169,11 @@ async function open() {
     showPassage()
     ui('h1').textContent = currentStation >= 0 ? stationTitle(currentStation) : tr(currentRawTitle)
   }
-  for (const b of startLangButtons) b.onclick = () => setLang(b.dataset.lang as Lang)
   langSelect.onchange = () => setLang(langSelect.value as Lang)
   onLangChange(applyLang)
-  if (getLang() !== 'de') applyLang(getLang())
-  else {
-    labelVisit()
-    if (touch) canvas.setAttribute('aria-label', uiText().tipTouch)
-  }
+  applyLang(getLang())
   start.hidden = ui('#welcome').hidden = ui('#intro').hidden = ui('#start-lang').hidden = false
-  if (document.activeElement !== ui('#save-data')) start.focus()
+  if (document.activeElement === document.body) start.focus()
   if (location.hash === '#stadtkarte' || location.hash === '#untergrund') panel('atlas')
   // Behind the start screen there is time to fetch what stands behind the visitor.
   const surroundings = (async () => {
@@ -2273,12 +2225,3 @@ async function open() {
       if (light) for (const wait of [1500, 20000, 60000]) setTimeout(() => void pipeline.release(), wait)
     })
 }
-canvas.addEventListener('webglcontextlost', (e) => {
-  e.preventDefault()
-  interrupt(uiText().restoring)
-})
-canvas.addEventListener('webglcontextrestored', () => location.reload())
-open().catch((err) => {
-  console.error(err)
-  if (!lifetime.signal.aborted) interrupt(uiText().loadFailed)
-})

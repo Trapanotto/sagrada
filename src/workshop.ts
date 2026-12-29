@@ -1,3 +1,4 @@
+import { light, workerPlan } from './quality'
 import Carver from './workshop.worker?worker&inline'
 import { BufferAttribute, BufferGeometry } from 'three'
 import { readBusts } from './busts'
@@ -39,7 +40,7 @@ function unwrap({ name, attributes, index, far }: Parcel) {
  */
 export function workshop(portraits: Promise<ArrayBuffer>, signal: AbortSignal, progress: (fraction: number) => void) {
   const cores = navigator.hardwareConcurrency || 4
-  const count = Math.max(1, Math.min(6, cores - 2))
+  const count = workerPlan(cores, light).carve
   const jobs = [...early]
   let open = allJobs.length
   const total = open

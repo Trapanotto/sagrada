@@ -174,10 +174,11 @@ export function minimap(open: () => void) {
   function describe() {
     const u = uiText()
     const label = metres < 0 ? u.map : `${u.map} · Sagrada Família · ${u.directDistance} ${distanceLabel(metres)}`
-    frame.title = label + ' · C / V'
+    frame.title = u.mapKeys
     frame.setAttribute('aria-label', label)
     if (metres >= 0) distance.textContent = distanceLabel(metres)
   }
+  describe()
   onLangChange(describe)
   function compass(x: number, z: number, yaw: number) {
     // Positive yaw turns left. The needle turns right relative to the view.

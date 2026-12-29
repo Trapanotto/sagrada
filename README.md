@@ -4,11 +4,19 @@ Ein frei begehbarer Architekturraum für leistungsfähige Desktoprechner mit 15 
 
 ![Vorplatz der Geburtsfassade](docs/vorplatz.jpg)
 
+## Schneller 3D-Einstieg
+
+Beim Start vor der Geburtsfassade erscheint zuerst ein drehbares Außenmodell. Ziehe mit dem Finger oder der Maus, um das Modell zu drehen und zu neigen. Mit **−** und **+** änderst du die Größe. Mit Tastaturfokus auf dem Modell funktionieren die Pfeiltasten und **Pos1** setzt den Blick zurück.
+
+Die erste Stufe lädt rund 68 KB, die feinere Stufe weitere 280 KB. Beide verwenden vorberechnete Oberflächenpunkte der Basilika im Bauzustand 2026 ohne Baukräne. Die Blickrichtung bleibt beim Verfeinern erhalten. **Daten sparen** überspringt die zweite Stufe. Bei fehlender Browserunterstützung bleibt das Ortsfoto sichtbar.
+
+Für den [separaten Modellmodus](./index.html?modell=1) ergänze die Adresse vor dem Ortsnamen um `?modell=1`. Erst **Begehbare 3D-Ansicht laden** startet dann die große Szene. Beim normalen Aufruf lädt sie automatisch und ersetzt das Außenmodell, sobald der Startbildschirm bereit ist. Die freie Bewegung und der Innenraum sind Teil dieser großen Szene.
+
 ## 2D-Rundgang und Offline-App
 
-**2D · Offline** öffnet die [Galerie](tour.html) auch auf Geräten ohne WebGL. Die sechs Rundgänge umfassen 30 Ansichten mit Bildbeschreibungen auf Deutsch, Englisch, Spanisch und Katalanisch. Wähle einen Rundgang und blättere mit den Pfeiltasten ← und → oder den Schaltflächen. **In 3D erkunden** öffnet dieselbe Station im begehbaren Modell.
+**2D · Offline** öffnet die [Galerie](tour.html) auch auf Geräten ohne WebGL. Die sechs Rundgänge umfassen 30 Ansichten mit Bildbeschreibungen auf Deutsch, Englisch, Spanisch und Katalanisch. Wähle einen Rundgang und blättere mit den Pfeiltasten ← und → oder den Schaltflächen. **In 3D erkunden** öffnet dieselbe Station im begehbaren Modell. Bei einem Link auf ein Portaldetail zeigt die Galerie das Bild der zugehörigen Station. Der Wechsel zurück zu 3D stellt die Detailansicht wieder her. Wenn du mit den Pfeiltasten durch die Vorschaubilder blätterst, folgt der Tastaturfokus auch über Rundgangsgrenzen hinweg.
 
-Unter **Offline** kannst du **Nur 2D** (rund 4,4 MB) oder **2D + 3D** (rund 46 MB) speichern. Bleib bis zur Bestätigung online. Bei einer neuen Version kann der Browser das gewählte Paket automatisch aktualisieren. **Offline-Dateien löschen** entfernt das Paket. Auch der Browser kann bei Platzmangel gespeicherte Daten freigeben.
+Unter **Offline** kannst du **Nur 2D** (rund 4,4 MB) oder **2D + 3D** (rund 46 MB) speichern. Bleib bis zur Bestätigung online. Bei einer neuen Version kann der Browser das gewählte Paket automatisch aktualisieren. Hast du vor dem Schließen der letzten Registerkarte das Paket gewechselt oder gelöscht, gilt deine letzte bestätigte Auswahl auch nach dem Update. Solange weitere Dateien eintreffen, darf der Download länger als fünf Minuten dauern. Nach fünf Minuten ohne eine weitere vollständige Datei bricht der Download ab. Das bisherige Paket bleibt bei einem fehlgeschlagenen Wechsel nutzbar. **Offline-Dateien löschen** entfernt das Paket. Auch der Browser kann bei Platzmangel gespeicherte Daten freigeben.
 
 Je nach Gerät kannst du die Galerie als App installieren oder über das Browsermenü zum Startbildschirm hinzufügen. Die App startet in der Galerie. Wähle für die Nutzung ohne Netz zusätzlich ein Offline-Paket. Der Service Worker benötigt den Produktionsbuild und HTTPS oder eine lokale Vorschau auf localhost.
 
@@ -16,13 +24,15 @@ Je nach Gerät kannst du die Galerie als App installieren oder über das Browser
 
 ## Vom Platz in die Basilika
 
-Schon während des Ladens kannst du den **Startort** ändern. Ohne Auswahl beginnt der Besuch vor der Geburtsfassade um 08:00 Uhr oder am Ziel des aufgerufenen Links. Nach dem Laden kannst du **Frei erkunden**, einen der sechs **geführten Rundgänge** starten oder **Auf der Karte auswählen**. Auf der Karte führt ein Klick auf einen Ortsnamen oder eine freie Stelle direkt dorthin. Über einen geteilten Rundgang öffnet die goldene Taste die verlinkte Station. Danach ist die Maus sofort gefangen und du siehst dich frei um. Nach **Esc** fängt ein **Klick ins Bild** sie wieder ein. Halte **W** oder **↑** gedrückt, um geradeaus durch das offene Mittelportal zu gehen. **Esc** gibt die Maus wieder frei. **Hineingehen** führt automatisch zur Vierung und wendet den Blick ins Langhaus. Mit **Esc**, einer Bewegungstaste oder einem Klick ins Bild übernimmst du die Steuerung. Über **Orte → Fassaden → Geburtsfassade** kommst du wieder zum Ausgangspunkt.
+Mit den Pfeilen am Vorschaubild kannst du schon während des Ladens sechs **Startorte** durchblättern. Die 3D-Ansicht startet am ausgewählten Ort. Über **2D · Offline** kannst du direkt zur passenden Station in der Galerie wechseln. Für die übrigen Startorte zeigt die Vorschau ein vorhandenes Bild des Orts. Perspektive und Tageszeit in 3D können abweichen. Ohne Auswahl beginnt der Besuch vor der Geburtsfassade um 08:00 Uhr oder am Ziel des aufgerufenen Links. Nach dem Laden kannst du **Frei erkunden**, einen der sechs **geführten Rundgänge** starten oder **Auf der Karte auswählen**. Auf der Karte führt ein Klick auf einen Ortsnamen oder eine freie Stelle direkt dorthin. Über einen geteilten Rundgang öffnet die goldene Taste die verlinkte Station. Danach ist die Maus sofort gefangen und du siehst dich frei um. Nach **Esc** fängt ein **Klick ins Bild** sie wieder ein. Halte **W** oder **↑** gedrückt, um geradeaus durch das offene Mittelportal zu gehen. **Esc** gibt die Maus wieder frei. **Hineingehen** führt automatisch zur Vierung und wendet den Blick ins Langhaus. Mit **Esc**, einer Bewegungstaste oder einem Klick ins Bild übernimmst du die Steuerung. Über **Orte → Fassaden → Geburtsfassade** kommst du wieder zum Ausgangspunkt.
 
 [Durch die Tür](docs/eingang.jpg) · [Querschiff](docs/querschiff.jpg) · [Ins Langhaus](docs/ankunft.jpg) · [Beurteilung und Vergleich](docs/BILDQUALITAET.md)
 
 Mit **T** oder der Lautsprechertaste den Raumklang einschalten. [Stereo-Hörprobe anhören](docs/klangprobe.m4a). Schritte klingen auf dem Pflaster, dem Marmor und in der Krypta unterschiedlich. Auf nassem Pflaster hörst du zusätzlich Spritzer. Beim Betreten der Basilika treten Verkehr und Blätterrauschen zurück, die Schritte hallen im Gewölbe nach. Am Teich hörst du kleine Wellen, morgens Vogelrufe und nachts Grillen. In der vollendeten Ansicht antwortet eine tiefere Glocke. Der Browser erzeugt die Klänge lokal, auch im vollständigen Offline-Paket. Ein erneuter Druck auf T schaltet den Ton aus. Unter **? → Bewegung** schaltet **Ruhige Kamera** Kopfschwingung, Bewegungsunschärfe und die automatische Blickführung am Eingang ab. **Reduziert** hält zusätzlich die Umgebung an. Geführte Wege und Sprünge bewegen die Kamera weiterhin. **System** folgt den Geräteeinstellungen. Eine systemweite Bewegungsreduktion hat immer Vorrang. Der Browser merkt sich die Wahl, wenn lokaler Speicher verfügbar ist.
 
-Auf dem Startbildschirm und unter **?** kannst du Deutsch, Englisch, Spanisch oder Katalanisch wählen. Für einen Link in einer bestimmten Sprache ergänze vor dem Ortsnamen `?lang=de`, `?lang=en`, `?lang=es` oder `?lang=ca`. So öffnet `?lang=ca#museum` das Museum auf Katalanisch. Wenn der Browser keine Einstellungen speichern kann, bleibt die Sprachwahl beim Neuladen über die Adresse erhalten.
+Auf Touchscreens bleibt **Orte** (vier Quadrate) direkt erreichbar, wenn die übrigen Tasten ausgeblendet werden. Ein Tipp öffnet die Ortsauswahl. Im Kinomodus holt ein Tipp ins Bild die Leiste zurück. Über **Weitere Werkzeuge → 2D · Offline** wechselst du in die Galerie. Bei einem geführten Rundgang öffnet sich dort die aktuelle Station.
+
+Du kannst schon beim Laden, bei einem Grafikfehler und später unter **?** Deutsch, Englisch, Spanisch oder Katalanisch wählen. Für einen Link in einer bestimmten Sprache ergänze vor dem Ortsnamen `?lang=de`, `?lang=en`, `?lang=es` oder `?lang=ca`. So öffnet `?lang=ca#museum` das Museum auf Katalanisch. Wenn der Browser keine Einstellungen speichern kann, bleibt die Sprachwahl beim Neuladen über die Adresse erhalten.
 
 Die Abschnitte `#platz`, `#portal`, `#schwelle`, `#querschiff` und `#vierung` starten den Besuch direkt aus den fünf Kamerapositionen des [Bildvergleichs](docs/vergleich/index.html).
 
@@ -229,6 +239,16 @@ Am [Geburtsportal](docs/phase3-portal.jpg) zeigen die [Figuren](docs/phase3-harf
 | Hoch | Vierter Besucher, Verwitterung, Kristallkorn und blickwinkelabhängige Unschärfe im Boden |
 | Ultra | Feinere Figuren und ein zusätzlicher Reflexionswert für schärfere Fensterkonturen |
 
+Die Schatten für Basilika, Buntglas und Eingangsbereich behalten ihre Auflösung. Die Karten für Stadt, Horizont, Dächer und die Nahansicht von Skulpturen oder Straßen werden in den beiden kleineren Stufen verkleinert. Dadurch können feinste Schatten dort weicher ausfallen. Auf „Leicht“ wird außerdem die Umgebung für Reflexionen mit 256 × 128 Pixeln berechnet. Die Bildschirmauflösung bleibt gleich.
+
+| Stufe | Kantenlänge der vier Nebenkarten | Speicher der sieben Schattenkarten vorher | Speicher jetzt |
+| --- | --- | --- | --- |
+| Leicht | 1024 px | 84 MiB | 48 MiB |
+| Mittel | 1536 px | 162,2 MiB | 108 MiB |
+| Hoch und Ultra | unverändert | 225,2 MiB | 225,2 MiB |
+
+Die Rechnung verwendet 24 Bit pro Tiefenwert bei voller Unterstützung der jeweiligen Texturgröße. Die tatsächliche Belegung hängt vom Treiber ab und kann durch Ausrichtung oder Kompression abweichen.
+
 Nach dem Build prüft `npm run graphics` sechs Standorte in allen vier Grafikstufen und legt JPEGs im temporären Verzeichnis ab. Mit `TIERS=hoch npm run graphics` lässt sich ein einzelnes Profil prüfen. Die ausgegebene Zeit misst den Abstand der Browser-Callbacks und kann durch die Bildwiederholrate begrenzt sein.
 
 ## Aus der Nähe
@@ -285,9 +305,17 @@ Oben rechts zeigt eine kleine runde Karte deinen Standort und deine Blickrichtun
 
 Der Kreis unten links bewegt dich, ein zweiter Finger dreht den Blick. Mit zwei Fingern auf dem Bild zoomst du. Im Flug erscheinen rechts Tasten zum Steigen und Sinken.
 
-Beim ersten Start misst ein kurzer Test die Grafikkarte und wählt Leicht, Mittel, Hoch oder Ultra. Für dieselbe Grafikkarte verwendet der Browser die Messung eine Stunde lang erneut, sofern er sie lokal speichern kann. Ist ein Gerät zu langsam, geben zuerst Spiegelungen, ferne Formen und feine Schatten nach, dann läuft das Bild gleichmäßig mit 30 Bildern pro Sekunde. War eine Stufe längere Zeit zu viel, beginnt der nächste Besuch eine tiefer. Unter „?“ lässt sich die Stufe selbst festlegen und statt „Scharf“ auch „Flüssig“ wählen. `?qualitaet=leicht`, `mittel`, `hoch` oder `ultra` vor dem `#` der Adresse gilt nur für diesen Aufruf.
+Beim ersten Start wählt ein kurzer Grafiktest Leicht, Mittel, Hoch oder Ultra. Meldet der Browser weniger als 4 GB Arbeitsspeicher, startet die Automatik direkt mit Leicht. Das gilt auch bei höchstens 4 GB und bis zu vier logischen Prozessoren auf Touchgeräten oder bei einfacher Grafik. Für dieselbe Grafikkarte verwendet der Browser die Messung eine Stunde lang erneut, sofern er sie lokal speichern kann. Ist ein Gerät zu langsam, geben zuerst Spiegelungen, ferne Formen und feine Schatten nach, dann läuft das Bild gleichmäßig mit 30 Bildern pro Sekunde. War eine Stufe längere Zeit zu viel, beginnt der nächste Besuch eine tiefer. Unter „?“ lässt sich die Stufe selbst festlegen und statt „Scharf“ auch „Flüssig“ wählen. `?qualitaet=leicht`, `mittel`, `hoch` oder `ultra` vor dem `#` der Adresse gilt nur für diesen Aufruf.
+
+Auf Handys und schwachen Laptops empfiehlt sich **? → Grafikstufe → Leicht**. Bei hoher Pixeldichte zeichnet Leicht die Szene intern mit höchstens rund 1,25 Megapixeln auf Touchgeräten und 1,6 Megapixeln am Computer. Mittel verwendet rund 1,9 bzw. 2,5 Megapixel. Sehr feine Details können dadurch auf dem Bildschirm weicher wirken. Die Auflösung exportierter Fotos bleibt unabhängig davon wählbar.
+
+Bei Leicht und Mittel teilen sich die Rechenaufgaben für Skulpturen und vereinfachte Formen bis zu sechs Hintergrundthreads. Bei ruhender Kamera laufen Umgebungsanimationen nach einer kurzen Beruhigungsphase mit höchstens rund 30 Bildern pro Sekunde. Nach etwa 15 Sekunden Ruhe pausieren sie bis zur nächsten Eingabe. Bewegungen, laufende Zeitraffer und das Orgelspiel bleiben aktiv.
 
 ## Prüfen
+
+**npm run bake-model** erzeugt nach Änderungen am Bauwerk beide Modelldateien in `public/pack` neu. Der Vorgang benötigt einen Chromium-Browser und läuft getrennt vom normalen Build. **npm run mini** prüft nach dem Build den kompakten Modus, die Detailstufen, Touch- und Tastatureingaben, den Datensparmodus und das Nachladen des Rundgangs.
+
+**npm run device-budget** prüft nach dem Build die von WebGL angelegten Bildgrößen bei 390 × 844 mit dreifacher Pixeldichte und bei 1920 × 1080. Das erfasst den Pixelbedarf der Szene und der Bildausgabe. Bildrate und Stromverbrauch hängen vom Gerät ab.
 
 Nach `npm run build` prüft `npm run release-check` den Start, die Bedienoberfläche, die Galerie mit Tastatur und axe-core, beide Offline-Pakete und vier 3D-Ansichten im Vergleich zu den Galeriebildern. Die automatisierten Prüfungen ergänzen manuelle Tests mit assistiven Technologien. Der 3D-Start muss unter 2,5 MB und 40 Anfragen bleiben. Der Build begrenzt die Pakete auf 6 MB und 52 MB.
 
@@ -363,7 +391,9 @@ Bei normaler Nutzung lädt die Anwendung nach dem Start die zur Umgebung passend
 
 **npm run visit-ui** testet den Einstieg über Karte und Rundgänge, die ortsabhängigen Aktionen, den Kinomodus per Tastatur und Geste sowie die Erreichbarkeit der Tasten in Hoch- und Querformat. Mit `SHOTS=/tmp/besuch- npm run visit-ui` speicherst du zusätzlich Bildschirmaufnahmen der Testschritte.
 
-**npm run startup** prüft nach dem Build die Startseite bei 390 und 1280 Pixeln Breite sowie mit 4 Mbit/s und 100 ms Latenz. Der lokale HTTP-Server zählt auch die Downloads der Worker. Die Grenzen liegen bei weniger als 2,5 MB komprimierter Nutzdaten und 40 Anfragen je Start. Für Zeitvergleiche kann man mit `RUNS=3 npm run startup` den Median bestimmen. Zeitwerte hängen vom Rechner ab. Der Test prüft außerdem die frühe Ortswahl, den Datensparmodus in vier Sprachen und das Nachladen beim Ortswechsel.
+**npm run startup** misst die Zeit bis zur dekodierten Ortsvorschau und zur fertigen 3D-Ansicht getrennt. Der Test blockiert zusätzlich das 3D-Modul und das Texturpaket, während er die Ortsauswahl bedient. Er prüft nach dem Build die Startseite bei 390 und 1280 Pixeln Breite sowie mit 4 Mbit/s und 100 ms Latenz. Der lokale HTTP-Server zählt auch die Downloads der Worker. Die Grenzen liegen bei weniger als 2,5 MB komprimierter Nutzdaten und 40 Anfragen je Start. Für Zeitvergleiche kann man mit `RUNS=3 npm run startup` den Median bestimmen. Zeitwerte hängen vom Rechner ab. Der Test prüft außerdem die frühe Ortswahl, den Datensparmodus in vier Sprachen und das Nachladen beim Ortswechsel.
+
+Die [Messreihe zu Phase 8](docs/PHASE-8.md) enthält die Einzelwerte und Mediane. Für einen direkten Vergleich bewahre den bisherigen Ordner `dist` separat auf. Nach dem neuen Build startet `npm run startup-compare -- /Pfad/zum/alten-dist` beide Versionen abwechselnd auf „Leicht“. Gemessen wird die Zeit vom Navigationsbeginn bis zur Freigabe der Starttaste in einem jeweils neuen Browserkontext ohne HTTP-Cache. Pro Version und Breite laufen fünf Versuche. Der Test vergleicht die Mediane und warnt ab einer Verlangsamung über 20 %. Für reproduzierbare Werte denselben Browser und Rechner ohne parallele Last verwenden. Die beiden Breiten simulieren Ansichtsgrößen, keine Mobilhardware. Die automatische Wahl der Grafikstufe und das gedrosselte Netz prüft weiterhin `npm run startup`.
 
 `npm run pack -- preview` erstellt nur die Startdateien neu. Für die vereinfachten Modelle verwendet das Skript Meshoptimizer. Der Browser erhält die fertigen Dateien. Die 48 kleinen WebP-Texturen teilen sich eine Datei mit einzelnen Bildblöcken. Der für einen universellen KTX2-Pfad verfügbare Basis-Transcoder von Three.js würde bereits rund 260 kB komprimiert benötigen, gegenüber rund 120 kB für das gesamte Vorschaupaket. KTX2 für spätere Detailstufen bleibt eine separate Optimierung.
 

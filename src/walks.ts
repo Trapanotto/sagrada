@@ -199,3 +199,13 @@ export const walks: Walk[] = [
     ],
   },
 ]
+
+/** A station may include a closer portal view that only the 3D renderer can show. */
+export function parseWalk(hash: string) {
+  const match = /^#rundgang\/([a-z]+)\/([1-9]\d*)(?:\/(.+))?$/.exec(hash)
+  if (!match) return
+  const index = walks.findIndex(w => w.cover === match[1])
+  const stop = Number(match[2]) - 1
+  if (!walks[index]?.stops[stop]) return
+  return { index, stop, detail: match[3] ?? '' }
+}

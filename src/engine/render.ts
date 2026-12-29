@@ -59,7 +59,7 @@ import smearCode from './smear.frag?raw'
 import develop from './develop.frag?raw'
 import { skylight } from './skylight'
 import { portraits } from './cards'
-import { quality } from '../quality'
+import { quality, renderSize, shadowPlan, tier, touch } from '../quality'
 import { turf } from '../turf'
 import prefilterCode from './prefilter.frag?raw'
 import { occlusion } from './occlusion'
@@ -296,7 +296,7 @@ export function engine(
     store = geometryStore(gl, () => changed())
   let changed = () => {}
   const { surfaces, particles, beacon, sky, prefilter, shadow, solid, pierced, trace, air, gather, scatter, shade, reach, smear, finishPass, temporal, calm, output } = programs
-  const heaven = skylight(gl, prefilter, hdr)
+  const heaven = skylight(gl, prefilter, hdr, tier === 'leicht' ? 256 : 512)
   let shader = surfaces[0]
   uploadField(gl, field)
   function equip(list: typeof surfaces) {
@@ -310,15 +310,12 @@ export function engine(
     }
   }
   equip(surfaces)
-  const resolution = Math.min(quality.shadow, gl.getParameter(gl.MAX_TEXTURE_SIZE))
-  const sun = framebuffer(gl, resolution, resolution, 'shadow'),
-    room = framebuffer(gl, resolution, resolution, 'shadow')
-  const district = framebuffer(gl, Math.min(3072, resolution), Math.min(3072, resolution), 'shadow')
-  const contact = framebuffer(gl, Math.min(3072, resolution), Math.min(3072, resolution), 'shadow')
-  const size = Math.min(2048, resolution)
-  const niche = framebuffer(gl, size, size, 'shadow')
-  const skyline = framebuffer(gl, resolution, resolution, 'shadow')
-  const roof = framebuffer(gl, Math.min(2304, resolution), Math.min(2304, resolution), 'shadow')
+  const sizes = shadowPlan(tier, gl.getParameter(gl.MAX_TEXTURE_SIZE))
+  const shadowTarget = (side: number) => framebuffer(gl, side, side, 'shadow')
+  const sun = shadowTarget(sizes.sun), room = shadowTarget(sizes.room)
+  const district = shadowTarget(sizes.city), contact = shadowTarget(sizes.entrance)
+  const niche = shadowTarget(sizes.niche)
+  const skyline = shadowTarget(sizes.skyline), roof = shadowTarget(sizes.roof)
   const targets = {
     skyline,
     roof,
@@ -874,9 +871,9 @@ export function engine(
   }
   function resize(width = innerWidth, height = innerHeight, fine = 0) {
     // The finished picture may be larger than what is drawn. A browser would enlarge it with blur.
-    const most = Math.min(8300000, 1.7 * quality.pixels)
-    const ratio = fine || Math.min(devicePixelRatio, Math.sqrt(most / (width * height)))
-    native = fine ? 1 : Math.min(1, Math.sqrt(quality.pixels / (width * height)) / ratio)
+    const size = fine ? { ratio: fine, native: 1 } : renderSize(tier, touch, width, height, devicePixelRatio)
+    const ratio = size.ratio
+    native = size.native
     const w = Math.max(1, Math.round(width * ratio))
     const h = Math.max(1, Math.round(height * ratio))
     if (latest && canvas.width === w && canvas.height === h) {

@@ -24,6 +24,10 @@ export function numbering(expected: number) {
     })
   }
   return {
+    clear() {
+      keys.fill(-1)
+      count = 0
+    },
     of(key: number) {
       let h = spot(key)
       if (keys[h] === -1) {

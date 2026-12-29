@@ -70,14 +70,29 @@ try {
     })
     await page.setCacheEnabled(false)
     if (slow) await page.emulateNetworkConditions({ download: 500000, upload: 125000, latency: 100 })
+    await page.evaluateOnNewDocument(() => {
+      new MutationObserver(() => {
+        const level = document.getElementById('mini')?.dataset.level
+        if (level) window['model' + level] ??= Math.round(performance.now())
+      }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-level'] })
+      addEventListener('DOMContentLoaded', async () => {
+        await document.querySelector('#quick-photo').decode()
+        requestAnimationFrame(() => { window.previewAt = Math.round(performance.now()) })
+      }, { once: true })
+    })
     await page.goto(url, { waitUntil: 'domcontentloaded' })
+    await page.waitForFunction(() => window.previewAt)
+    const preview = await page.evaluate(() => window.previewAt)
     await page.waitForSelector('aside.ready #start, #retry:not([hidden])', { visible: true, timeout: process.env.CI ? 150000 : 60000 })
     const time = Math.round(await page.evaluate(() => performance.now()))
     const key = slow ? '4 Mbit/s' : width + ' px'
     if (!timings.has(key)) timings.set(key, [])
     timings.get(key).push(time)
     const bytes = requests.reduce((n, r) => n + r.bytes, 0)
-    console.log({ width, slow, time, bytes, requests: requests.length })
+    const models = await page.evaluate(() => [window.model1, window.model2])
+    console.log({ width, slow, preview, models, time, bytes, requests: requests.length })
+    for (const path of ['textures.pack', 'portraits.sgz', 'portal-preview.sgz', 'familia-preview.sgz', 'indirect.sgz', 'sky-preview.sgz'])
+      assert.equal(requests.filter(r => r.file.endsWith('/' + path)).length, 1, path)
     if (process.env.DETAIL) console.table(requests)
     assert.ok(bytes < 2_500_000, 'Initial compressed transfer exceeds 2.5 MB')
     assert.ok(requests.length < 40)
@@ -93,7 +108,7 @@ try {
     console.log(key, 'median', sorted[Math.floor(times.length / 2)], 'ms')
   }
 
-  // Hold the preview file so that location selection is tested even on fast hosts.
+  // Hold both the renderer and texture pack to prove selection works without either.
   const page = await browser.newPage()
   await freeMouse(page)
   if (process.env.CI) page.setDefaultTimeout(150000)
@@ -101,18 +116,34 @@ try {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.setRequestInterception(true)
-  let resume
+  let resume, renderer
   page.on('request', (request) => {
-    if (request.url().endsWith('/textures.pack') && !resume) resume = () => request.continue()
+    if (!renderer && /\/entry-[^/]+\.js$/.test(request.url())) renderer = () => request.continue()
+    else if (request.url().endsWith('/textures.pack') && !resume) resume = () => request.continue()
     else void request.continue()
   })
   requests.length = 0
   await page.goto(url + '?qualitaet=leicht&lang=de', { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('#first-place option[value="#ort/3"]')
+  await page.$eval('#quick-photo', img => img.decode())
+  await page.waitForSelector('#quick-view.model #mini[data-level="2"]', { visible: true, timeout: 15000 })
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + 'quick.jpg' })
+  await page.tap('#quick-next')
+  await page.waitForSelector('#quick-photo[src$="licht-1.webp"]')
+  assert.equal(new URL(page.url()).hash, '#ort/1')
+  await page.tap('#quick-prev')
+  await page.waitForFunction(() => location.hash === '')
   await page.select('#first-place', '#ort/3')
+  await page.waitForSelector('#quick-photo[src$="licht-3.webp"]')
   await page.click('#save-data')
+  await page.click('#start-lang [lang=en]')
+  assert.equal(await page.$eval('aside p', el => el.textContent), 'Building the basilica')
+  assert.equal(await page.$eval('#first-place', el => el.value), '#ort/3')
+  assert.equal(await page.$eval('#save-data', el => el.checked), true)
   assert.ok(resume)
-  await resume()
+  assert.equal(await page.$eval('#gallery-link', a => a.hash), '#rundgang/licht/3')
+  assert.ok(renderer)
+  await Promise.all([renderer(), resume()])
   await page.waitForSelector('aside.ready')
   for (const lang of ['en', 'ca', 'es', 'de']) {
     await page.click('#start-lang [data-lang="' + lang + '"]')

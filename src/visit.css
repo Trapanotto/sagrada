@@ -19,6 +19,9 @@
   color: #fff4dc;
   letter-spacing: 0.04em;
 }
+aside:not(.ready) #start-lang {
+  margin: 0 0 16px;
+}
 aside:not(.ready) #signature {
   margin-bottom: 14px;
 }
@@ -54,7 +57,7 @@ aside.ready #start-lang {
 }
 #start-lang button {
   border: none;
-  min-height: 36px;
+  min-height: 42px;
 }
 #start-lang button[aria-pressed='true'] {
   background: var(--gold);
@@ -299,7 +302,7 @@ main footer #toolbox-toggle {
   padding: 7px;
   box-shadow: 0 8px 34px #09060355;
 }
-#extras button {
+#extras :is(button, a) {
   display: flex;
   min-height: 46px;
   padding: 0 15px;
@@ -308,9 +311,18 @@ main footer #toolbox-toggle {
   gap: 14px;
   text-align: left;
 }
-#extras button::after {
+#extras :is(button, a)::after {
   content: attr(aria-label);
   font-size: 15px;
+}
+#visit-gallery {
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+  pointer-events: auto;
+}
+#visit-gallery:is(:hover, :focus-visible) {
+  background: #fff4d619;
 }
 #extras svg {
   color: var(--gold);
@@ -753,4 +765,108 @@ aside.ready #gallery-link {
 @media (max-width: 390px) {
   aside.ready #signature { display: none }
   aside.ready #gallery-link { left: 12px }
+}
+
+/* On a slow GPU keep an immediate, keyboard-accessible way into the gallery.
+   The emphasis ends as soon as the 3D visit is ready. */
+aside:not(.ready) #gallery-link {
+  animation: highlight-gallery 0s 8s forwards;
+}
+@keyframes highlight-gallery {
+  to { background: var(--gold); color: #21190e; border-color: var(--gold) }
+}
+
+/* A usable first stop before the 3D renderer has even downloaded. */
+#quick-view {
+  position: relative;
+  width: min(420px, 90vw);
+  height: clamp(110px, 24dvh, 232px);
+  border-radius: 20px;
+  background: #1b1510;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px;
+  margin-bottom: 10px;
+}
+#quick-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#quick-view button {
+  position: relative;
+  color: var(--gold);
+  font-size: 22px;
+  background: #191510e8;
+  border: var(--line);
+}
+#quick-view button:hover { background: #322716 }
+aside.ready #quick-view, aside:has(#retry:not([hidden])) #quick-view { display: none }
+#quick-view:has(img[hidden]) { height: 64px }
+@media (max-height: 680px) {
+  aside:not(.ready) #signature { display: none }
+  aside:not(.ready) h2 { margin-bottom: 4px }
+  aside:not(.ready) p { margin-block: 5px }
+  aside:not(.ready) #start-lang { margin-bottom: 2px }
+}
+
+@media (max-width: 600px) {
+  aside:not(.ready) {
+    grid-template-columns: auto auto;
+    justify-content: center;
+    column-gap: 8px;
+    padding-inline: 8px;
+  }
+  aside:not(.ready) > :not(#gallery-link, #start-lang) { grid-column: 1 / -1 }
+  aside:not(.ready) #gallery-link { font-size: 12px; padding-inline: 10px; justify-self: end }
+  aside:not(.ready) #start-lang { justify-self: start; margin: 0 0 10px }
+  aside:not(.ready) #signature { margin-top: 12px }
+  aside:not(.ready) #quick-view { height: clamp(120px, 28dvh, 248px) }
+}
+
+/* The low-resolution photograph remains available until the first 3D pass. */
+#mini, #mini-tools, #quick-view.model #quick-photo { display: none }
+#quick-view.model {
+  background: radial-gradient(ellipse at 50% 84%, #554330 0%, #251f1a 52%, #120f0c 100%);
+}
+#quick-view.model #mini {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: calc(100% - 40px);
+}
+#mini:focus-visible { outline: 2px solid var(--gold); outline-offset: -3px }
+#quick-view.model #mini-tools {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  inset: auto 6px 4px 12px;
+  font-size: 12px;
+  color: #ffebcb;
+}
+#mini-hint { flex: 1 }
+#quick-view #mini-tools button {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+}
+@media (min-height: 600px) {
+  aside:not(.ready) #quick-view { height: min(38dvh, 360px) }
+}
+aside.compact :is(#progress, #percent, p) { display: none }
+#load-visit {
+  color: #241b10;
+  font-weight: 600;
+  background: var(--gold);
+  margin-top: 12px;
+  padding: 0 22px;
+}
+@media (max-height: 599px) {
+  aside:not(.ready) #quick-view { height: 195px }
 }

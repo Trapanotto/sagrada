@@ -17,6 +17,7 @@ try {
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
   await page.goto(server.resolvedUrls.local[0] + '?lang=en&qualitaet=leicht')
   await page.waitForSelector('aside.ready #start', { visible: true, timeout: 90000 })
+  assert.equal(await page.$eval('#minimap', el => el.title), 'Open map (C) · Hide mini-map (V)')
   await page.click('#start')
   const height = () => page.evaluate(async () => {
     for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame)
@@ -86,7 +87,7 @@ try {
   await page.waitForSelector('main.quiet', { timeout: 12000 })
   const mode = await page.$eval('#mode', (el) => {
     const r = el.getBoundingClientRect()
-    const style = getComputedStyle(el.closest('footer'))
+    const style = getComputedStyle(el)
     return { x: r.x + r.width / 2, y: r.y + r.height / 2, opacity: style.opacity, duration: style.transitionDuration }
   })
   assert.equal(mode.duration, '0s')
@@ -205,6 +206,8 @@ try {
     const actual = await page.evaluate((selectors) =>
       selectors.map((s) => document.querySelector(s).ariaLabel), ['#jump', up, down, '#mode', '#close'])
     assert.deepEqual(actual, labels)
+    const map = { de: 'Karte öffnen', en: 'Open map', es: 'Abrir mapa', ca: 'Obre el mapa' }
+    assert.ok((await page.$eval('#minimap', el => el.title)).startsWith(map[lang]))
     assert.ok(await page.$eval('dialog[open]', (d) => d.getAttribute('aria-labelledby') === d.querySelector('#instructions h2').id))
   }
   await page.keyboard.press('Escape')

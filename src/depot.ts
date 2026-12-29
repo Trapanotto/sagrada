@@ -17,6 +17,8 @@ export function depot(meter: Meter) {
     // A pending portrait order also owns the lifetime of the sculpture workers.
     for (const { failed } of orders.values()) failed(error)
     orders.clear()
+    early.clear()
+    textures = undefined
   }
   const receive = ({ data: m }: MessageEvent<{ url: string; read?: number; data?: ArrayBuffer; error?: string }>) => {
     const order = orders.get(m.url)
@@ -31,10 +33,28 @@ export function depot(meter: Meter) {
     meter.loaded(order.path, size(order.path))
     order.done(m.data)
   }
+  // These promises are consumed once. In particular do not retain the
+  // uncompressed meshes or preview blobs for the lifetime of the visit.
+  const early = new Map<string, Promise<ArrayBuffer>>()
+  let textures: Promise<Map<string, Blob>> | undefined
   return {
+    prime() {
+      textures = this.previews()
+      textures.catch(() => {})
+      for (const path of ['../atelier/portraits.sgz', 'portal-preview.sgz', 'familia-preview.sgz', '../atelier/indirect.sgz', 'sky-preview.sgz']) {
+        const pending = this.file(path, !path.startsWith('../atelier/'))
+        pending.catch(() => {})
+        early.set(path, pending)
+      }
+    },
     signal: downloads.signal,
     file(path: string, packed = true) {
       downloads.signal.throwIfAborted()
+      const pending = early.get(path)
+      if (pending) {
+        early.delete(path)
+        return pending
+      }
       if (!worker) {
         worker = new Worker(new URL('./depot.worker.ts', import.meta.url), { type: 'module' })
         worker.onmessage = receive
@@ -48,7 +68,12 @@ export function depot(meter: Meter) {
         active.postMessage({ url, packed })
       })
     },
-    async previews() {
+    async previews(): Promise<Map<string, Blob>> {
+      if (textures) {
+        const pending = textures
+        textures = undefined
+        return pending
+      }
       const path = 'textures.pack'
       meter.expect(path, size(path))
       const response = await fetch(base + path, { signal: downloads.signal })
