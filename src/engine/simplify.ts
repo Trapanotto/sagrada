@@ -58,7 +58,8 @@ function spread(p: Float32Array, a: number, b: number, c: number) {
  */
 function layers({ position: p, normal, color, marks }: Mesh, index: Indices) {
   const n = p.length / 3
-  const layer = new Uint32Array(n)
+  // Layer IDs start at one and there can be at most one per vertex.
+  const layer = n <= 65535 ? new Uint16Array(n) : new Uint32Array(n)
   // The round flag is only needed until this vertex is classified. Reuse
   // its byte for the dominant normal direction at every distance level.
   const side = new Uint8Array(n)
@@ -116,10 +117,13 @@ const indexLimit = (triangles: number) => 3 * Math.floor(triangles * 0.62)
 /** Plane membership, original area and normal orientation are invariant
  * across all seven cell sizes. Scratch buffers live for just this mesh. */
 function workspace(m: Mesh, index: Indices) {
-  const { position: p, normal } = m
+  const p = m.position
   const { layer, side, count } = layers(m, index)
   const n = p.length / 3
-  const face = new Uint32Array(index.length / 3)
+  // Representatives can include vertices absent from the input index.
+  // Size by vertex count, reserving 0xffff for WebGL primitive restart.
+  const Index = n <= 65535 ? Uint16Array : Uint32Array
+  const face = new Index(index.length / 3)
   const before = new Float64Array(count)
   if (count > 1) {
     for (let i = 0; i < index.length; i += 3) {
@@ -132,8 +136,8 @@ function workspace(m: Mesh, index: Indices) {
   }
   return {
     layer, side, face, before, after: new Float64Array(count), slots: numbering(n),
-    target: new Uint32Array(n), best: new Uint32Array(n), gap: new Float64Array(n),
-    out: new Uint32Array(indexLimit(index.length / 3)),
+    target: new Index(n), best: new Index(n), gap: new Float64Array(n),
+    out: new Index(indexLimit(index.length / 3)),
   }
 }
 
@@ -201,7 +205,7 @@ function cluster(m: Mesh, index: Indices, cell: number, limit: number, work: Ret
 export function simplify(m: Mesh): Step[] {
   const p = m.position
   const vertices = p.length / 3
-  const index = m.index ?? new Uint32Array(vertices)
+  const index = m.index ?? (vertices <= 65535 ? new Uint16Array(vertices) : new Uint32Array(vertices))
   if (!m.index) for (let i = 0; i < vertices; i++) index[i] = i
   const area = (list: Indices) => {
     let sum = 0
@@ -220,9 +224,7 @@ export function simplify(m: Mesh): Step[] {
     if (area(list) < full * 0.55) break
     count = list.length / 3
     // Only accepted levels need an independent, transferable buffer.
-    // WebGL2 reserves 0xffff for primitive restart. With at most 65535
-    // vertices every valid index fits below it, including the last vertex.
-    steps.push({ index: vertices <= 65535 ? new Uint16Array(list) : list.slice(), error })
+    steps.push({ index: list.slice(), error })
   }
   return steps
 }

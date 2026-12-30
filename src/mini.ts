@@ -16,6 +16,13 @@ export function miniature(picker: HTMLSelectElement, saver: HTMLInputElement) {
       resolve()
     }
   })
+  // During a full visit, reserve bandwidth for the walk until the visitor
+  // uses the miniature. Standalone models still refine automatically.
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+  const constrained = matchMedia('(pointer: coarse)').matches ||
+    (memory ?? Infinity) <= 4 || (navigator.hardwareConcurrency || Infinity) <= 4
+  let interested = !constrained || new URLSearchParams(location.search).get('modell') === '1'
+  const wantsDetail = () => interested && !saver.checked
   let worker: Worker | undefined
   let observer: ResizeObserver | undefined
   let pending = 0
@@ -45,6 +52,10 @@ export function miniature(picker: HTMLSelectElement, saver: HTMLInputElement) {
     worker?.postMessage({ yaw, tilt, zoom })
   }
   function redraw() {
+    if (!interested) {
+      interested = true
+      update()
+    }
     tilt = Math.max(0, Math.min(1.35, tilt))
     zoom = Math.max(0.8, Math.min(2.4, zoom))
     if (!pending) pending = requestAnimationFrame(sendView)
@@ -91,7 +102,7 @@ export function miniature(picker: HTMLSelectElement, saver: HTMLInputElement) {
     const exterior = !picker.value || picker.value === '#ort/8'
     view.classList.toggle('model', exterior && !!canvas.dataset.level)
     if (worker) {
-      worker.postMessage({ fine: exterior && !saver.checked })
+      worker.postMessage({ fine: exterior && wantsDetail() })
       return
     }
     if (!exterior) return ready()
@@ -115,7 +126,7 @@ export function miniature(picker: HTMLSelectElement, saver: HTMLInputElement) {
       const page = window as Window & { sagradaPreview?: Promise<ArrayBuffer | null> }
       const preview = page.sagradaPreview
       delete page.sagradaPreview
-      worker.postMessage({ canvas: target, base, ...size(), fine: !saver.checked, preloaded: !!preview }, [target])
+      worker.postMessage({ canvas: target, base, ...size(), fine: wantsDetail(), preloaded: !!preview }, [target])
       // Transfer the compressed bytes only. Decoding stays off the main thread.
       preview?.then(bytes => {
         if (!bytes) return stop()
@@ -126,7 +137,10 @@ export function miniature(picker: HTMLSelectElement, saver: HTMLInputElement) {
     } catch { stop() }
   }
   picker.addEventListener('change', update, opts)
-  saver.addEventListener('change', update, opts)
+  saver.addEventListener('change', () => {
+    if (!saver.checked) interested = true
+    update()
+  }, opts)
   update()
   return { stop, firstFrame }
 }

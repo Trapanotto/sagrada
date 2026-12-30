@@ -93,6 +93,11 @@ try {
     console.log({ width, slow, preview, models, time, bytes, requests: requests.length })
     for (const path of ['textures.pack', 'portraits.sgz', 'portal-preview.sgz', 'familia-preview.sgz', 'indirect.sgz', 'sky-preview.sgz'])
       assert.equal(requests.filter(r => r.file.endsWith('/' + path)).length, 1, path)
+    if (width === 390) {
+      assert.ok(models[0], 'Mobile preview should remain interactive')
+      assert.ok(!requests.some(r => r.file.endsWith('/mini-v2-1.gzbin')))
+      assert.ok(bytes < 2_000_000, 'Mobile startup exceeds 2 MB')
+    }
     if (process.env.DETAIL) console.table(requests)
     assert.ok(bytes < 2_500_000, 'Initial compressed transfer exceeds 2.5 MB')
     assert.ok(requests.length < 40)
@@ -126,6 +131,8 @@ try {
   await page.goto(url + '?qualitaet=leicht&lang=de', { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('#first-place option[value="#ort/3"]')
   await page.$eval('#quick-photo', img => img.decode())
+  await page.waitForSelector('#quick-view.model #mini[data-level="1"]', { visible: true, timeout: 15000 })
+  await page.tap('[data-magnify="1.25"]')
   await page.waitForSelector('#quick-view.model #mini[data-level="2"]', { visible: true, timeout: 15000 })
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + 'quick.jpg' })
   await page.tap('#quick-next')

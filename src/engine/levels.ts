@@ -78,12 +78,13 @@ export function levelsOf(shape: BufferGeometry, helper?: Helper): Shape {
   }
   if (shape instanceof CylinderGeometry) {
     const c = shape.parameters
+    if (c.radiusTop !== c.radiusBottom || c.radialSegments <= 6 || c.heightSegments !== 1) return result
     // Lines and arches consist of unit cylinders stretched along Y.
     moved = shift(
       shape,
       new CylinderGeometry(c.radiusTop, c.radiusBottom, c.height, c.radialSegments, c.heightSegments, c.openEnded, c.thetaStart, c.thetaLength),
     )
-    if (moved && c.radiusTop === c.radiusBottom && c.radialSegments > 6 && c.heightSegments === 1) {
+    if (moved) {
       result.rod = true
       for (const n of [6, 4])
         add(new CylinderGeometry(c.radiusTop, c.radiusBottom, c.height, n, 1, true), tolerance / sagitta(n))
