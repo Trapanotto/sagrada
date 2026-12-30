@@ -10,13 +10,14 @@ export function frame(origin: XYZ, rotation: XYZ = [0, 0, 0], scale = 1): Frame 
   return (x, y, z) => vec(x, y, z).multiplyScalar(scale).applyQuaternion(q).add(v).toArray()
 }
 
+// Completed carvings own their attributes and both index buffers. Only the
+// paired distant mesh shares attributes, and it travels in the same parcel.
+export const ownedCarvings = new WeakSet<T.BufferGeometry>()
+
 // Build one indexed surface for the entire relief, including the small carved details.
 export class Carving {
-  private positions: number[] = []
-  private colors: number[] = []
-  private uv: number[] = []
-  private indices: number[] = []
-  private grids: { first: number; n: number; m: number; closed: boolean }[] = []
+  private vertices = 0
+  private grids: { first: number; n: number; m: number; closed: boolean; data: Float32Array }[] = []
   grid(
     n: number,
     m: number,
@@ -24,22 +25,28 @@ export class Carving {
     point: (u: number, v: number) => XYZ,
     closed = false,
   ) {
-    const first = this.positions.length / 3,
-      stride = closed ? n : n + 1
-    this.grids.push({ first, n, m, closed })
+    // Each grid has a known size. Store the three attribute planes together
+    // without growing large arrays as the rest of the sculpture is built.
+    const stride = closed ? n : n + 1
+    const count = stride * (m + 1)
+    const data = new Float32Array(count * 8)
+    this.grids.push({ first: this.vertices, n, m, closed, data })
+    this.vertices += count
+    let position = 0, uv = count * 3, color = count * 5
     for (let j = 0; j <= m; j++)
       for (let i = 0; i < stride; i++) {
         const [x, y, z] = point(i / n, j / m)
-        this.positions.push(x, y, z)
-        this.uv.push((x + 0.43 * z) * 1.73, (y - 0.37 * z) * 1.73)
+        data[position++] = x
+        data[position++] = y
+        data[position++] = z
+        data[uv++] = (x + 0.43 * z) * 1.73
+        data[uv++] = (y - 0.37 * z) * 1.73
         const stain =
           0.91 + 0.045 * sin(19 * x + 3 * sin(y * 7)) * cos(9 * z - 12 * y) + 0.05 * cos(5 * x + y * 3)
         const tone = (typeof shade === 'number' ? shade : shade(i / n, j / m)) * stain
-        this.colors.push(tone, tone * 0.91, tone * 0.79)
-        if (j === m || (!closed && i === n)) continue
-        const a = first + j * stride + i,
-          b = first + j * stride + ((i + 1) % stride)
-        this.indices.push(a, b, a + stride, b, b + stride, a + stride)
+        data[color++] = tone
+        data[color++] = tone * 0.91
+        data[color++] = tone * 0.79
       }
   }
   oval(center: XYZ, size: XYZ, shade = 1, rotation: XYZ = [0, 0, 0], n = 16) {
@@ -183,40 +190,59 @@ export class Carving {
       true,
     )
   }
-  // Retain boundary rings, poles and the seam of each closed surface. The far
-  // mesh reuses every material attribute and only needs a second index buffer.
-  private distant(g: T.BufferGeometry) {
-    const far = new T.BufferGeometry()
-    for (const [key, attr] of Object.entries(g.attributes)) far.setAttribute(key, attr)
-    const index: number[] = []
+  // The grids describe both detail levels. Allocate each index buffer once
+  // and retain boundary rings, poles and the seam of each closed surface.
+  private indices(distant: boolean) {
+    const step = (size: number) => !distant ? 1 : size >= 12 ? 3 : size >= 6 ? 2 : 1
+    let cells = 0
+    for (const { n, m } of this.grids) cells += Math.ceil(n / step(n)) * Math.ceil(m / step(m))
+    const Index = this.vertices <= 65535 ? Uint16Array : Uint32Array
+    const index = new Index(cells * 6)
+    let cursor = 0
     for (const { first, n, m, closed } of this.grids) {
       const stride = closed ? n : n + 1
-      const dx = n >= 12 ? 3 : n >= 6 ? 2 : 1
-      const dy = m >= 12 ? 3 : m >= 6 ? 2 : 1
+      const dx = step(n), dy = step(m)
       for (let j = 0; j < m; j += dy) {
         const offset = Math.min(dy, m - j) * stride
         for (let i = 0; i < n; i += dx) {
           const a = first + j * stride + i
           const b = first + j * stride + (Math.min(i + dx, n) % stride)
-          index.push(a, b, a + offset, b, b + offset, a + offset)
+          index[cursor++] = a
+          index[cursor++] = b
+          index[cursor++] = a + offset
+          index[cursor++] = b
+          index[cursor++] = b + offset
+          index[cursor++] = a + offset
         }
       }
     }
-    far.setIndex(index)
-    far.name = g.name
-    distantGeometry.set(g, far)
+    return new T.BufferAttribute(index, 1)
   }
   geometry(name?: string) {
     const g = new T.BufferGeometry()
-    g.setAttribute('position', new T.Float32BufferAttribute(this.positions, 3))
-    g.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2))
-    g.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3))
-    g.setIndex(this.indices)
+    const positions = new Float32Array(this.vertices * 3)
+    const uv = new Float32Array(this.vertices * 2)
+    const colors = new Float32Array(this.vertices * 3)
+    for (const { first, data } of this.grids) {
+      const count = data.length / 8
+      positions.set(data.subarray(0, 3 * count), 3 * first)
+      uv.set(data.subarray(3 * count, 5 * count), 2 * first)
+      colors.set(data.subarray(5 * count), 3 * first)
+    }
+    g.setAttribute('position', new T.BufferAttribute(positions, 3))
+    g.setAttribute('uv', new T.BufferAttribute(uv, 2))
+    g.setAttribute('color', new T.BufferAttribute(colors, 3))
+    g.setIndex(this.indices(false))
     smooth(g)
     patina(g)
     if (name) {
       g.name = name
-      this.distant(g)
+      const far = new T.BufferGeometry()
+      for (const [key, attr] of Object.entries(g.attributes)) far.setAttribute(key, attr)
+      far.setIndex(this.indices(true))
+      far.name = name
+      distantGeometry.set(g, far)
+      ownedCarvings.add(g)
     }
     return g
   }

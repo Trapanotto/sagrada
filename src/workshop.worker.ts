@@ -1,23 +1,37 @@
 import type { BufferAttribute, BufferGeometry } from 'three'
 import type { Busts } from './busts'
 import { readBusts } from './busts'
+import { ownedCarvings } from './carving'
 import { carveTrade } from './carvers'
 import { distantGeometry } from './fabric'
 
+type Indices = Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>
 export type Parcel = {
   name: string
   attributes: Record<string, { array: Float32Array<ArrayBuffer>; size: number }>
-  index?: Uint32Array<ArrayBuffer>
+  index?: Indices
   /** Triangles of the distant version, which shares all points. */
-  far?: Uint32Array<ArrayBuffer>
+  far?: Indices
 }
 export type Delivery = { name: string; parcels?: Record<string, Parcel>; error?: string }
 
 function wrap(g: BufferGeometry): Parcel {
-  const list = (a: BufferAttribute | null | undefined) => (a ? Uint32Array.from(a.array) : undefined)
+  // Both detail levels share positions. Reserve 0xffff for WebGL primitive restart.
+  const Index = g.attributes.position.count <= 65535 ? Uint16Array : Uint32Array
+  // Transfer fresh carvings directly. Other trades may reuse cached buffers.
+  const owned = ownedCarvings.delete(g)
+  const list = (a: BufferAttribute | null | undefined): Indices | undefined => {
+    if (!a) return
+    if (owned && a.array instanceof Index && a.array.buffer instanceof ArrayBuffer) return a.array as Indices
+    return new Index(a.array)
+  }
   const attributes: Parcel['attributes'] = {}
-  for (const [key, a] of Object.entries(g.attributes))
-    attributes[key] = { array: Float32Array.from(a.array), size: a.itemSize }
+  for (const [key, a] of Object.entries(g.attributes)) {
+    const array = owned && a.array instanceof Float32Array && a.array.buffer instanceof ArrayBuffer
+      ? a.array as Float32Array<ArrayBuffer>
+      : new Float32Array(a.array)
+    attributes[key] = { array, size: a.itemSize }
+  }
   return { name: g.name, attributes, index: list(g.index), far: list(distantGeometry.get(g)?.index) }
 }
 const port = self as unknown as {

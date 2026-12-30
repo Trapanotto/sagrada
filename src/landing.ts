@@ -1,7 +1,7 @@
 import { startup } from './startup'
 import { meter } from './meter'
 import { depot } from './depot'
-import { getLang, onLangChange, setLang, uiText, type Lang } from './i18n'
+import { getLang, onLangChange, setLang, startText, type Lang } from './startText'
 
 const ui = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
 const bar = ui('#progress')
@@ -21,12 +21,12 @@ function linkGallery(gallery: HTMLAnchorElement) {
   const target = location.hash.startsWith('#rundgang/') ? location.hash :
     gallery.id === 'gallery-link' ? choices.gallery() : ''
   gallery.href = './tour.html?lang=' + getLang() + target
-  gallery.ariaLabel = uiText().walks + ' · 2D · Offline'
+  gallery.ariaLabel = startText().walks + ' · 2D · Offline'
 }
 
 function labelCurtain() {
   for (const b of startLangButtons) b.setAttribute('aria-pressed', String(b.dataset.lang === getLang()))
-  const u = uiText()
+  const u = startText()
   choices.label()
   ui('aside small').textContent = u.curtainSub
   ui('#start-lang').setAttribute('aria-label', u.langLabel)
@@ -78,7 +78,7 @@ const loading = meter((value) => {
 const canvas = ui<HTMLCanvasElement>('canvas')
 function lighting() {
   loadMessage = 'curtainLight'
-  status.textContent = uiText()[loadMessage]
+  status.textContent = startText()[loadMessage]
 }
 
 canvas.addEventListener('webglcontextlost', (e) => {

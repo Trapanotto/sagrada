@@ -19,11 +19,12 @@ import { walkProgress } from './walkProgress'
 import { parseWalk, walks, type Walk } from './walks'
 import * as T from 'three'
 import { site, breathe } from './site'
+import { buildInSlices } from './build'
 import { instructions } from './instructions'
 import { frameTimer } from './pace'
 import { light, overstrained, selectedTier, tier, tiers, touch } from './quality'
 import { walkingPad } from './touch'
-import { engine, preparePrograms } from './engine/render'
+import { buildEnvironment, engine, preparePrograms } from './engine/render'
 import { bridge, floorBelow, gallery, landing, offRailing, upperStep } from './levels'
 import { elevation, onLand } from './land'
 import { walkMap } from './walkMap'
@@ -57,7 +58,8 @@ export async function open() {
   lighting()
   loading.built(0.7)
   await breathe()
-  const pipeline = engine(canvas, scene, camera, palette, field, fabric.bounds, programs)
+  const environment = await buildInSlices(buildEnvironment(fabric.bounds, palette), lifetime.signal)
+  const pipeline = engine(canvas, scene, camera, palette, field, fabric.bounds, programs, environment)
   loading.built(0.78)
   await breathe()
   let dirty = true,
@@ -2182,6 +2184,9 @@ export async function open() {
       await breathe()
       if (curtain.hidden) break
     }
+    // The initial uploads are complete. Reclaim their CPU copies even if
+    // the visitor stays on the welcome screen or detail downloads stall.
+    if (light && !lifetime.signal.aborted) void pipeline.release().catch(console.warn)
   })()
   const { dataset } = document.documentElement
   Promise.all([pipeline.simplified, surroundings, firstVisit])

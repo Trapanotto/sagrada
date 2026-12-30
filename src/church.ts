@@ -1,3 +1,4 @@
+import { buildNow } from './build'
 import { collar, vaultDetail, sanctuary } from './ornament'
 import { offerings, pew } from './votive'
 import { sanctum } from './sanctum'
@@ -112,7 +113,13 @@ export function lancet(
   }
 }
 export function church(f: Fabric, m: Palette) {
+  buildNow(buildChurch(f, m))
+}
+
+/** Preserve the construction order while allowing input between parts of the nave. */
+export function* buildChurch(f: Fabric, m: Palette) {
   levels(f, m)
+  yield
   offerings(f, m)
   const footing = new T.LatheGeometry(
     [
@@ -159,6 +166,7 @@ export function church(f: Fabric, m: Palette) {
       20,
       (v, a) => (0.57 - 0.38 * v + 0.19 * Math.pow(v, 9)) * (1 + 0.055 * Math.sin(a * 5 + v * 3)),
     )
+  yield
   const arms = [branch(3.75, 3.75, 24), branch(3.75, 3.75, 13), branch(3.75, 3.75, 39)]
   const twig = branch(1.86, 1.86, 9)
   for (const x of [-15, -7.5, 7.5, 15])
@@ -223,12 +231,13 @@ export function church(f: Fabric, m: Palette) {
         }
       }
     }
+  yield
   // A concave square-to-round shell, split into sixteen scalloped petals.
   const fan = sweep(new T.LineCurve3(vec(0, 0, 0), vec(0, 4.1, 0)), 24, 96, (v, a) => {
     const edge = 3.77 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)))
     return 0.72 + (edge - 0.72) * Math.pow(1 - v, 1.84) + 0.22 * Math.sin(v * Math.PI) * Math.cos(a * 16)
   })
-  for (let i = -4; i < 4; i++)
+  for (let i = -4; i < 4; i++) {
     for (let j = 0; j < 10; j++) {
       const x = 7.5 * (i + 0.5),
         z = -7.5 * (j + 0.5)
@@ -245,6 +254,8 @@ export function church(f: Fabric, m: Palette) {
         f.jewel(m.gold, [x + Math.sin(a) * 1.12, h - 1.37, z + Math.cos(a) * 1.12], [0.103, 0.17, 0.103])
       }
     }
+    yield
+  }
   for (const s of [-1, 1]) {
     for (let j = 0; j < 10; j++) {
       const z = -7.5 * (j + 0.5)
@@ -273,6 +284,7 @@ export function church(f: Fabric, m: Palette) {
       f.arch(m.ivory, [s * 15.44, 7, z], [s * 15.44, 7, z - 7.5], [s * 15.44, 22, z - 3.75], 0.28, 18)
     }
   }
+  yield
   // A moulded beam closes the edge of the vault in front of the tower shafts.
   for (const s of [-1, 1]) {
     f.box(m.vault, [22.35 * s, 26.05, -60], [0.62, 0.72, 15])
@@ -368,7 +380,9 @@ export function church(f: Fabric, m: Palette) {
         pew(f, m, s * x, z)
       }
   }
+  yield
   altar(f, m)
+  yield
   sanctuary(f, m)
 }
 const sphere = new T.SphereGeometry(1, 20, 12)

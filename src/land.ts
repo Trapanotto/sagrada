@@ -48,8 +48,8 @@ export function coast(x: number) {
   const t = x / step - col
   return beach(col * step) * (1 - t) + beach((col + 1) * step) * t
 }
-export function vertexHeight(x: number, z: number) {
-  if (abs(x) >= extent - 0.001 || z <= -north + 0.001 || z >= beach(x) - 0.001) return sea
+export function vertexHeight(x: number, z: number, shoreline = beach(x)) {
+  if (abs(x) >= extent - 0.001 || z <= -north + 0.001 || z >= shoreline - 0.001) return sea
   return max(street, terrain(x, z))
 }
 

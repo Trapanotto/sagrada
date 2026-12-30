@@ -1,54 +1,91 @@
+import { buildNow } from './build'
 import * as T from 'three'
 import { seed, circle, type XYZ } from './fabric'
-import { District, urbanHorizon } from './districts'
+import { District, districtMesh, urbanHorizon } from './districts'
 import { landmarkBases } from './landmarks'
 
 import { tibidabo, antenna, surface, beach, columns, rows, vertexHeight, quay, onQuay, north, regions, width } from './land'
 import type { Ground } from './ground'
 const { sin, cos, max, pow } = Math
 export function horizon(ground?: Ground, street?: T.Material) {
+  return buildNow(buildHorizon(ground, street))
+}
+
+export function* buildHorizon(ground?: Ground, street?: T.Material) {
   const meshes: T.InstancedMesh[] = []
   const rng = seed(51249)
   const roofs = [0xc48c68, 0x98785b, 0x806759, 0xac9888, 0x846962, 0x736e66].map((c) => new T.Color(c))
   const pick = (palette: T.Color[]) => palette[Math.floor(rng() * palette.length)]
+  // The grid stores each colour immediately. Reuse one interpolated
+  // colour across all strips instead of converting two sRGB values per vertex.
+  const earth = new T.Color(0x6e7355), forest = new T.Color(0x324433)
+  const sand = new T.Color(0xe4c69e), color = new T.Color()
   for (let region = -regions; region < regions; region++) {
-    const land = new District()
-    const nx = columns,
-      nz = rows
-    const roads: number[] = []
+    const nx = columns, nz = rows
+    const count = (nx + 1) * (nz + 1)
+    // The grid size is known. Write straight into the final geometry buffers.
+    const position = new T.BufferAttribute(new Float32Array(count * 3), 3)
+    const tint = new T.BufferAttribute(new Float32Array(count * 3), 3)
+    const uv = new T.BufferAttribute(new Float32Array(count * 2), 2)
+    const paved = new Uint8Array(count)
+    let roadSize = 0
     for (let i = 0; i <= nx; i++) {
       const x = (region + i / nx) * width
+      const coast = beach(x)
       for (let k = 0; k <= nz; k++) {
-        const z = -north + ((north + beach(x)) * k) / nz
-        const y = vertexHeight(x, z)
-        const color = new T.Color(0x6e7355).lerp(
-          new T.Color(0x324433),
-          0.31 + 0.33 * rng() + 0.15 * cos(z * 0.0051 + x * 0.0018),
-        )
-        if (k === nz) color.set(0xe4c69e)
-        const a = land.vertex([x, y, z], color, 2)
-        if (k && i) {
-          // Share the triangle grid with the walker. No separate asphalt
-          // plane cutting through the coast or hiding changes in elevation.
-          const paved = street && k < nz && Math.abs(x) < 3850 && z > -2680 && y < 2
-          const idx = paved ? roads : land.idx
-          idx.push(a - nz - 2, a - nz - 1, a, a, a - 1, a - nz - 2)
+        const z = -north + ((north + coast) * k) / nz
+        const y = vertexHeight(x, z, coast)
+        const tone = 0.31 + 0.33 * rng() + 0.15 * cos(z * 0.0051 + x * 0.0018)
+        const a = i * (nz + 1) + k
+        const shade = k === nz ? sand : color.lerpColors(earth, forest, tone)
+        position.setXYZ(a, x, y, z)
+        tint.setXYZ(a, shade.r, shade.g, shade.b)
+        uv.setX(a, 2)
+        if (street && i && k && k < nz && Math.abs(x) < 3850 && z > -2680 && y < 2) {
+          paved[a] = 1
+          roadSize += 6
         }
       }
     }
-    const terrain = land.batch('Litoral / Relieve ' + region)
-    meshes.push(terrain)
-    if (roads.length && street) {
+    // The road and terrain partition the same grid. Preserve triangle order
+    // within each surface, with independent normals at the street boundary.
+    const Index = count <= 65535 ? Uint16Array : Uint32Array
+    const soil = new Index(nx * nz * 6 - roadSize)
+    const roads = new Index(roadSize)
+    let s = 0, r = 0
+    for (let i = 1; i <= nx; i++) {
+      for (let k = 1; k <= nz; k++) {
+        const a = i * (nz + 1) + k
+        const idx = paved[a] ? roads : soil
+        const j = paved[a] ? r : s
+        idx[j] = idx[j + 5] = a - nz - 2
+        idx[j + 1] = a - nz - 1
+        idx[j + 2] = idx[j + 3] = a
+        idx[j + 4] = a - 1
+        if (paved[a]) r += 6
+        else s += 6
+      }
+    }
+    const land = new T.BufferGeometry()
+    land.name = 'Litoral / Relieve ' + region
+    land.setAttribute('position', position)
+    land.setAttribute('color', tint)
+    land.setAttribute('uv', uv)
+    land.setIndex(new T.BufferAttribute(soil, 1))
+    meshes.push(districtMesh(land))
+    if (roadSize && street) {
       const road = new T.BufferGeometry()
       road.name = 'Litoral / Carrers ' + region
-      road.setAttribute('position', terrain.geometry.attributes.position)
-      road.setAttribute('uv', terrain.geometry.attributes.uv)
-      road.setIndex(roads)
+      road.setAttribute('position', position)
+      road.setAttribute('uv', uv)
+      road.setIndex(new T.BufferAttribute(roads, 1))
       road.computeVertexNormals()
       meshes.push(new T.InstancedMesh(road, street, 1))
     }
+    yield
   }
-  meshes.push(...urbanHorizon(ground))
+  meshes.push(...(yield* urbanHorizon(ground)))
+  yield
   const tower = new District()
   // A laminated oval crown. The red-to-blue shading follows the double skin.
   const x = 1221,
@@ -103,6 +140,7 @@ export function horizon(ground?: Ground, street?: T.Material) {
     [2692, 2091, 108],
   ]
   meshes.push(...landmarkBases(marina, ground))
+  yield
   for (const [u, d, h] of marina) {
     const cladding =
       u === -732 ? new T.Color(0x537783) : u === -591 ? new T.Color(0x979493) : new T.Color(0x73838b)

@@ -20,6 +20,7 @@ try {
   }
   for (const width of [390, 1280]) {
     const times = [[], []]
+    const phases = ['photo', 'model', 'detail', 'ready']
     for (let round = 0; round < runs; round++) {
       for (const index of round % 2 ? [1, 0] : [0, 1]) {
         const context = await browser.createBrowserContext()
@@ -29,16 +30,29 @@ try {
           await page.setViewport({ width, height: mobile ? 844 : 800, isMobile: mobile, hasTouch: mobile })
           await page.setCacheEnabled(false)
           await page.evaluateOnNewDocument(() => {
+            const times = window.startTimes = {}
+            // Older builds can lack the miniature. Never wait for optional phases.
+            addEventListener('DOMContentLoaded', async () => {
+              const photo = document.getElementById('quick-photo')
+              if (!photo) return
+              try {
+                await photo.decode()
+                requestAnimationFrame(() => { times.photo = Math.round(performance.now()) })
+              } catch {}
+            }, { once: true })
             const observe = new MutationObserver(() => {
+              const level = document.getElementById('mini')?.dataset.level
+              if (level === '1') times.model ??= Math.round(performance.now())
+              if (level === '2') times.detail ??= Math.round(performance.now())
               if (!document.querySelector('aside.ready #start:not([hidden])')) return
-              window.readyTime = Math.round(performance.now())
+              times.ready = Math.round(performance.now())
               observe.disconnect()
             })
-            observe.observe(document, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] })
+            observe.observe(document, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'data-level'] })
           })
           await page.goto(servers[index].resolvedUrls.local[0] + '?lang=de&qualitaet=leicht', { waitUntil: 'domcontentloaded' })
-          await page.waitForFunction(() => window.readyTime, { timeout: 180000 })
-          const ms = await page.evaluate(() => window.readyTime)
+          await page.waitForFunction(() => window.startTimes.ready, { timeout: 180000 })
+          const ms = await page.evaluate(() => window.startTimes)
           times[index].push(ms)
           console.log(width, index ? 'current' : 'baseline', ms, 'ms')
           await page.close()
@@ -47,9 +61,16 @@ try {
         }
       }
     }
-    const [before, after] = times.map(series => series.sort((a, b) => a - b)[Math.floor(runs / 2)])
-    console.log({ width, before, after, change: ((after / before - 1) * 100).toFixed(1) + '%' })
-    if (after > 1.2 * before) console.warn('Startup regression over 20% at ' + width + ' px')
+    for (const phase of phases) {
+      const [before, after] = times.map(series => {
+        const samples = series.map(run => run[phase])
+        if (!samples.every(Number.isFinite)) return null
+        return samples.sort((a, b) => a - b)[Math.floor(runs / 2)]
+      })
+      const change = before && after ? ((after / before - 1) * 100).toFixed(1) + '%' : null
+      console.log({ width, phase, before, after, change })
+      if (before && after > 1.2 * before) console.warn('Startup regression over 20% at ' + width + ' px (' + phase + ')')
+    }
   }
 } finally {
   await browser.close()

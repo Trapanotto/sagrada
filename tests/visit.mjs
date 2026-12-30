@@ -8,7 +8,7 @@ import { preview } from 'vite'
 import { mkdirSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import assert from 'node:assert/strict'
 // The build ships the packed files only, not the originals they were made from.
-assert.deepEqual(readdirSync('dist/atelier').sort(), ['indirect.sgz', 'portraits.sgz'])
+assert.ok(!existsSync('dist/atelier'))
 assert.ok(!existsSync('dist/materials'))
 for (const [path, size] of Object.entries(JSON.parse(readFileSync('src/sizes.json', 'utf8'))))
   assert.equal(statSync('dist/pack/' + path).size, size, 'Run node scripts/pack.mjs: ' + path)

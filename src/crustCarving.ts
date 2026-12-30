@@ -43,12 +43,13 @@ export function skin() {
   }
   for (let k = 0; k < count; k++) pz[k] = f[k] > 0 ? depth(px[k], py[k]) : 0
   // Accessibility: how far a point lies below its surroundings.
-  const blur = (source: Float32Array, r: number) => {
-    const a = new Float32Array(count),
-      b = new Float32Array(count)
+  // The horizontal pass consumes the whole source before the vertical
+  // pass writes it back. Share one temporary plane across all six blurs.
+  const scratch = new Float32Array(count)
+  const blur = (source: Float32Array, r: number, target: Float32Array) => {
     for (const [from, to, step, n, m, jump] of [
-      [source, a, 1, rows + 1, stride, stride],
-      [a, b, stride, stride, rows + 1, 1],
+      [source, scratch, 1, rows + 1, stride, stride],
+      [scratch, target, stride, stride, rows + 1, 1],
     ] as [Float32Array, Float32Array, number, number, number, number][])
       for (let line = 0; line < n; line++) {
         let sum = 0,
@@ -66,16 +67,16 @@ export function skin() {
           if (i >= 0) to[at(i)] = weight > 0 ? sum / weight : 0
         }
       }
-    return b
   }
-  const fine = blur(blur(pz, 1), 1),
-    mid = blur(blur(pz, 4), 3),
-    broad = blur(blur(pz, 12), 9)
-  const xyz: number[] = [],
-    rgb: number[] = [],
-    uv: number[] = [],
-    normal: number[] = [],
-    index: number[] = []
+  const filtered = (first: number, second: number) => {
+    const result = new Float32Array(count)
+    blur(pz, first, result)
+    blur(result, second, result)
+    return result
+  }
+  const fine = filtered(1, 1),
+    mid = filtered(4, 3),
+    broad = filtered(12, 9)
   // Slopes come from the relief itself, so the triangles leave no pattern.
   const slope = (k: number, step: number, at: Float32Array) => {
     const a = f[k - step] > 0 ? k - step : k,
@@ -87,7 +88,44 @@ export function skin() {
       w = smoothstep(abs(soft), 0.5, 1.6)
     return ((pz[b] - pz[a]) / run) * (1 - w) + soft * w
   }
-  const id = new Int32Array(count).fill(-1)
+  const active = (i: number, j: number) => {
+    if (i < 0 || j < 0 || i >= columns || j >= rows) return false
+    const k = j * stride + i
+    return f[k] > 0 && f[k + 1] > 0 && f[k + stride] > 0 && f[k + stride + 1] > 0
+  }
+  function trace(face: (k: number, odd: number) => void, edge: (a: number, b: number) => void) {
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < columns; i++) {
+        if (!active(i, j)) continue
+        const k = j * stride + i
+        face(k, (i + j) % 2)
+        if (!active(i - 1, j)) edge(k + stride, k)
+        if (!active(i + 1, j)) edge(k + 1, k + stride + 1)
+        if (!active(i, j + 1)) edge(k + stride + 1, k + stride)
+        if (j && !active(i, j - 1)) edge(k, k + 1)
+      }
+  }
+  // Count shared surface vertices and the four extra vertices per exposed
+  // edge before writing directly to the final geometry buffers.
+  const id = new Int32Array(scratch.buffer).fill(0)
+  let faces = 0, sides = 0
+  trace(k => {
+    id[k] = id[k + 1] = id[k + stride] = id[k + stride + 1] = 1
+    faces++
+  }, () => sides++)
+  const vertices = id.reduce((total, used) => total + used, 4 * sides)
+  id.fill(-1)
+  const xyz = new T.BufferAttribute(new Float32Array(vertices * 3), 3)
+  const normal = new T.BufferAttribute(new Float32Array(vertices * 3), 3)
+  const rgb = new T.BufferAttribute(new Float32Array(vertices * 3), 3)
+  const uv = new T.BufferAttribute(new Float32Array(vertices * 2), 2)
+  const index = new T.BufferAttribute(new Uint32Array((faces + sides) * 6), 1)
+  let point = 0, cursor = 0
+  const triangle = (a: number, b: number, c: number) => {
+    index.array[cursor++] = a
+    index.array[cursor++] = b
+    index.array[cursor++] = c
+  }
   const tone = (k: number) => {
     const small = clamp(0.5 + (fine[k] - mid[k]) * 3.1, 0, 1),
       large = clamp(0.62 + (fine[k] - broad[k]) * 0.95, 0, 1)
@@ -96,61 +134,57 @@ export function skin() {
   }
   const vertex = (k: number) => {
     if (id[k] < 0) {
-      id[k] = xyz.length / 3
-      xyz.push(px[k], py[k], pz[k])
-      uv.push(px[k], py[k])
+      const n = point++
+      id[k] = n
+      xyz.setXYZ(n, px[k], py[k], pz[k])
+      uv.setXY(n, px[k], py[k])
       const u = slope(k, 1, px),
         v = slope(k, stride, py),
         l = hypot(u, v, 1)
-      normal.push(-u / l, -v / l, 1 / l)
+      normal.setXYZ(n, -u / l, -v / l, 1 / l)
       const t = tone(k)
       const warm = noise(px[k] * 0.55 + 40, py[k] * 0.4)
-      rgb.push(t * 1.03, t * (0.93 + 0.05 * warm), t * (0.8 + 0.13 * warm))
+      rgb.setXYZ(n, t * 1.03, t * (0.93 + 0.05 * warm), t * (0.8 + 0.13 * warm))
     }
     return id[k]
   }
-  const active = (i: number, j: number) => {
-    if (i < 0 || j < 0 || i >= columns || j >= rows) return false
-    const k = j * stride + i
-    return f[k] > 0 && f[k + 1] > 0 && f[k + stride] > 0 && f[k + stride + 1] > 0
-  }
   // The skin has a returned edge that runs back into the wall.
   const edge = (a: number, b: number) => {
-    const o = xyz.length / 3
+    const o = point
     const dx = px[b] - px[a],
       dy = py[b] - py[a],
       l = hypot(dx, dy) || 1
     for (const k of [a, b])
       for (const z of [pz[k], -0.2]) {
-        xyz.push(px[k], py[k], z)
-        uv.push(px[k] + z, py[k])
-        normal.push(dy / l, -dx / l, 0)
+        const n = point++
+        xyz.setXYZ(n, px[k], py[k], z)
+        uv.setXY(n, px[k] + z, py[k])
+        normal.setXYZ(n, dy / l, -dx / l, 0)
         const t = tone(k) * (z > 0 ? 0.9 : 0.42)
-        rgb.push(t, t * 0.94, t * 0.83)
+        rgb.setXYZ(n, t, t * 0.94, t * 0.83)
       }
-    index.push(o, o + 2, o + 1, o + 1, o + 2, o + 3)
+    triangle(o, o + 2, o + 1)
+    triangle(o + 1, o + 2, o + 3)
   }
-  for (let j = 0; j < rows; j++)
-    for (let i = 0; i < columns; i++) {
-      if (!active(i, j)) continue
-      const k = j * stride + i
-      const a = vertex(k),
-        b = vertex(k + 1),
-        c = vertex(k + stride + 1),
-        d = vertex(k + stride)
-      if ((i + j) % 2) index.push(a, b, c, a, c, d)
-      else index.push(a, b, d, b, c, d)
-      if (!active(i - 1, j)) edge(k + stride, k)
-      if (!active(i + 1, j)) edge(k + 1, k + stride + 1)
-      if (!active(i, j + 1)) edge(k + stride + 1, k + stride)
-      if (j && !active(i, j - 1)) edge(k, k + 1)
+  trace((k, odd) => {
+    const a = vertex(k),
+      b = vertex(k + 1),
+      c = vertex(k + stride + 1),
+      d = vertex(k + stride)
+    if (odd) {
+      triangle(a, b, c)
+      triangle(a, c, d)
+    } else {
+      triangle(a, b, d)
+      triangle(b, c, d)
     }
+  }, edge)
   const g = new T.BufferGeometry()
   g.name = 'Geburtsfassade / Steinhaut'
-  g.setAttribute('position', new T.Float32BufferAttribute(xyz, 3))
-  g.setAttribute('color', new T.Float32BufferAttribute(rgb, 3))
-  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  g.setAttribute('normal', new T.Float32BufferAttribute(normal, 3))
+  g.setAttribute('position', xyz)
+  g.setAttribute('color', rgb)
+  g.setAttribute('uv', uv)
+  g.setAttribute('normal', normal)
   g.setIndex(index)
   return g
 }

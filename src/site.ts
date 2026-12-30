@@ -1,3 +1,4 @@
+import { buildInSlices } from './build'
 import { constructionPlan } from './constructionPlan'
 import { checkBusts, readBusts } from './busts'
 import { westfront } from './westfront'
@@ -5,10 +6,10 @@ import { readField } from './engine/indirect'
 import { Scene } from 'three'
 import { Fabric } from './fabric'
 import { atelier } from './atelier'
-import { church, crucifix } from './church'
+import { buildChurch, crucifix } from './church'
 import { raise } from './skyline'
 import { stoneworks } from './stoneworks'
-import { quarter } from './quarter'
+import { buildQuarter } from './quarter'
 import { depot, type Depot } from './depot'
 import { light } from './quality'
 import { workshop } from './workshop'
@@ -40,10 +41,10 @@ async function buildSite(meter: Meter, files: Depot) {
   const { palette, ready, refine, fullSky } = atelier(scene, files)
   const size = light ? '-light.sgz' : '.sgz'
   const orders = {
-    busts: files.file('../atelier/portraits.sgz', false).then(checkBusts),
+    busts: files.file('portraits.sgz').then(checkBusts),
     portal: files.file('portal-preview.sgz'),
     family: files.file('familia-preview.sgz'),
-    field: files.file('../atelier/indirect.sgz', false),
+    field: files.file('indirect.sgz', false),
   }
   // Shares of the work before the first picture, measured on a desktop computer.
   let done = 0
@@ -63,10 +64,15 @@ async function buildSite(meter: Meter, files: Depot) {
   await breathe()
   files.signal.throwIfAborted()
   const fabric = new Fabric()
-  fabric.atStage(2010, () => church(fabric, palette))
+  fabric.stage = 2010
+  try {
+    await buildInSlices(buildChurch(fabric, palette), files.signal)
+  } finally {
+    fabric.stage = undefined
+  }
   await step(0.02)
   // The neighbourhood needs no file and none of the sculptures. It fills the wait for them.
-  quarter(fabric, palette)
+  await buildInSlices(buildQuarter(fabric, palette), files.signal)
   constructionPlan(fabric, palette)
   await step(0.05)
   const entrance = await stoneworks(await orders.portal, await orders.family)
@@ -74,11 +80,7 @@ async function buildSite(meter: Meter, files: Depot) {
   const busts = await readBusts(await orders.busts)
   await sculptures
   fabric.atStage(2010, () => crucifix(fabric, palette))
-  const parts = raise(fabric, palette, entrance, busts)
-  while (!parts.next().done) {
-    await breathe()
-    files.signal.throwIfAborted()
-  }
+  await buildInSlices(raise(fabric, palette, entrance, busts), files.signal)
   await step(0.12)
   fabric.atStage(1976, () => westfront(fabric, palette))
   await step(0.05)

@@ -19,6 +19,7 @@ export function miniature(picker: HTMLSelectElement, saver: HTMLInputElement) {
   let worker: Worker | undefined
   let observer: ResizeObserver | undefined
   let pending = 0
+  let drawing = false, queued = false
   let yaw = 0.88, tilt = 0.36, zoom = 1
   let pointer: number | undefined
   let x = 0, y = 0
@@ -31,13 +32,22 @@ export function miniature(picker: HTMLSelectElement, saver: HTMLInputElement) {
     worker = undefined
     view.classList.remove('model')
   }
+  // Keep at most one camera request in flight. A slow rasterizer can skip
+  // superseded positions without losing any drag deltas or key presses.
+  function sendView() {
+    pending = 0
+    if (drawing) {
+      queued = true
+      return
+    }
+    queued = false
+    drawing = true
+    worker?.postMessage({ yaw, tilt, zoom })
+  }
   function redraw() {
     tilt = Math.max(0, Math.min(1.35, tilt))
     zoom = Math.max(0.8, Math.min(2.4, zoom))
-    if (!pending) pending = requestAnimationFrame(() => {
-      pending = 0
-      worker?.postMessage({ yaw, tilt, zoom })
-    })
+    if (!pending) pending = requestAnimationFrame(sendView)
   }
   canvas.addEventListener('pointerdown', e => {
     if (!e.isPrimary || e.button !== 0) return
@@ -91,13 +101,26 @@ export function miniature(picker: HTMLSelectElement, saver: HTMLInputElement) {
       worker.onerror = e => { e.preventDefault(); stop() }
       worker.onmessage = ({ data }) => {
         if (data.failed) return stop()
+        if (data.drawn) {
+          drawing = false
+          if (queued && !pending) sendView()
+          return
+        }
         canvas.dataset.level = String(data.level + 1)
         if (!data.level) requestAnimationFrame(() => setTimeout(ready))
         update()
       }
       const target = canvas.transferControlToOffscreen()
       const base = new URL('./pack/', location.href).href
-      worker.postMessage({ canvas: target, base, ...size(), fine: !saver.checked }, [target])
+      const page = window as Window & { sagradaPreview?: Promise<ArrayBuffer | null> }
+      const preview = page.sagradaPreview
+      delete page.sagradaPreview
+      worker.postMessage({ canvas: target, base, ...size(), fine: !saver.checked, preloaded: !!preview }, [target])
+      // Transfer the compressed bytes only. Decoding stays off the main thread.
+      preview?.then(bytes => {
+        if (!bytes) return stop()
+        worker?.postMessage({ preview: bytes }, [bytes])
+      }).catch(stop)
       observer = new ResizeObserver(() => worker?.postMessage(size()))
       observer.observe(view)
     } catch { stop() }

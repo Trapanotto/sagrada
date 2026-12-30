@@ -493,8 +493,6 @@ function residence(id: number, corner = false) {
   return mesh.geometry('Eixample / ' + (corner ? 'Eckhaus ' : 'Wohnhaus ') + id)
 }
 
-const homes = palette.map((_, i) => residence(i))
-const chamfers = Array.from({ length: 6 }, (_, k) => residence(k * 2 + 1, true))
 const distant = palette.map((color) => new T.MeshStandardMaterial({ color, name: 'stucco' }))
 const roofs = [0x984c30, 0xac694c, 0xbf8b75, 0xb98d70, 0xa98e78, 0xa86a50]
 /** The pavement follows the cut corners of the block, edged with a granite kerb. */
@@ -513,8 +511,20 @@ function pavement(f: Fabric, m: Palette, X: number, Z: number) {
     f.box(m.granite, [X + (x + u) / 2, -0.143, Z + (z + v) / 2], [Math.hypot(u - x, v - z) + 0.09, 0.17, 0.24], -Math.atan2(v - z, u - x))
   })
 }
-export function eixample(f: Fabric, m: Palette) {
-  city(f, town)
+export function* eixample(f: Fabric, m: Palette) {
+  // Build façades during the neighbourhood pass, after the sculpture
+  // workers have started. Each house is a safe point to yield for input.
+  const homes: T.BufferGeometry[] = []
+  const chamfers: T.BufferGeometry[] = []
+  for (let i = 0; i < palette.length; i++) {
+    homes.push(residence(i))
+    yield
+  }
+  for (let i = 0; i < 6; i++) {
+    chamfers.push(residence(i * 2 + 1, true))
+    yield
+  }
+  yield* city(f, town)
   const rng = seed(441)
   for (let i = -1; i <= 1; i++)
     for (let j = -1; j <= 1; j++) {
@@ -597,6 +607,7 @@ export function eixample(f: Fabric, m: Palette) {
           f.solid(x, z, Math.abs(c) + Math.abs(s) * (11 - n), Math.abs(s) + Math.abs(c) * (11 - n))
         }
       }
+      yield
     }
   streets(f, m)
 }

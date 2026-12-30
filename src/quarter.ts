@@ -1,7 +1,7 @@
 import { planting } from './botany'
 import { reserveOpenings } from './below'
 import { eixample } from './eixample'
-import { bench, forecourt } from './forecourt'
+import { bench, buildForecourt } from './forecourt'
 import { approaches, lantern, planter } from './precinct'
 import * as T from 'three'
 import { Markings } from './markings'
@@ -50,13 +50,18 @@ function bank([x0, x1, z0, z1]: Plot) {
   g.name = 'Rasen am Ufer'
   return g
 }
-export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
+export function quarter(f: Fabric, m: Palette, leaves?: T.Material) {
+  for (const _ of buildQuarter(f, m, leaves));
+}
+
+export function* buildQuarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
   reserveOpenings(f.bounds)
   const rng = seed(33)
   const paint = new Markings()
   const garden = grove(f, m, leaves)
   const { tree: planeTree, tuft } = garden
-  forecourt(f, m, garden)
+  yield
+  yield* buildForecourt(f, m, garden)
   approaches(f, m)
   f.box(m.pavers, [0, -0.15, -45], [88, 0.23, 128])
   // The turf leaves out the pond, the forecourt and the paths. From the towers, two surfaces
@@ -101,9 +106,12 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
     [radiusX, radiusZ, 1],
     flat,
   )
+  yield
   shore(f, m, tuft)
   planeTree(93, -73, 14.3, true)
+  yield
   planeTree(94, -37, 13.7, true)
+  yield
   for (let i = 0; i < 124; i++) {
     const x = 58 + rng() * 41,
       z = -60 + (i % 2 ? 1 : -1) * (21.7 + rng() * 9)
@@ -118,6 +126,7 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
       }
       if (Math.abs(i) > 2) planeTree(75 * s, -60 + 10 * i, 8 + rng() * 5)
     }
+    yield
     for (let i = -12; i <= 12; i++) {
       const x = i * 6,
         z = -45 + x
@@ -153,6 +162,7 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
         planeTree(x, z, 7 + rng() * 3)
       }
     }
+    yield
     for (let j = -6; j <= 6; j++) {
       const x = j * 8
       if (s > 0 && Math.abs(j) > 1) {
@@ -167,6 +177,7 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
         }
       }
     }
+    yield
     for (let k = -4; k <= 4; k++) {
       if (s < 0) paint.stripe(-48, -60 + k * 0.74, 3.91, 0.38)
       paint.stripe(s * 113.25, -60 + k * 0.74, 4.39, 0.38)
@@ -186,7 +197,9 @@ export function quarter(f: Fabric, m: Palette, leaves: T.Material = foliage()) {
     [-5.611, 30.913, 14.19],
   ])
     planter(f, m, garden, x, z, h)
+  yield
   planting(f, m)
   paint.lay(f, m, 'Zebrastreifen')
-  eixample(f, m)
+  yield
+  yield* eixample(f, m)
 }

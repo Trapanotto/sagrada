@@ -18,6 +18,16 @@ export async function readField(source: Source): Promise<Field> {
   const pixels = new Uint8Array(buffer, end)
   const [w, h, d] = meta.size
   if (pixels.length !== w * h * d * 18) throw Error('Lichtdaten beschädigt')
+  if (meta.filter === 'row-green') {
+    const row = w * 3
+    for (let i = 0; i < pixels.length; i += 3) {
+      const green = pixels[i + 1]
+      pixels[i] += green + (i >= row ? pixels[i - row] : 0)
+      pixels[i + 1] += i >= row ? pixels[i + 1 - row] : 0
+      pixels[i + 2] += green + (i >= row ? pixels[i + 2 - row] : 0)
+    }
+    delete meta.filter
+  }
   return { ...meta, pixels }
 }
 export function uploadField(gl: WebGL2RenderingContext, field: Field) {

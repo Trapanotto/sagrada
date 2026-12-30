@@ -1,8 +1,9 @@
+import { buildNow } from './build'
 import * as T from 'three'
 import type { Ground, Obstacle, Point } from './ground'
 import type { XYZ } from './fabric'
 import { Kit, brass, iron } from './shopKit'
-import { edges } from './streetDetail'
+import { fronts } from './streetDetail'
 import { onLand, elevation } from './land'
 
 const { cos, sin, PI, hypot } = Math
@@ -133,6 +134,10 @@ function lantern() {
 }
 
 export function streetFurniture(ground: Ground) {
+  return buildNow(buildStreetFurniture(ground))
+}
+
+export function* buildStreetFurniture(ground: Ground) {
   const material = new T.MeshStandardMaterial({ name: 'shops', vertexColors: true })
   const meshes = [lantern(), cycle(), cafe(0x557360), cafe(0x934333)].map((g, i) => {
     const mesh = new T.InstancedMesh(g, material, i === 0 ? 140 : 56)
@@ -145,10 +150,11 @@ export function streetFurniture(ground: Ground) {
   // to stream instances so that a distant teleport resolves the same objects.
   const all: number[] = []
   const records = new WeakMap<Obstacle, { tx: number; tz: number; id: number }>()
+  let scanned = 0
   for (const { outline, facade } of ground.buildings) {
+    if (++scanned % 256 === 0) yield
     if (!outline || !facade || facade.style === 0 || facade.style === 3) continue
-    for (const { a, u, n, len, width } of edges(outline, facade.style)) {
-      if (len < 43) continue
+    for (const { a, u, n, len, width } of fronts(outline, facade.style, 43)) {
       const seed = Math.abs(Math.round(17 * a[0] + 31 * a[1]))
       const tx = n[1],
         tz = -n[0]

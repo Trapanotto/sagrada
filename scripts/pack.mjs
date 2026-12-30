@@ -29,7 +29,7 @@ function filter(bytes, [at, n, size, step]) {
 }
 /** sections: [offset, values, bytes per value, values per item], in ascending order. */
 function pack(name, bytes, sections) {
-  if (process.argv[2] === 'preview' && !name.endsWith('-preview')) return
+  if (process.argv[2] === 'preview' && name !== 'portraits' && !name.endsWith('-preview')) return
   const body = bytes.slice()
   for (const s of sections) body.set(filter(bytes, s), s[0])
   const head = Buffer.from(JSON.stringify(sections))
@@ -186,12 +186,16 @@ if (process.argv[2] === 'textures') {
   server.close()
   rmSync(profile, { recursive: true, force: true })
 }
+// Each 16-bit relief sample is close to the one in the previous row.
+// Leave the width and height header intact for the sculpture workers.
+const portraits = new Uint8Array(gunzipSync(readFileSync(join(root, 'atelier', 'portraits.sgz'))))
+const row = new DataView(portraits.buffer).getUint16(0, true)
+pack('portraits', portraits, [[4, (portraits.length - 4) / 2, 2, row]])
+await import('./pack-light.mjs')
 // The loading bar weighs every file by its size.
 await previewModels(open, assemble, pack)
 if (['textures', 'preview'].includes(process.argv[2])) await previewTextures(out)
 const sizes = {}
 for (const path of readdirSync(out, { recursive: true }).map((p) => p.replaceAll('\\', '/')).sort())
   if (/\.\w+$/.test(path)) sizes[path] = statSync(join(out, path)).size
-for (const name of ['indirect', 'portraits'])
-  sizes['../atelier/' + name + '.sgz'] = statSync(join(root, 'atelier', name + '.sgz')).size
 writeFileSync(join(root, '..', 'src', 'sizes.json'), JSON.stringify(sizes, null, 2) + '\n')

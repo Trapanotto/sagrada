@@ -102,6 +102,44 @@ export type Lens = { eye: Vector3; pixels: number; parallel: boolean }
 /** How far the eye may move, in metres, before objects are chosen anew. */
 export const stride = quality.stride
 type Slot = 'eye' | 'mirror' | 'shadow'
+/** Release only GPU-resident static geometry once simplification is idle. */
+export function releaseUploaded(meshes: InstancedMesh[], buffers: Pick<WeakMap<BufferAttribute, WebGLBuffer>, 'has'>) {
+  const parts = (g: BufferGeometry) => [...Object.values(g.attributes), g.index] as (BufferAttribute | null)[]
+  // Many instances use the same geometry. Inspect each chain once per
+  // usage, keeping shared attributes alive for dynamic or pending shapes.
+  const free = new Set<BufferGeometry>()
+  const keep = new Set<BufferGeometry>()
+  for (const mesh of meshes) {
+    const nearest: BufferGeometry = mesh.userData.nearest ?? mesh.geometry
+    const dynamic = mesh.instanceMatrix.usage === DynamicDrawUsage
+    if (keep.has(nearest) || (!dynamic && free.has(nearest))) continue
+    const chain: BufferGeometry[] = []
+    for (let g: BufferGeometry | undefined = nearest; g; g = distantGeometry.get(g)) chain.push(g)
+    const group = !dynamic && chain.every(settledShape) ? free : keep
+    for (const g of chain) group.add(g)
+  }
+  const needed = new Set<BufferAttribute | null>()
+  for (const g of keep) {
+    free.delete(g)
+    for (const a of parts(g)) needed.add(a)
+  }
+  // Extents are asked for later, when the points are gone.
+  for (const g of free) {
+    if (!g.boundingBox) g.computeBoundingBox()
+    if (!g.boundingSphere) g.computeBoundingSphere()
+  }
+  const discard = (a: BufferAttribute | null) => {
+    if (a && a.array.length && buffers.has(a) && !needed.has(a))
+      a.array = new (a.array.constructor as Float32ArrayConstructor)(0)
+  }
+  for (const g of free) {
+    for (const a of parts(g)) discard(a)
+    // Generated distance levels have their own indices. Drawing needs
+    // only the uploaded buffer, its element type and the original count.
+    for (const level of levelsOf(g).levels) discard(level.shape.index)
+  }
+}
+
 // Share geometry and per-cell transform buffers between VAOs for the three LODs.
 export function geometryStore(gl: GL, changed: () => void = () => {}) {
   // Coarser versions arrive from other threads. Then every choice is renewed.
@@ -634,33 +672,7 @@ export function geometryStore(gl: GL, changed: () => void = () => {}) {
      */
     async release(meshes: InstancedMesh[]) {
       await helper?.idle()
-      const parts = (g: BufferGeometry) => [...Object.values(g.attributes), g.index] as (BufferAttribute | null)[]
-      const chains = meshes.map((mesh) => {
-        const chain: BufferGeometry[] = []
-        // From afar a mesh shows its second version. The first one uses the same points.
-        const nearest: BufferGeometry = mesh.userData.nearest ?? mesh.geometry
-        for (let g: BufferGeometry | undefined = nearest; g; g = distantGeometry.get(g)) chain.push(g)
-        return chain
-      })
-      // Shapes share their points. What one of them still needs is not free.
-      const needed = new Set<BufferAttribute | null>()
-      const ready = (chain: BufferGeometry[], i: number) =>
-        meshes[i].instanceMatrix.usage !== DynamicDrawUsage && chain.every(settledShape)
-      const free = chains.filter((chain, i) => {
-        if (ready(chain, i)) return true
-        for (const g of chain) for (const a of parts(g)) needed.add(a)
-        return false
-      })
-      // Extents are asked for later, when the points are gone.
-      for (const g of free.flat()) {
-        if (!g.boundingBox) g.computeBoundingBox()
-        if (!g.boundingSphere) g.computeBoundingSphere()
-      }
-      for (const chain of free) {
-        for (const g of chain)
-          for (const a of parts(g))
-            if (a && buffers.has(a) && !needed.has(a)) a.array = new (a.array.constructor as Float32ArrayConstructor)(0)
-      }
+      releaseUploaded(meshes, buffers)
     },
     /** Once per frame: remember where the lifts were. Returns true while one is moving. */
     advance() {

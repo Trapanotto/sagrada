@@ -74,15 +74,19 @@ export function bench(f: Fabric, m: Palette, x: number, z: number, s: number) {
   }
 }
 
-export function forecourt(f: Fabric, m: Palette, g: Garden) {
+export function* buildForecourt(f: Fabric, m: Palette, g: Garden) {
   visitors(f)
+  yield
   const rng = seed(2915)
   // One continuous level route crosses the square to the open door.
   f.box(tileFinish(m), [49.8, -0.068, -60], [39.6, 0.13, 34])
   for (const s of [-1, 1]) {
     treeBed(f, m, g, 55.64, -60 + s * 7.99, s === 1 ? 11.916 : 12.714, rng)
+    yield
     treeBed(f, m, g, 59.37, -60 + s * 13.64, 13.91, rng)
+    yield
     treeBed(f, m, g, 47.121, -60 + s * 11.49, 9.521, rng)
+    yield
     bench(f, m, 55.241, -60 + s * 5.712, s)
     bench(f, m, 47.216, -60 + s * 8.954, s)
     // Slatted litter basket beside the bench, with a recessed liner and rolled rim.

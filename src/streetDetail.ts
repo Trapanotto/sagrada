@@ -1,3 +1,4 @@
+import { buildNow } from './build'
 import * as T from 'three'
 import type { Palette } from './atelier'
 import type { Ground, Point } from './ground'
@@ -20,8 +21,6 @@ const left = ([x, z]: Point): Point => [-z, x]
 interface Edge {
   a: Point
   b: Point
-  start: Point
-  end: Point
   u: Point
   n: Point
   len: number
@@ -29,43 +28,41 @@ interface Edge {
   style: number
 }
 
-// Work in metres after the block has been rotated and scaled. Intersect
-// offset lines instead of scaling a block about its centroid so that the
-// footway remains a constant width around oblique and triangular lots.
-export function edges(poly: Point[], style: number) {
+// Parking and street furniture need only long fronts. Leave the offset
+// corners for the much smaller set of sidewalks visible to the walker.
+export function fronts(poly: Point[], style: number, minimum = 0) {
   const centre: Point = [0, 0]
   for (const [x, z] of poly) {
     centre[0] += x / poly.length
     centre[1] += z / poly.length
   }
   const width = [4.5, 4.31, 3.94, 2.78][style] ?? 3.5
-  const n = poly.length
-  const normals = poly.map((a, i) => {
-    const u = axis(diff(poly[(i + 1) % n], a))
+  const result: Edge[] = []
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length]
+    const dx = b[0] - a[0], dz = b[1] - a[1]
+    const len = hypot(dx, dz)
+    if (len < minimum) continue
+    const u: Point = [dx / len, dz / len]
     const v = left(u)
-    return dot(v, diff(a, centre)) > 0 ? v : ([-v[0], -v[1]] as Point)
+    const n: Point = dot(v, diff(a, centre)) > 0 ? v : [-v[0], -v[1]]
+    result.push({ a, b, u, n, len, width, style })
+  }
+  return result
+}
+
+// Intersect offset lines to keep the sidewalk width constant on oblique lots.
+export function edges(poly: Point[], style: number) {
+  const sides = fronts(poly, style)
+  const corners = sides.map(({ a, n, width }, i) => {
+    const prev = sides[(i + sides.length - 1) % sides.length].n
+    return plus(a, plus(prev, n), width / max(0.27, 1 + dot(prev, n)))
   })
-  const corners = poly.map((p, i) => {
-    const a = normals[(i + n - 1) % n],
-      b = normals[i]
-    return plus(p, plus(a, b), width / max(0.27, 1 + dot(a, b)))
-  })
-  return poly.map((a, i): Edge => {
-    const j = (i + 1) % n,
-      b = poly[j],
-      delta = diff(b, a)
-    return {
-      a,
-      b,
-      start: corners[i],
-      end: corners[j],
-      u: axis(delta),
-      n: normals[i],
-      len: hypot(...delta),
-      width,
-      style,
-    }
-  })
+  return sides.map(({ a, b, u, n, len, width }, i) => ({
+    a, b, u, n, len, width, style,
+    start: corners[i],
+    end: corners[(i + 1) % sides.length],
+  }))
 }
 
 // A single flexible strip spans an entire curb including its rounded lip,
@@ -111,6 +108,10 @@ function pavingTriangle(reverse: boolean) {
 }
 
 export function streetDetail(ground: Ground, palette: Palette) {
+  return buildNow(buildStreetDetail(ground, palette))
+}
+
+export function* buildStreetDetail(ground: Ground, palette: Palette) {
   const material = new T.MeshStandardMaterial({
     name: 'streetdetail',
     vertexColors: true,
@@ -187,7 +188,7 @@ export function streetDetail(ground: Ground, palette: Palette) {
     }
     panel(boardwalk, at(0, quay.d - 10), across, 2 * quay.w - 2, 18, 0.034)
   }
-  function sidewalk(e: Edge) {
+  function sidewalk(e: Edge & { start: Point; end: Point }) {
     const { a, b, start, end, u, n, len } = e
     const h = elevation(...a),
       k = elevation(...b)
@@ -350,9 +351,11 @@ export function streetDetail(ground: Ground, palette: Palette) {
   // Resolve parking before navigation or a map click can place the visitor.
   // No render-frame work changes collisions. Each pair is considered once.
   const cells = new Map<number, Edge[]>()
+  let scanned = 0
   for (const { outline, facade } of ground.buildings) {
+    if (++scanned % 256 === 0) yield
     if (!outline || !facade || facade.style < 2) continue
-    for (const e of edges(outline, facade.style)) {
+    for (const e of fronts(outline, facade.style, 43)) {
       if (e.len <= 43) continue
       const [cx, cz] = centre(e.a, e.b)
       if (e.style === 3 && !ground.clear(...plus([cx, cz], e.n, 1.1))) continue

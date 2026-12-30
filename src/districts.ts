@@ -103,13 +103,17 @@ export class District {
     g.setAttribute('color', new T.Float32BufferAttribute(this.tint, 3))
     g.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2))
     g.setIndex(this.idx)
-    g.computeVertexNormals()
-    g.computeBoundingSphere()
-    const mesh = new T.InstancedMesh(g, backdrop, max(1, this.placements.length))
-    this.placements.forEach((m, i) => mesh.setMatrixAt(i, m))
-    mesh.computeBoundingSphere()
-    return mesh
+    return districtMesh(g, this.placements)
   }
+}
+
+export function districtMesh(g: T.BufferGeometry, placements: T.Matrix4[] = []) {
+  g.computeVertexNormals()
+  g.computeBoundingSphere()
+  const mesh = new T.InstancedMesh(g, backdrop, max(1, placements.length))
+  placements.forEach((m, i) => mesh.setMatrixAt(i, m))
+  mesh.computeBoundingSphere()
+  return mesh
 }
 
 // Keep the upper silhouette even at several kilometres. Crown density
@@ -516,17 +520,24 @@ function ridgeHomes(g: District, x: number, z: number, rng: Random) {
   }
 }
 
-export function urbanHorizon(ground?: Ground) {
+export function* urbanHorizon(ground?: Ground) {
   const rng = seed(98338)
-  const plates = (n: number, shape: (i: number) => District) => Array.from({ length: n }, (_, i) => shape(i))
-  const recent = plates(14, (i) => courtyard(i, true, false))
-  const aged = plates(9, (i) => courtyard(i, true, true))
-  const far = plates(11, (i) => courtyard(i, false, i % 2 === 0))
-  const hill = plates(7, hillside)
-  const ridges = plates(6, () => new District())
+  function* plates(n: number, shape: (i: number) => District) {
+    const result: District[] = []
+    for (let i = 0; i < n; i++) {
+      result.push(shape(i))
+      yield
+    }
+    return result
+  }
+  const recent = yield* plates(14, (i) => courtyard(i, true, false))
+  const aged = yield* plates(9, (i) => courtyard(i, true, true))
+  const far = yield* plates(11, (i) => courtyard(i, false, i % 2 === 0))
+  const hill = yield* plates(7, hillside)
+  const ridges = yield* plates(6, () => new District())
   const hillRng = seed(9340)
-  const diverge = plates(4, diagonal)
-  const civic = plates(12, campus)
+  const diverge = yield* plates(4, diagonal)
+  const civic = yield* plates(12, campus)
   const choose = (array: District[]) => array[floor(rng() * array.length)]
   const reserved = [
     [1221, 1082],
@@ -536,7 +547,8 @@ export function urbanHorizon(ground?: Ground) {
     [2380, 1930],
     [2692, 2091],
   ]
-  for (let i = -49; i <= 49; i++)
+  for (let i = -49; i <= 49; i++) {
+    if (i % 8 === 0) yield
     for (let j = -32; j <= 27; j++) {
       // Same street grid and exclusion test as the nearer 246 Eixample blocks.
       const cx = i * 123 + (j === 0 ? Math.sign(i) * max(0, 49 - 6 * (abs(i) - 1)) : 0)
@@ -577,10 +589,14 @@ export function urbanHorizon(ground?: Ground) {
         ridgeHomes(ridges[segment], x, z, hillRng)
       } else district.place(x, z, base, yaw, turn ? d : w, factor, turn ? w : d)
     }
+  }
+  yield
   const districts = [...recent, ...aged, ...far, ...hill, ...diverge, ...civic]
   if (ground) {
-    for (const district of districts)
+    for (const district of districts) {
       for (const transform of district.placements) district.footprints.place(ground, transform)
+      yield
+    }
     for (const strip of ridges) strip.footprints.place(ground)
   }
   return districts

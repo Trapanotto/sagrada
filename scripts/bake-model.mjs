@@ -91,26 +91,32 @@ try {
         const weight = 0.55 + 1.6*a + 3*Math.max(0, 0.8*s+0.6*c)*b
         for (const i of front) if (i >= 0) brightness[i] += weight
       }
-      const bytes = []
+      const positions = [], lights = []
       let last = 0
       for (let i = 0; i < ids.length; i++) {
         if (!brightness[i]) continue
         let delta = ids[i] - last
         last = ids[i]
         while (delta >= 128) {
-          bytes.push((delta&127)|128)
+          positions.push((delta&127)|128)
           delta >>>= 7
         }
-        bytes.push(delta, Math.min(31, Math.round(3.9*Math.sqrt(brightness[i]))))
+        positions.push(delta)
+        lights.push(Math.min(31, Math.round(3.9*Math.sqrt(brightness[i]))))
       }
-      console.log('stride', stride, 'surface', ids.length, 'encoded', bytes.length)
-      return bytes
+      console.log('stride', stride, 'surface', ids.length, 'encoded', positions.length + lights.length)
+      return { positions, lights }
     })
   })
-  for (const [index, bytes] of models.entries()) {
-    const packed = gzipSync(Buffer.from(bytes), { level: 9, mtime: 0 })
+  for (const [index, { positions, lights }] of models.entries()) {
+    // Keep position deltas and brightness in separate streams for gzip.
+    const bytes = Buffer.alloc(4 + positions.length + lights.length)
+    bytes.writeUInt32LE(lights.length)
+    bytes.set(positions, 4)
+    bytes.set(lights, 4 + positions.length)
+    const packed = gzipSync(bytes, { level: 9, mtime: 0 })
     console.log('level', index, packed.length, 'bytes')
-    writeFileSync('public/pack/mini-' + index + '.gzbin', packed)
+    writeFileSync('public/pack/mini-v2-' + index + '.gzbin', packed)
   }
 } finally {
   await browser.close()

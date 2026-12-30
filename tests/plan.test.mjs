@@ -50,7 +50,7 @@ const { horizon } = await load('horizon')
 const { lowerGoals, belowFree, lowerLanding, shafts } = await load('below')
 const { elevation, surface, coast } = await load('land')
 const { landingPoint, streetHeading } = await load('teleport')
-const { streetDetail } = await load('streetDetail')
+const { streetDetail, fronts, edges } = await load('streetDetail')
 const { streetFurniture } = await load('streetFurniture')
 const { parkedVehicles } = await load('parkedVehicles')
 const { streetTrees } = await load('streetTrees')
@@ -627,6 +627,8 @@ test('Das Portal enthält drei Blender-Baugruppen mit gültigen Dreiecken', () =
 })
 test('Das gebackene Licht enthält sechs Richtungen je Messpunkt', async () => {
   const field = await readField(new Response(readFileSync('public/atelier/indirect.sgz')))
+  const packed = await readField(new Response(readFileSync('public/pack/indirect.sgz')))
+  assert.deepEqual(packed, field)
   assert.equal(field.pixels.length, 52 * 16 * 48 * 3 * 6)
   assert.ok(field.pixels.some((v) => v > 150))
   assert.ok(field.pixels.some((v) => v < 10))
@@ -1127,6 +1129,7 @@ test('packed downloads restore the original geometry byte for byte', async () =>
   const packed = async (name) =>
     unpack(await contents(new Response(readFileSync('public/pack/' + name + '.sgz')), name))
   const body = (buffer) => new Uint8Array(buffer, 4 + new DataView(buffer).getUint32(0, true))
+  assert.deepEqual(new Uint8Array(await packed('portraits')), new Uint8Array(await contents(asset('portraits'), 'portraits')))
   assert.deepEqual(new Uint8Array(await packed('portal')), new Uint8Array(await contents(asset('portal'), 'portal')))
   assert.deepEqual(body(await packed('familia')), body(await contents(asset('familia'), 'familia')))
 })
@@ -1424,5 +1427,21 @@ test('2D and 3D resolve all 30 shared stations and preserve optional portal deta
   })
   for (const path of ['stadt/0', 'licht/6', 'unbekannt/1', 'stadt/-2', 'stadt/1a']) {
     assert.equal(parseWalk('#rundgang/' + path), undefined)
+  }
+})
+
+test('Straßenmöbel behalten 43-m-Fronten und Gehwege auch die kurzen Seiten', () => {
+  const lot = [[0, 0], [43, 0], [43, 20], [0, 20]]
+  for (const outline of [lot, lot.slice().reverse()]) {
+    const long = fronts(outline, 2, 43)
+    assert.equal(long.length, 2)
+    const all = edges(outline, 2)
+    assert.equal(all.length, 4)
+    assert.deepEqual(long, all.filter(e => e.len === 43).map(({ start, end, ...e }) => e))
+    for (const [i, e] of all.entries()) {
+      assert.deepEqual(e.end, all[(i + 1) % all.length].start)
+      assert.equal(e.start[0], e.a[0] === 0 ? -3.94 : 43 + 3.94)
+      assert.equal(e.start[1], e.a[1] === 0 ? -3.94 : 20 + 3.94)
+    }
   }
 })

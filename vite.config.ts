@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync } from 'node:fs'
+import { cpSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 
@@ -19,9 +19,6 @@ function copyRuntimeAssets(): Plugin {
         cpSync(join(pub, dir), join(out, dir), { recursive: true })
       for (const name of ['app.webmanifest', 'icon-192.png', 'icon-512.png'])
         cpSync(join(pub, name), join(out, name))
-      mkdirSync(join(out, 'atelier'), { recursive: true })
-      for (const name of ['indirect.sgz', 'portraits.sgz'])
-        cpSync(join(pub, 'atelier', name), join(out, 'atelier', name))
     },
   }
 }

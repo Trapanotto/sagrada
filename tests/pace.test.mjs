@@ -1,5 +1,5 @@
 import { createServer } from 'vite'
-import { BoxGeometry } from 'three'
+import { BoxGeometry, DynamicDrawUsage, InstancedMesh, SphereGeometry, Float32BufferAttribute, Uint32BufferAttribute } from 'three'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -15,7 +15,14 @@ const { studies, cityStarts } = await vite.ssrLoadModule('/src/route.ts')
 const { sites } = await vite.ssrLoadModule('/src/below.ts')
 const { facadeLight, sunDirection, nightfall, solarAltitude, solarWindow } = await vite.ssrLoadModule('/src/daylight.ts')
 const { photoFrame, croppedFov } = await vite.ssrLoadModule('/src/photoFrame.ts')
-const { simplify } = await vite.ssrLoadModule('/src/engine/simplify.ts')
+const { levelsOf } = await vite.ssrLoadModule('/src/engine/levels.ts')
+const { simplify, materialMarks } = await vite.ssrLoadModule('/src/engine/simplify.ts')
+const { buildNow, buildInSlices } = await vite.ssrLoadModule('/src/build.ts')
+const { numbering } = await vite.ssrLoadModule('/src/numbering.ts')
+const { Masonry } = await vite.ssrLoadModule('/src/masonry.ts')
+const { Carving } = await vite.ssrLoadModule('/src/carving.ts')
+const { distantGeometry } = await vite.ssrLoadModule('/src/fabric.ts')
+const { releaseUploaded } = await vite.ssrLoadModule('/src/engine/device.ts')
 await vite.close()
 
 test('custom JPEG formats crop the viewfinder without exceeding the GPU or 16:9 pixel budget', () => {
@@ -231,6 +238,7 @@ test('mesh simplification keeps independent, transferable levels after scratch r
     [1 / 6, 1248, 1, 31, 2],
     [1 / 3, 312, 0, 45, 3],
   ])
+  assert.ok(steps.every(step => step.index instanceof Uint16Array))
   const delivered = structuredClone(steps, { transfer: steps.map(s => s.index.buffer) })
   for (const { index } of delivered) assert.equal(index.buffer.byteLength, index.byteLength)
 })
@@ -261,4 +269,177 @@ test('concurrent geometry pools share a CPU budget on smaller devices', () => {
   }
   assert.deepEqual(workerPlan(4, true), { carve: 2, simplify: 1 })
   assert.deepEqual(workerPlan(12, false), { carve: 6, simplify: 6 })
+})
+
+test('coarse indices preserve vertices above the WebGL primitive restart boundary', () => {
+  const box = new BoxGeometry(2, 3, 4, 10, 12, 14)
+  box.computeBoundingSphere()
+  const offset = 65536
+  const position = new Float32Array(offset * 3 + box.attributes.position.array.length)
+  position.set(box.attributes.position.array, offset * 3)
+  const mesh = { radius: box.boundingSphere.radius, low: [-1, -1.5, -2] }
+  const small = simplify({ ...mesh, position: box.attributes.position.array, index: Uint32Array.from(box.index.array) })
+  const large = simplify({ ...mesh, position, index: Uint32Array.from(box.index.array, i => i + offset) })
+  assert.ok(large.length > 0)
+  assert.equal(large.length, small.length)
+  for (const [i, step] of large.entries()) {
+    assert.ok(step.index instanceof Uint32Array)
+    assert.deepEqual(step.index, Uint32Array.from(small[i].index, value => value + offset))
+  }
+})
+
+test('static cleanup releases uploaded level indices but protects pending, shared and dynamic data', () => {
+  const sphere = new SphereGeometry(2, 24, 16)
+  const mesh = new InstancedMesh(sphere, undefined, 1)
+  const dynamic = new InstancedMesh(sphere.clone(), undefined, 1)
+  dynamic.instanceMatrix.setUsage(DynamicDrawUsage)
+  dynamic.geometry.setAttribute('position', sphere.attributes.position)
+  const uploaded = new WeakSet([sphere.index, sphere.attributes.position, dynamic.geometry.index])
+  releaseUploaded([mesh, dynamic], uploaded)
+  assert.ok(sphere.index.array.length)
+  const [coarse, other] = levelsOf(sphere).levels.map(level => level.shape.index)
+  const size = coarse.count
+  const type = coarse.array.constructor
+  uploaded.add(coarse)
+  releaseUploaded([mesh, mesh, dynamic], uploaded)
+  assert.equal(sphere.index.array.length, 0)
+  assert.equal(coarse.array.length, 0)
+  assert.equal(coarse.array.constructor, type)
+  assert.equal(coarse.count, size)
+  assert.ok(other.array.length && sphere.attributes.position.array.length && dynamic.geometry.index.array.length)
+  assert.ok(sphere.boundingSphere.radius > 0 && sphere.boundingBox)
+  releaseUploaded([mesh], uploaded)
+  assert.equal(sphere.attributes.position.array.length, 0)
+  assert.ok(sphere.attributes.normal.array.length)
+})
+
+test('carved grids keep partial last cells and wrap only closed seams at both detail levels', () => {
+  const carving = new Carving()
+  carving.grid(7, 6, 1, (u, v) => [u, v, 0])
+  carving.grid(13, 7, 1, (u, v) => [Math.sin(2 * Math.PI * u), v, Math.cos(2 * Math.PI * u)], true)
+  const mesh = carving.geometry('seams')
+  const far = distantGeometry.get(mesh)
+  assert.equal(far.attributes.position, mesh.attributes.position)
+  for (const [g, open, closed, lastRow] of [[mesh, 7 * 6, 13 * 7, 5], [far, 4 * 3, 5 * 4, 4]]) {
+    const index = g.index.array
+    assert.equal(index.length, 6 * (open + closed))
+    assert.equal(index[6 * open - 2], 55)
+    assert.equal(index[6 * open - 5], lastRow * 8 + 7)
+    assert.equal(index[6 * open], 56)
+    assert.equal(index.at(-2), 56 + 7 * 13)
+    assert.equal(index.at(-1), 56 + 7 * 13 + 12)
+  }
+})
+
+test('masonry keeps exact buffers when creases split vertices and empty faces drop out', () => {
+  const wall = new Masonry()
+  for (const p of [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]) wall.vertex(p, p[0], p[1])
+  wall.triangle(0, 1, 2)
+  wall.triangle(1, 1, 2)
+  wall.triangle(0, 3, 1)
+  for (const [angle, indices] of [[30, [0, 1, 2, 3, 4, 5]], [120, [0, 1, 2, 0, 3, 1]]]) {
+    const mesh = wall.geometry('corner', angle)
+    assert.deepEqual(mesh.index.array, new Uint16Array(indices))
+    const count = new Set(indices).size
+    for (const attr of Object.values(mesh.attributes)) {
+      assert.equal(attr.count, count)
+      assert.equal(attr.array.buffer.byteLength, count * attr.itemSize * 4)
+    }
+    assert.deepEqual([...mesh.attributes.position.array.slice(9, 12)], angle === 30 ? [0, 0, 0] : [0, 0, 1])
+  }
+})
+
+test('geometry numbering preserves IDs when growing and ignores stale keys after clear', () => {
+  const table = numbering(0)
+  const keys = Array.from({ length: 400 }, (_, i) => i * 2 ** 32 - 1)
+  for (const order of [keys, keys.slice().reverse(), keys.slice(33)]) {
+    table.clear()
+    assert.equal(table.count, 0)
+    order.forEach((key, i) => assert.equal(table.of(key), i))
+    order.forEach((key, i) => assert.equal(table.of(key), i))
+    assert.equal(table.count, order.length)
+  }
+})
+
+test('material marks retain the layer key without copying tiled UVs', () => {
+  const uv = (values) => new Float32BufferAttribute(values.flatMap(v => [-81, v]), 2)
+  assert.equal(materialMarks(uv([0, 0.5, 1, 2, -0.49, -32])), undefined)
+  const values = [0, -0.5, -1.49, -1.5, -31, -32, -33, -1022, -1024, -5000, 0.25]
+  const original = uv(values)
+  const marks = materialMarks(original)
+  assert.deepEqual(marks, Uint8Array.of(0, 1, 1, 2, 31, 0, 1, 30, 31, 31, 0))
+  structuredClone(marks, { transfer: [marks.buffer] })
+  assert.deepEqual(original.array, uv(values).array)
+})
+
+test('street construction preserves order and never starts an aborted visit', async () => {
+  function* build(stages) {
+    stages.push('terrain')
+    yield
+    stages.push('parking')
+    yield
+    stages.push('lamps')
+    return stages
+  }
+  const visit = new AbortController()
+  const expected = ['terrain', 'parking', 'lamps']
+  assert.deepEqual(buildNow(build([])), expected)
+  assert.deepEqual(await buildInSlices(build([]), visit.signal), expected)
+  visit.abort()
+  const skipped = []
+  await assert.rejects(buildInSlices(build(skipped), visit.signal), { name: 'AbortError' })
+  assert.deepEqual(skipped, [])
+})
+
+test('a distance level exactly at the triangle limit survives, an oversized one is never truncated', () => {
+  const mesh = (visible) => {
+    const position = new Float32Array(50 * 9)
+    for (let i = 0; i < visible; i++) position.set([0, 0, 0, 1, 0, 0, 0, 1, 0], i * 9)
+    return { position, radius: 1, low: [0, 0, 0] }
+  }
+  const exact = simplify(mesh(31))
+  assert.equal(exact.length, 1)
+  assert.equal(exact[0].index.length, 31 * 3)
+  assert.deepEqual(simplify(mesh(32)), [])
+})
+
+test('compact index transfers preserve the renderer buffers and match 32-bit simplification', () => {
+  const box = new BoxGeometry(2, 3, 4, 10, 12, 14)
+  const original = box.index.array
+  const { levels } = levelsOf(box, (describe, done) => {
+    const worker = describe('worker')
+    assert.ok(worker.index instanceof Uint16Array)
+    const received = structuredClone(worker, { transfer: [worker.index.buffer] })
+    const local = describe('local')
+    assert.equal(local.index, original)
+    assert.equal(received.index.byteLength, original.length * 2)
+    assert.deepEqual(received.index, original)
+    const steps = simplify(received)
+    assert.deepEqual(steps, simplify({ ...local, index: new Uint32Array(original) }))
+    done(steps)
+  })
+  assert.ok(levels.length > 0)
+})
+
+test('local simplification reuses geometry even after an interrupted worker transfer', () => {
+  const box = new BoxGeometry(2, 3, 4, 10, 12, 14)
+  box.setIndex(new Uint32BufferAttribute(box.index.array, 1))
+  box.setAttribute('color', box.attributes.normal.clone())
+  const source = [box.attributes.position.array, box.attributes.normal.array, box.attributes.color.array, box.index.array]
+  const originals = source.map(array => array.slice())
+  const { levels } = levelsOf(box, (describe, done) => {
+    const worker = describe('worker')
+    const transfer = [worker.position, worker.normal, worker.color, worker.index].map(a => a.buffer)
+    const received = structuredClone(worker, { transfer })
+    const local = describe('local')
+    assert.equal(local.position, source[0])
+    assert.equal(local.normal, source[1])
+    assert.equal(local.color, source[2])
+    assert.equal(local.index, source[3])
+    const steps = simplify(local)
+    assert.deepEqual(steps, simplify(received))
+    done(steps)
+  })
+  assert.ok(levels.length > 0)
+  assert.deepEqual(source, originals)
 })

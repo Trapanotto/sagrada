@@ -1,61 +1,7 @@
 import type { Tier } from './quality'
+import { getLang, startTexts, type Lang } from './startText'
 
-export const languages = ['de', 'en', 'es', 'ca'] as const
-export type Lang = (typeof languages)[number]
-
-const STORAGE_KEY = 'sprache'
-const isLang = (v: unknown): v is Lang => languages.includes(v as Lang)
-
-function initialLang(): Lang {
-  if (typeof location !== 'undefined') {
-    const q = new URLSearchParams(location.search).get('lang')
-    if (isLang(q)) return q
-  }
-  try {
-    const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
-    if (isLang(saved)) return saved
-  } catch {}
-  // Always default to German when no explicit preference is given.
-  return 'de'
-}
-
-let current: Lang = initialLang()
-if (typeof document !== 'undefined') document.documentElement.lang = current
-const listeners = new Set<(lang: Lang) => void>()
-
-export const getLang = (): Lang => current
-
-export function setLang(next: Lang, persist = true) {
-  if (next === current && persist) return
-  current = next
-  if (typeof document !== 'undefined') document.documentElement.lang = next
-  if (persist) {
-    let saved = false
-    try {
-      localStorage.setItem(STORAGE_KEY, next)
-      saved = localStorage.getItem(STORAGE_KEY) === next
-    } catch {}
-    // An explicit link takes precedence over storage. If preferences are
-    // blocked, keep the choice in this tab across reloads and GPU recovery.
-    if (typeof location !== 'undefined' && typeof history !== 'undefined') {
-      const page = new URL(location.href)
-      if ((!saved || page.searchParams.has('lang')) && page.searchParams.get('lang') !== next) {
-        page.searchParams.set('lang', next)
-        try {
-          history.replaceState(history.state, '', page)
-        } catch {
-          // Sandboxed frames may also forbid history changes.
-        }
-      }
-    }
-  }
-  for (const fn of listeners) fn(next)
-}
-
-export function onLangChange(fn: (lang: Lang) => void) {
-  listeners.add(fn)
-  return () => listeners.delete(fn)
-}
+export { getLang, languages, onLangChange, setLang, stationTitle, type Lang } from './startText'
 
 type WalkText = { title: string; description: string; notes: [string, string, string, string, string] }
 
@@ -309,23 +255,7 @@ export type Dict = {
 
 const de: Dict = {
   tiers: { leicht: 'Leicht', mittel: 'Mittel', hoch: 'Hoch', ultra: 'Ultra' },
-  stations: [
-    'Säulenwald',
-    'Licht der Geburt',
-    'Vierung',
-    'Hochaltar',
-    'Apsis',
-    'Passionsfassade',
-    'Glorienfassade',
-    'Geburtsfassade',
-    'Plaça de Gaudí',
-    'Glockentürme',
-    'Turm Jesu Christi',
-    'Eixample',
-    'Chorempore',
-    'Glockenbrücke',
-    'Wendeltreppe',
-  ],
+  stations: startTexts.de.stations,
   areas: [
     { title: 'Innenraum', tags: 'Kirche Basilika Chor' },
     { title: 'Fassaden', tags: 'Skulpturen Figuren Portale' },
@@ -440,21 +370,7 @@ const de: Dict = {
   decks: { '0': 'Basilika', '-10': 'Krypta & Museum', '-18': 'Metro & Kanal' },
   deckTitles: { '0': 'Rund um die Basilika', '-10': 'Krypta und Museum', '-18': 'Metro und Kanal' },
   ui: {
-    curtainSub: 'Virtueller Rundgang',
-    progress: 'Ladefortschritt',
-    loadFailed: 'Laden fehlgeschlagen. WebGL 2 und Verbindung prüfen.',
-    restoring: 'Grafik wird wiederhergestellt…',
-    retry: 'Erneut versuchen',
-    miniEnter: 'Begehbare 3D-Ansicht laden',
-    miniTitle: '3D-Modell der Basilika',
-    miniHint: 'Drehen · Ziehen oder Pfeiltasten',
-    miniLess: 'Verkleinern',
-    miniMore: 'Vergrößern',
-    firstPlace: 'Startort',
-    linkedPlace: 'Verlinkter Ort',
-    saveData: 'Daten sparen · kompakte 3D-Ansicht',
-    curtainLoading: 'Die Basilika wird aufgebaut',
-    curtainLight: 'Licht und Schatten werden berechnet',
+    ...startTexts.de.ui,
     start: 'Frei erkunden',
     choose: 'Auf der Karte auswählen',
     introduction: 'Entdecke Gaudís Meisterwerk',
@@ -510,7 +426,6 @@ const de: Dict = {
     era2026: 'Baustelle 2026',
     eraComplete: 'Vollendet',
     menu: 'Orte',
-    walks: 'Rundgänge',
     walkMode: 'Gehen',
     flyMode: 'Fliegen',
     jump: 'Hüpfen',
@@ -525,8 +440,6 @@ const de: Dict = {
     close: 'Schließen',
     ambientSound: 'Raumklang',
     dragHint: 'Zum Umsehen mit gedrückter Maustaste ziehen',
-    backAria: 'Vorheriger Ort',
-    nextAria: 'Nächster Ort',
     finishAria: 'Rundgang abschließen',
     finish: 'Fertig ✓',
     watchFilm: 'Als Film ansehen',
@@ -639,7 +552,6 @@ const de: Dict = {
     sharpDesc: 'Volle Auflösung, bei Bedarf ruhige 30 Bilder pro Sekunde',
     fluidTitle: 'Flüssig',
     fluidDesc: 'Möglichst 60 Bilder pro Sekunde, bei Bedarf weicher',
-    langLabel: 'Sprache',
     motionLabel: 'Bewegung',
     motionSystem: 'System',
     motionSteady: 'Ruhige Kamera',
@@ -685,23 +597,7 @@ const de: Dict = {
 
 const en: Dict = {
   tiers: { leicht: 'Low', mittel: 'Medium', hoch: 'High', ultra: 'Ultra' },
-  stations: [
-    'Forest of Columns',
-    'Light of Nativity',
-    'Crossing',
-    'High Altar',
-    'Apse',
-    'Passion Facade',
-    'Glory Facade',
-    'Nativity Facade',
-    'Plaça de Gaudí',
-    'Bell Towers',
-    'Tower of Jesus Christ',
-    'Eixample',
-    'Choir Gallery',
-    'Bell Bridge',
-    'Spiral Staircase',
-  ],
+  stations: startTexts.en.stations,
   areas: [
     { title: 'Interior', tags: 'church basilica choir nave' },
     { title: 'Facades', tags: 'sculptures figures portals' },
@@ -874,21 +770,7 @@ const en: Dict = {
   decks: { '0': 'Basilica', '-10': 'Crypt & Museum', '-18': 'Metro & Canal' },
   deckTitles: { '0': 'Around the Basilica', '-10': 'Crypt and Museum', '-18': 'Metro and Canal' },
   ui: {
-    curtainSub: 'Virtual Tour',
-    progress: 'Loading progress',
-    loadFailed: 'Loading failed. Check WebGL 2 support and your connection.',
-    restoring: 'Restoring graphics…',
-    retry: 'Try again',
-    miniEnter: 'Load walkable 3D view',
-    miniTitle: '3D model of the basilica',
-    miniHint: 'Rotate · Drag or use arrow keys',
-    miniLess: 'Zoom out',
-    miniMore: 'Zoom in',
-    firstPlace: 'Start at',
-    linkedPlace: 'Linked destination',
-    saveData: 'Save data · compact 3D view',
-    curtainLoading: 'Building the basilica',
-    curtainLight: 'Calculating light and shadows',
+    ...startTexts.en.ui,
     start: 'Explore freely',
     choose: 'Choose on the map',
     introduction: 'Discover Gaudí’s masterpiece',
@@ -944,7 +826,6 @@ const en: Dict = {
     era2026: '2026 Site',
     eraComplete: 'Completed',
     menu: 'Places',
-    walks: 'Tours',
     walkMode: 'Walk',
     flyMode: 'Fly',
     jump: 'Jump',
@@ -959,8 +840,6 @@ const en: Dict = {
     close: 'Close',
     ambientSound: 'Ambient sound',
     dragHint: 'Drag to look around',
-    backAria: 'Previous place',
-    nextAria: 'Next place',
     finishAria: 'Finish tour',
     finish: 'Done ✓',
     watchFilm: 'Watch as a film',
@@ -1072,7 +951,6 @@ const en: Dict = {
     sharpDesc: 'Full resolution, steady 30 fps when needed',
     fluidTitle: 'Fluid',
     fluidDesc: 'Aim for 60 fps, softer when needed',
-    langLabel: 'Language',
     motionLabel: 'Motion',
     motionSystem: 'System',
     motionSteady: 'Steady camera',
@@ -1118,23 +996,7 @@ const en: Dict = {
 
 const es: Dict = {
   tiers: { leicht: 'Baja', mittel: 'Media', hoch: 'Alta', ultra: 'Ultra' },
-  stations: [
-    'Bosque de columnas',
-    'Luz de la Natividad',
-    'Crucero',
-    'Altar mayor',
-    'Ábside',
-    'Fachada de la Pasión',
-    'Fachada de la Gloria',
-    'Fachada del Nacimiento',
-    'Plaça de Gaudí',
-    'Campanarios',
-    'Torre de Jesús',
-    'Eixample',
-    'Tribuna del coro',
-    'Puente de campanas',
-    'Escalera de caracol',
-  ],
+  stations: startTexts.es.stations,
   areas: [
     { title: 'Interior', tags: 'iglesia basílica coro nave' },
     { title: 'Fachadas', tags: 'esculturas figuras portales' },
@@ -1307,21 +1169,7 @@ const es: Dict = {
   decks: { '0': 'Basílica', '-10': 'Cripta y Museo', '-18': 'Metro y Canal' },
   deckTitles: { '0': 'Alrededor de la basílica', '-10': 'Cripta y museo', '-18': 'Metro y canal' },
   ui: {
-    curtainSub: 'Recorrido virtual',
-    progress: 'Progreso de carga',
-    loadFailed: 'Error de carga. Comprueba la compatibilidad con WebGL 2 y la conexión.',
-    restoring: 'Restaurando los gráficos…',
-    retry: 'Reintentar',
-    miniEnter: 'Cargar visita en 3D',
-    miniTitle: 'Modelo 3D de la basílica',
-    miniHint: 'Gira · Arrastra o usa las flechas',
-    miniLess: 'Alejar',
-    miniMore: 'Acercar',
-    firstPlace: 'Punto de partida',
-    linkedPlace: 'Destino del enlace',
-    saveData: 'Ahorrar datos · vista 3D compacta',
-    curtainLoading: 'Construyendo la basílica',
-    curtainLight: 'Calculando luz y sombras',
+    ...startTexts.es.ui,
     start: 'Explorar libremente',
     choose: 'Elegir en el mapa',
     introduction: 'Descubre la obra maestra de Gaudí',
@@ -1377,7 +1225,6 @@ const es: Dict = {
     era2026: 'Obras 2026',
     eraComplete: 'Terminada',
     menu: 'Lugares',
-    walks: 'Rutas',
     walkMode: 'Caminar',
     flyMode: 'Volar',
     jump: 'Saltar',
@@ -1392,8 +1239,6 @@ const es: Dict = {
     close: 'Cerrar',
     ambientSound: 'Sonido ambiental',
     dragHint: 'Arrastra para mirar alrededor',
-    backAria: 'Lugar anterior',
-    nextAria: 'Siguiente lugar',
     finishAria: 'Terminar ruta',
     finish: 'Listo ✓',
     watchFilm: 'Ver como película',
@@ -1504,7 +1349,6 @@ const es: Dict = {
     sharpDesc: 'Resolución completa, 30 fps estables si hace falta',
     fluidTitle: 'Fluido',
     fluidDesc: 'Hasta 60 fps, más suave cuando hace falta',
-    langLabel: 'Idioma',
     motionLabel: 'Movimiento',
     motionSystem: 'Sistema',
     motionSteady: 'Cámara estable',
@@ -1550,23 +1394,7 @@ const es: Dict = {
 
 const ca: Dict = {
   tiers: { leicht: 'Baixa', mittel: 'Mitjana', hoch: 'Alta', ultra: 'Ultra' },
-  stations: [
-    'Bosc de columnes',
-    'Llum de la Nativitat',
-    'Creuer',
-    'Altar major',
-    'Absis',
-    'Façana de la Passió',
-    'Façana de la Glòria',
-    'Façana del Naixement',
-    'Plaça de Gaudí',
-    'Campanars',
-    'Torre de Jesús',
-    'Eixample',
-    'Tribuna del cor',
-    'Pont de campanes',
-    'Escala de cargol',
-  ],
+  stations: startTexts.ca.stations,
   areas: [
     { title: 'Interior', tags: 'església basílica cor nau' },
     { title: 'Façanes', tags: 'escultures figures portals' },
@@ -1739,21 +1567,7 @@ const ca: Dict = {
   decks: { '0': 'Basílica', '-10': 'Cripta i Museu', '-18': 'Metro i Canal' },
   deckTitles: { '0': 'Al voltant de la basílica', '-10': 'Cripta i museu', '-18': 'Metro i canal' },
   ui: {
-    curtainSub: 'Recorregut virtual',
-    progress: 'Progrés de càrrega',
-    loadFailed: 'Error de càrrega. Comprova la compatibilitat amb WebGL 2 i la connexió.',
-    restoring: 'Restaurant els gràfics…',
-    retry: 'Torna-ho a provar',
-    miniEnter: 'Carrega la visita en 3D',
-    miniTitle: 'Model 3D de la basílica',
-    miniHint: 'Gira · Arrossega o usa les fletxes',
-    miniLess: 'Allunya',
-    miniMore: 'Apropa',
-    firstPlace: 'Punt de partida',
-    linkedPlace: 'Destinació de l’enllaç',
-    saveData: 'Estalvia dades · vista 3D compacta',
-    curtainLoading: 'Construint la basílica',
-    curtainLight: 'Calculant llum i ombres',
+    ...startTexts.ca.ui,
     start: 'Explora lliurement',
     choose: 'Tria al mapa',
     introduction: 'Descobreix l’obra mestra de Gaudí',
@@ -1809,7 +1623,6 @@ const ca: Dict = {
     era2026: 'Obres 2026',
     eraComplete: 'Acabada',
     menu: 'Llocs',
-    walks: 'Rutes',
     walkMode: 'Caminar',
     flyMode: 'Volar',
     jump: 'Salta',
@@ -1824,8 +1637,6 @@ const ca: Dict = {
     close: 'Tanca',
     ambientSound: 'So ambiental',
     dragHint: 'Arrossega per mirar al voltant',
-    backAria: 'Lloc anterior',
-    nextAria: 'Següent lloc',
     finishAria: 'Acabar ruta',
     finish: 'Fet ✓',
     watchFilm: 'Veure com a pel·lícula',
@@ -1936,7 +1747,6 @@ const ca: Dict = {
     sharpDesc: 'Resolució completa, 30 fps estables si cal',
     fluidTitle: 'Fluid',
     fluidDesc: 'Fins a 60 fps, més suau quan cal',
-    langLabel: 'Idioma',
     motionLabel: 'Moviment',
     motionSystem: 'Sistema',
     motionSteady: 'Càmera estable',
@@ -1982,7 +1792,6 @@ const ca: Dict = {
 
 const dicts: Record<Lang, Dict> = { de, en, es, ca }
 
-export const dict = (lang: Lang = current): Dict => dicts[lang]
-export const uiText = (lang: Lang = current) => dicts[lang].ui
-export const stationTitle = (index: number, lang: Lang = current) => dicts[lang].stations[index] ?? dicts.de.stations[index]
-export const tr = (german: string, lang: Lang = current) => dicts[lang].labels[german] ?? german
+export const dict = (lang: Lang = getLang()): Dict => dicts[lang]
+export const uiText = (lang: Lang = getLang()) => dicts[lang].ui
+export const tr = (german: string, lang: Lang = getLang()) => dicts[lang].labels[german] ?? german

@@ -12,9 +12,13 @@ const server = await preview({
   plugins: [{
     name: 'missing-assets',
     configurePreviewServer(server) {
-      server.middlewares.use('/atelier/portraits.sgz', (_req, res, next) => {
+      server.middlewares.use('/pack/portraits.sgz', (_req, res, next) => {
         if (failure === 'portraits') return res.writeHead(503).end()
-        if (failure === 'corrupt') return res.writeHead(200).end(gzipSync(Buffer.alloc(8)))
+        if (failure === 'corrupt') {
+          // Valid pack with no filtered sections but an incomplete head study.
+          const invalid = Buffer.concat([Buffer.from([2, 0, 0, 0]), Buffer.from('[]'), Buffer.alloc(8)])
+          return res.writeHead(200).end(gzipSync(invalid))
+        }
         // Let the portal fail while the sculpture workers still wait for portraits.
         if (failure === 'portal' || failure === 'pending') return
         next()

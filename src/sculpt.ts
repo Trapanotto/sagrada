@@ -66,16 +66,26 @@ export class Clay {
       carve,
     )
   }
-  distance(x: number, y: number, z: number, parts = this.parts) {
+  distance(x: number, y: number, z: number, parts = this.parts, samples?: Float64Array) {
     let sum = 1e3
-    for (const { d, k, carve } of parts) {
+    for (let i = 0; i < parts.length; i++) {
+      const { d, k, carve } = parts[i]
       const v = d(x, y, z)
+      if (samples) samples[i] = v
       if (carve) {
-        const h = max(k - Math.abs(sum + v), 0) / k
-        sum = max(sum, -v) + (h * h * k) / 4
+        const overlap = k - abs(sum + v)
+        sum = max(sum, -v)
+        if (overlap > 0) {
+          const h = overlap / k
+          sum += (h * h * k) / 4
+        }
       } else {
-        const h = max(k - Math.abs(sum - v), 0) / k
-        sum = min(sum, v) - (h * h * k) / 4
+        const overlap = k - abs(sum - v)
+        sum = min(sum, v)
+        if (overlap > 0) {
+          const h = overlap / k
+          sum -= (h * h * k) / 4
+        }
       }
     }
     return sum
@@ -100,6 +110,8 @@ export class Clay {
     const lists: (Part[] | undefined)[] = []
     const reach = (block / 2 + 3.5) * cell * sqrt(3)
     const listAt = (i: number, j: number, k: number) => lists[Math.floor(i / block) + bx * (Math.floor(j / block) + by * Math.floor(k / block))]
+    // Reuse the centre distances when selecting nearby parts for a block.
+    const samples = new Float64Array(this.parts.length)
     const grid = new Float32Array(nx * ny * nz)
     const at = (i: number, j: number, k: number) => i + nx * (j + ny * k)
     for (let K = 0; K < nz; K += block)
@@ -108,11 +120,11 @@ export class Clay {
           const x = lo.x + (I + block / 2) * cell,
             y = lo.y + (J + block / 2) * cell,
             z = lo.z + (K + block / 2) * cell
-          const middle = this.distance(x, y, z)
+          const middle = this.distance(x, y, z, this.parts, samples)
           const empty = abs(middle) > 1.2 * reach
           const list = empty
             ? undefined
-            : this.parts.filter(({ d, k, carve }) => d(x, y, z) < (carve ? abs(middle) : max(middle, 0)) + 2 * reach + k)
+            : this.parts.filter(({ k, carve }, i) => samples[i] < (carve ? abs(middle) : max(middle, 0)) + 2 * reach + k)
           lists.push(list)
           near = list ?? this.parts
           for (let k = K; k < min(nz, K + block); k++)
@@ -125,11 +137,18 @@ export class Clay {
       tint: number[] = [],
       uv: number[] = [],
       index: number[] = []
-    const id = new Int32Array(grid.length).fill(-1)
+    // Each quad uses only this slice and the preceding one. Emit faces
+    // before recycling the older slice, in the original z/y/x order.
+    const id = new Int32Array(nx * ny * 2)
+    const slot = (i: number, j: number, k: number) => at(i, j, k & 1)
+    const quad = (a: number, b: number, c: number, d: number, flip: boolean) =>
+      flip ? index.push(a, c, b, a, d, c) : index.push(a, b, c, a, c, d)
     const steps = edges.map(({ a, b }) => [at(a[0], a[1], a[2]), at(b[0], b[1], b[2])])
     const corners = Array.from({ length: 8 }, (_, c) => at(c & 1, (c >> 1) & 1, c >> 2))
     const p = [0, 0, 0]
-    for (let k = 0; k < nz - 1; k++)
+    for (let k = 0; k < nz - 1; k++) {
+      const offset = slot(0, 0, k)
+      id.fill(-1, offset, offset + nx * ny)
       for (let j = 0; j < ny - 1; j++)
         for (let i = 0; i < nx - 1; i++) {
           // Hardly any cell holds a piece of the surface. Pass the others quickly.
@@ -151,7 +170,7 @@ export class Clay {
           const x = lo.x + (i + p[0] / hits) * cell,
             y = lo.y + (j + p[1] / hits) * cell,
             z = lo.z + (k + p[2] / hits) * cell
-          id[here] = pos.length / 3
+          id[slot(i, j, k)] = pos.length / 3
           near = listAt(i, j, k) ?? this.parts
           pos.push(x, y, z)
           const e = cell * 0.5
@@ -164,20 +183,18 @@ export class Clay {
           const s = 0.52 + 0.5 * min(1, max(0, open))
           tint.push(s, s, s * 0.985)
           uv.push(x + z, y)
-        }
-    const quad = (a: number, b: number, c: number, d: number, flip: boolean) =>
-      flip ? index.push(a, c, b, a, d, c) : index.push(a, b, c, a, c, d)
-    for (let k = 1; k < nz - 1; k++)
-      for (let j = 1; j < ny - 1; j++)
-        for (let i = 1; i < nx - 1; i++) {
+          // An edge can change sign only in a crossed cell. All adjacent
+          // vertices needed by these three faces have already been visited.
+          if (i === 0 || j === 0 || k === 0) continue
           const inside = grid[at(i, j, k)] < 0
           if (inside !== grid[at(i + 1, j, k)] < 0)
-            quad(id[at(i, j - 1, k - 1)], id[at(i, j, k - 1)], id[at(i, j, k)], id[at(i, j - 1, k)], !inside)
+            quad(id[slot(i, j - 1, k - 1)], id[slot(i, j, k - 1)], id[slot(i, j, k)], id[slot(i, j - 1, k)], !inside)
           if (inside !== grid[at(i, j + 1, k)] < 0)
-            quad(id[at(i - 1, j, k - 1)], id[at(i - 1, j, k)], id[at(i, j, k)], id[at(i, j, k - 1)], !inside)
+            quad(id[slot(i - 1, j, k - 1)], id[slot(i - 1, j, k)], id[slot(i, j, k)], id[slot(i, j, k - 1)], !inside)
           if (inside !== grid[at(i, j, k + 1)] < 0)
-            quad(id[at(i - 1, j - 1, k)], id[at(i, j - 1, k)], id[at(i, j, k)], id[at(i - 1, j, k)], !inside)
+            quad(id[slot(i - 1, j - 1, k)], id[slot(i, j - 1, k)], id[slot(i, j, k)], id[slot(i - 1, j, k)], !inside)
         }
+    }
     const g = new T.BufferGeometry()
     g.name = name
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))

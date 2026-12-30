@@ -70,8 +70,9 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
   chevet(f, m)
   const shells = new Map<string, ReturnType<typeof bellTower>>()
   const corbel = towerCorbel(30.3)
-  peaks.forEach(([x, H, z], i) => {
-    if (i < 6) return
+  // Each bell tower can take an entire frame on a phone.
+  for (let i = 6; i < peaks.length; i++) {
+    const [x, H, z] = peaks[i]
     // Barnabas stands at the Mallorca end of the Nativity façade.
     f.stage = x < 0 ? 1976 : z === -45 ? 1925 : 1952
     // The inner pair of each front opens onto the bridge between the bells.
@@ -93,7 +94,8 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
     if (corner)
       for (const [y, w] of [[62.6, 2.1], [72.6, 1.7]])
         f.box(m.quarry, [x, y, z + (z > -60 ? -3.75 : 3.75)], [w, 1.1, 4.4])
-  })
+    yield
+  }
   f.stage = 2010
   const finial = sweep(
     new T.LineCurve3(vec(0, 0, 0), vec(0, 11, 0)),
@@ -104,6 +106,7 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
   nave(f, m)
   yield
   works(f, m)
+  yield
   for (let i = 0; i <= 10; i++)
     for (const s of [-1, 1]) {
       f.add(m.palestone, finial, [s * 22.5, 27, -7.5 * i])
@@ -182,8 +185,10 @@ export function* raise(f: Fabric, m: Palette, entrance: Stoneworks, busts: Busts
       if (x) f.box(m.iron, p(x, 2.8, 0.75), [3.2, 5.6, 0.33], a)
       f.add(m.carved, piece<T.BufferGeometry>(x === 0 ? 'nativity' : x < 0 ? 'flight' : 'visitation'), p(x, 13.46, 3.5), [1, 1, 1], a)
     }
+    yield
     cypress(f, m, (x, y, d) => p(x, y + 29.3, d - 1.6))
   }
+  yield
   f.atStage(2010, () => flanks(f, m))
   f.stage = previous
 }

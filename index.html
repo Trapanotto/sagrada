@@ -4,6 +4,30 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>Sagrada Família</title>
+    <script>
+      // Share the destination list with the picker. Only preload the requested view.
+      window.sagradaStops = new Map([[7, 'stadt-2'], [0, 'licht-1'], [2, 'licht-3'], [3, 'licht-4'], [5, 'stadt-3'], [9, 'aufstieg-4']])
+      window.sagradaPhoto = hash => {
+        const trip = /^#rundgang\/(stadt|licht|krypta|aufstieg|gewoelbe|skulptur)\/([1-5])(?:\/|$)/.exec(hash)
+        return trip ? trip[1] + '-' + trip[2] : window.sagradaStops.get(hash ? Number(hash.replace(/^#ort\//, '')) - 1 : 7)
+      }
+      const firstPhoto = window.sagradaPhoto(location.hash)
+      if (firstPhoto) {
+        const link = document.createElement('link')
+        link.rel = 'preload'
+        link.as = 'image'
+        link.fetchPriority = 'high'
+        link.href = './walks/stops/' + firstPhoto + '.webp'
+        document.head.append(link)
+      }
+      // Start the exterior model while the landing page modules are in flight.
+      if ((!location.hash || location.hash === '#ort/8') &&
+          HTMLCanvasElement.prototype.transferControlToOffscreen && window.DecompressionStream) {
+        window.sagradaPreview = fetch('./pack/mini-v2-0.gzbin', { priority: 'low' })
+          .then(response => response.ok ? response.arrayBuffer() : null)
+          .catch(() => null)
+      }
+    </script>
     <link rel="manifest" href="./app.webmanifest" />
     <meta name="theme-color" content="#191610" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
@@ -551,7 +575,7 @@
       <h2>Sagrada <em>Família</em></h2>
       <div id="intro" hidden></div>
       <div id="quick-view">
-        <img id="quick-photo" src="./walks/stops/stadt-2.webp" alt="" fetchpriority="high">
+        <img id="quick-photo" alt="" fetchpriority="high">
         <canvas id="mini" tabindex="0" role="img" aria-describedby="mini-hint"></canvas>
         <div id="mini-tools">
           <span id="mini-hint"></span>

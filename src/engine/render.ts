@@ -31,12 +31,13 @@ import type { Palette } from '../atelier'
 import { program, framebuffer, geometryStore, stride, textures, type Lens } from './device'
 import architecture from './architecture.vert?raw'
 import shadowCode from './shadow.frag?raw'
-import { horizon } from '../horizon'
+import { buildNow } from '../build'
+import { buildHorizon } from '../horizon'
 import { shopfronts } from '../shopfronts'
 import { streetTrees } from '../streetTrees'
-import { streetDetail } from '../streetDetail'
+import { buildStreetDetail } from '../streetDetail'
 import { parkedVehicles } from '../parkedVehicles'
-import { streetFurniture } from '../streetFurniture'
+import { buildStreetFurniture } from '../streetFurniture'
 import { surface } from '../card'
 import { lanterns } from '../precinct'
 import shops from './shops.glsl?raw'
@@ -280,6 +281,22 @@ function projection(dir: Vector3, cascade: Cascade, porch: number, focus: Vector
   camera.updateMatrixWorld()
   return new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
 }
+// Preserve registration order: parking and furniture depend on earlier footprints.
+export function* buildEnvironment(ground: Ground | undefined, m: Palette) {
+  const landscape = yield* buildHorizon(ground, m.street)
+  if (!ground) return { landscape, layers: [] }
+  yield
+  const shops = shopfronts(ground, m)
+  const trees = streetTrees(ground, m)
+  yield
+  const detail = yield* buildStreetDetail(ground, m)
+  const cars = parkedVehicles(ground)
+  const grass = quality.turf ? [turf(quality.turf)] : []
+  yield
+  const furniture = yield* buildStreetFurniture(ground)
+  return { landscape, layers: [shops, trees, detail, cars, ...grass, furniture] }
+}
+
 export function engine(
   canvas: HTMLCanvasElement,
   scene: Scene,
@@ -288,6 +305,7 @@ export function engine(
   field: Field,
   ground?: Ground,
   prepared = preparePrograms(canvas),
+  { landscape, layers } = buildNow(buildEnvironment(ground, m)),
 ) {
   const { gl, programs } = prepared
   // Many phones can draw into half floats only, which is all that is needed.
@@ -330,17 +348,7 @@ export function engine(
   const keys = consoleAction()
   const subterranean = lowerWorld()
   store.ride([...lifts.parts, ...keys.parts, ...subterranean.moving])
-  const cells = [...(scene.children as InstancedMesh[]), ...lifts.parts, ...keys.parts, ...horizon(ground, m.street)]
-  const layers = ground
-    ? [
-        shopfronts(ground, m),
-        streetTrees(ground, m),
-        streetDetail(ground, m),
-        parkedVehicles(ground),
-        ...(quality.turf ? [turf(quality.turf)] : []),
-        streetFurniture(ground),
-      ]
-    : []
+  const cells = [...(scene.children as InstancedMesh[]), ...lifts.parts, ...keys.parts, ...landscape]
   const heads = layers.flatMap((l) => ('lamps' in l ? [l.lamps] : []))
   const beacons = layers.flatMap((l) => ('beacons' in l ? [l.beacons as Float32Array] : []))[0]
   const beaconList = beacons && gl.createVertexArray()

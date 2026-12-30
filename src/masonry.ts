@@ -92,7 +92,17 @@ export class Masonry {
     const mark = (v: number) => Math.round(v * 500) + 1048576
     for (let i = 0; i < spot.length; i++)
       spot[i] = spots.of(columns.of(mark(xyz[3 * i]) + 2097152 * mark(xyz[3 * i + 1])) * 2097152 + mark(xyz[3 * i + 2]))
-    const around: number[][] = Array.from({ length: spots.count }, () => [])
+    // Store incident faces contiguously instead of allocating a list per spot.
+    // Prefix sums give the ends. Filling backwards leaves the starts and
+    // preserves the exact addition order used to smooth the normals.
+    const offsets = new Uint32Array(spots.count + 1)
+    for (let i = 0; i < index.length; i++) offsets[spot[index[i]]]++
+    for (let i = 1; i < offsets.length; i++) offsets[i] += offsets[i - 1]
+    const around = new Uint32Array(index.length)
+    for (let t = index.length - 3; t >= 0; t -= 3)
+      for (let j = 2; j >= 0; j--) around[--offsets[spot[index[t + j]]]] = t
+    const lengths = new Float64Array(index.length / 3)
+    let corners = 0
     for (let t = 0; t < index.length; t += 3) {
       const [a, b, c] = [3 * index[t], 3 * index[t + 1], 3 * index[t + 2]]
       const ux = xyz[b] - xyz[a],
@@ -104,28 +114,32 @@ export class Masonry {
       faces[t] = uy * vz - uz * vy
       faces[t + 1] = uz * vx - ux * vz
       faces[t + 2] = ux * vy - uy * vx
-      for (let j = 0; j < 3; j++) {
-        around[spot[index[t + j]]].push(t)
-      }
+      lengths[t / 3] = Math.hypot(faces[t], faces[t + 1], faces[t + 2])
+      if (lengths[t / 3] >= 1e-9) corners += 3
     }
     const limit = Math.cos((crease * Math.PI) / 180)
-    const p: number[] = [],
-      n: number[] = [],
-      uv: number[] = [],
-      rgb: number[] = [],
-      out: number[] = []
-    const known = numbering(spot.length)
+    // Sharp edges can split a point into at most one vertex per corner.
+    // Keep only the source point and normal until the exact count is known.
+    const source = new Uint32Array(corners)
+    const normals = new Float32Array(3 * corners)
+    const out = new Uint32Array(corners)
+    let cursor = 0
+    // Position IDs now live in spot. Reuse their table for split vertices.
+    const known = spots
+    known.clear()
     const facing = (v: number) => Math.round(v * 60) + 64
     for (let t = 0; t < index.length; t += 3) {
-      const length = Math.hypot(faces[t], faces[t + 1], faces[t + 2])
-      if (length < 1e-9) continue
+      const length = lengths[t / 3]
+      if (!(length >= 1e-9)) continue
       for (let j = 0; j < 3; j++) {
         const i = index[t + j]
         let x = 0,
           y = 0,
           z = 0
-        for (const s of around[spot[i]]) {
-          const l = Math.hypot(faces[s], faces[s + 1], faces[s + 2])
+        const position = spot[i]
+        for (let h = offsets[position]; h < offsets[position + 1]; h++) {
+          const s = around[h]
+          const l = lengths[s / 3]
           const dot = faces[t] * faces[s] + faces[t + 1] * faces[s + 1] + faces[t + 2] * faces[s + 2]
           if (l < 1e-9 || dot < limit * l * length) continue
           x += faces[s]
@@ -133,22 +147,33 @@ export class Masonry {
           z += faces[s + 2]
         }
         const l = Math.hypot(x, y, z) || 1
+        const next = known.count
         const v = known.of(facing(x / l) + 128 * (facing(y / l) + 128 * (facing(z / l) + 128 * i)))
-        if (v === p.length / 3) {
-          p.push(xyz[3 * i], xyz[3 * i + 1], xyz[3 * i + 2])
-          n.push(x / l, y / l, z / l)
-          uv.push(this.uv[2 * i], this.uv[2 * i + 1])
-          rgb.push(this.rgb[3 * i], this.rgb[3 * i + 1], this.rgb[3 * i + 2])
+        if (v === next) {
+          source[v] = i
+          normals[3 * v] = x / l
+          normals[3 * v + 1] = y / l
+          normals[3 * v + 2] = z / l
         }
-        out.push(v)
+        out[cursor++] = v
       }
     }
+    const count = known.count
+    const p = new T.BufferAttribute(new Float32Array(3 * count), 3)
+    const uv = new T.BufferAttribute(new Float32Array(2 * count), 2)
+    const rgb = new T.BufferAttribute(new Float32Array(3 * count), 3)
+    for (let v = 0; v < count; v++) {
+      const i = source[v]
+      p.setXYZ(v, xyz[3 * i], xyz[3 * i + 1], xyz[3 * i + 2])
+      uv.setXY(v, this.uv[2 * i], this.uv[2 * i + 1])
+      rgb.setXYZ(v, this.rgb[3 * i], this.rgb[3 * i + 1], this.rgb[3 * i + 2])
+    }
     g.name = name
-    g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
-    g.setAttribute('normal', new T.Float32BufferAttribute(n, 3))
-    g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-    g.setAttribute('color', new T.Float32BufferAttribute(rgb, 3))
-    g.setIndex(out)
+    g.setAttribute('position', p)
+    g.setAttribute('normal', new T.BufferAttribute(count === corners ? normals : normals.slice(0, count * 3), 3))
+    g.setAttribute('uv', uv)
+    g.setAttribute('color', rgb)
+    g.setIndex(new T.BufferAttribute(count <= 65535 ? new Uint16Array(out) : out, 1))
     return g
   }
 }

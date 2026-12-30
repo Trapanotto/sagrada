@@ -41,8 +41,8 @@ export function depot(meter: Meter) {
     prime() {
       textures = this.previews()
       textures.catch(() => {})
-      for (const path of ['../atelier/portraits.sgz', 'portal-preview.sgz', 'familia-preview.sgz', '../atelier/indirect.sgz', 'sky-preview.sgz']) {
-        const pending = this.file(path, !path.startsWith('../atelier/'))
+      for (const path of ['portraits.sgz', 'portal-preview.sgz', 'familia-preview.sgz', 'indirect.sgz', 'sky-preview.sgz']) {
+        const pending = this.file(path, path !== 'indirect.sgz')
         pending.catch(() => {})
         early.set(path, pending)
       }

@@ -8,7 +8,7 @@ import {
   BufferAttribute,
   type Vector3,
 } from 'three'
-import { simplify, type Mesh, type Step } from './simplify'
+import { materialMarks, simplify, type Mesh, type Step } from './simplify'
 
 /** A coarser version of a shape, used while its reference size stays below `limit` pixels. */
 export type Level = { shape: BufferGeometry; limit: number }
@@ -28,10 +28,16 @@ const cache = new WeakMap<BufferGeometry, Shape>()
 /** Whether coarser versions of this shape are finished or were never wanted. */
 export const settledShape = (shape: BufferGeometry) => cache.has(shape)
 
-/** Values as plain floats, whatever the shape stores them in. */
-function plain(a: BufferAttribute | undefined, size: number) {
+type Destination = 'local' | 'worker'
+type Describe = (destination: Destination) => Mesh
+
+/** Local simplification only reads the source. Transferring it would detach the renderer’s buffers. */
+function plain(a: BufferAttribute | undefined, size: number, destination: Destination) {
   if (!a) return
-  if (a.array instanceof Float32Array && a.itemSize === size) return a.array.slice(0, a.count * size)
+  if (a.array instanceof Float32Array && a.itemSize === size) {
+    if (destination === 'local' && a.array.length === a.count * size) return a.array
+    return a.array.slice(0, a.count * size)
+  }
   const out = new Float32Array(a.count * size)
   for (let i = 0; i < a.count; i++) for (let k = 0; k < size; k++) out[i * size + k] = a.getComponent(i, k)
   return out
@@ -53,7 +59,7 @@ function shift(shape: BufferGeometry, fresh: BufferGeometry) {
 
 /** Hands a shape to another thread. Its answer arrives between two frames. */
 export type Helper = {
-  (describe: () => Mesh, done: (steps: Step[]) => void): void
+  (describe: Describe, done: (steps: Step[]) => void): void
   /** Resolves once nothing is waiting any more. */
   idle(): Promise<void>
 }
@@ -113,12 +119,17 @@ export function levelsOf(shape: BufferGeometry, helper?: Helper): Shape {
   if (!shape.boundingSphere) shape.computeBoundingSphere()
   const { attributes: at, index } = shape
   const { min } = shape.boundingBox!
-  const describe = (): Mesh => ({
-    position: plain(at.position as BufferAttribute, 3)!,
-    normal: plain(at.normal as BufferAttribute, 3),
-    color: plain(at.color as BufferAttribute, 3),
-    uv: plain(at.uv as BufferAttribute, 2),
-    index: index ? new Uint32Array(index.array) : undefined,
+  const describe: Describe = (destination) => ({
+    position: plain(at.position as BufferAttribute, 3, destination)!,
+    normal: plain(at.normal as BufferAttribute, 3, destination),
+    color: plain(at.color as BufferAttribute, 3, destination),
+    marks: at.normal && at.uv ? materialMarks(at.uv) : undefined,
+    // Keep compact indices compact. Workers need a transferable copy,
+    // while the local fallback can read directly from the source.
+    index: !index ? undefined
+      : index.array instanceof Uint16Array || index.array instanceof Uint32Array
+        ? destination === 'local' ? index.array : index.array.slice()
+        : new Uint32Array(index.array),
     radius: shape.boundingSphere!.radius,
     low: [min.x, min.y, min.z],
   })
@@ -132,7 +143,7 @@ export function levelsOf(shape: BufferGeometry, helper?: Helper): Shape {
     }
   }
   if (helper) helper(describe, finish)
-  else finish(simplify(describe()))
+  else finish(simplify(describe('local')))
   return result
 }
 
@@ -149,48 +160,104 @@ export const ahead = (shape: BufferGeometry) => void levelsOf(shape, (staff ??= 
 function recruit(): Helper | undefined {
   if (typeof Worker === 'undefined') return
   const cores = navigator.hardwareConcurrency || 2
-  const count = workerPlan(cores, light).simplify
-  type Job = { describe: () => Mesh; done: (steps: Step[]) => void }
+  let count = workerPlan(cores, light).simplify
+  type Job = { describe: Describe; done: (steps: Step[]) => void }
   const waiting: (() => void)[] = []
   const queue: Job[] = []
-  const running = new Map<number, Job>()
-  let next = 0
+  const running = new Map<Worker, Job>()
   const idle: Worker[] = []
-  let started = 0
-  function hand() {
+  let next = 0
+  let local = false
+  function settle() {
+    if (running.size || queue.length || local) return
+    for (const w of idle.splice(0)) w.terminate()
+    for (const done of waiting.splice(0)) done()
+  }
+  // Under memory pressure even an available Worker API may refuse new
+  // threads. Keep healthy ones, or yield between batches on the main thread.
+  function batch() {
+    const until = performance.now() + 8
     while (queue.length) {
-      const worker = idle.pop() ?? (started < count ? start() : undefined)
-      if (!worker) return
       const job = queue.shift()!
-      const id = next++
-      running.set(id, job)
-      // Copy the shape only now, or hundreds of copies would fill the memory.
-      const m = job.describe()
-      const parts = [m.position, m.normal, m.color, m.uv, m.index].flatMap((a) => (a ? [a.buffer as ArrayBuffer] : []))
-      worker.postMessage({ id, mesh: m }, parts)
+      let steps: Step[] = []
+      try {
+        steps = simplify(job.describe('local'))
+      } catch {
+        // The full-resolution shape remains drawable without distance levels.
+      }
+      job.done(steps)
+      if (steps.length) tell()
+      if (performance.now() >= until) break
     }
+    local = false
+    hand()
+  }
+  function failed(event: Event) {
+    event.preventDefault()
+    retire(event.currentTarget as Worker)
+    hand()
+  }
+  function retire(worker: Worker) {
+    worker.onmessage = null
+    worker.removeEventListener('error', failed)
+    worker.removeEventListener('messageerror', failed)
+    worker.terminate()
+    const job = running.get(worker)
+    if (job) {
+      running.delete(worker)
+      queue.unshift(job) // describe() recreates any detached transfer buffers.
+    } else {
+      const i = idle.indexOf(worker)
+      if (i >= 0) idle.splice(i, 1)
+    }
+    count = running.size + idle.length
+  }
+  function hand() {
+    while (queue.length && !local) {
+      const worker = idle.pop() ?? (running.size < count ? start() : undefined)
+      if (!worker) {
+        if (!running.size) {
+          local = true
+          setTimeout(batch, 0)
+        }
+        return
+      }
+      const job = queue.shift()!
+      running.set(worker, job)
+      try {
+        // Copy the shape only now, or hundreds of copies would fill the memory.
+        const m = job.describe('worker')
+        const parts = [m.position, m.normal, m.color, m.marks, m.index].flatMap((a) => (a ? [a.buffer as ArrayBuffer] : []))
+        worker.postMessage({ id: next++, mesh: m }, parts)
+      } catch {
+        retire(worker)
+      }
+    }
+    settle()
   }
   function start() {
-    started++
-    const worker = new Simplifier({ name: 'simplify' })
-    worker.onmessage = ({ data }: MessageEvent<{ id: number; steps: Step[] }>) => {
-      running.get(data.id)?.done(data.steps)
-      running.delete(data.id)
+    let worker: Worker
+    try {
+      worker = new Simplifier({ name: 'simplify' })
+    } catch {
+      count = running.size
+      return
+    }
+    worker.addEventListener('error', failed)
+    worker.addEventListener('messageerror', failed)
+    worker.onmessage = ({ data }: MessageEvent<{ steps: Step[] }>) => {
+      running.get(worker)?.done(data.steps)
+      running.delete(worker)
       idle.push(worker)
       if (data.steps.length) tell()
       hand()
-      if (!running.size) {
-        for (const done of waiting.splice(0)) done()
-        for (const w of idle.splice(0)) w.terminate()
-        started = 0
-      }
     }
     return worker
   }
-  const helper = (describe: () => Mesh, done: (steps: Step[]) => void) => {
+  const helper = (describe: Describe, done: (steps: Step[]) => void) => {
     queue.push({ describe, done })
     hand()
   }
-  const rest = () => new Promise<void>((done) => (running.size ? waiting.push(done) : done()))
+  const rest = () => new Promise<void>((done) => (running.size || queue.length || local ? waiting.push(done) : done()))
   return Object.assign(helper, { idle: rest })
 }

@@ -924,12 +924,23 @@ function offices(id: number) {
   return g.mesh('Oficines ' + id)
 }
 
-export function city(f: Fabric, material: T.Material) {
+// A block is independent, so the loader can let the browser handle input
+// between blocks without changing the order of the seeded layout.
+function* series(count: number, build: (id: number) => T.BufferGeometry) {
+  const shapes: T.BufferGeometry[] = []
+  for (let i = 0; i < count; i++) {
+    shapes.push(build(i))
+    yield
+  }
+  return shapes
+}
+
+export function* city(f: Fabric, material: T.Material) {
   const rng = seed(711858)
-  const blocks = Array.from({ length: 18 }, (_, k) => residential(k))
-  const crossings = [0, 1, 2].map(diagonal)
-  const parks = [0, 1, 2, 3, 4, 5, 6].map(publicSpace)
-  const tall = [0, 1, 2].map(offices)
+  const blocks = yield* series(18, residential)
+  const crossings = yield* series(3, diagonal)
+  const parks = yield* series(7, publicSpace)
+  const tall = yield* series(3, offices)
   const landmarks = new Map([
     ['-2/2', parks[1]],
     ['1/3', parks[0]],
