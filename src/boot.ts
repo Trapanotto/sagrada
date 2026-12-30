@@ -1,12 +1,13 @@
+import type { QuickVisit } from './quickWalk'
 import { compactModel, quickStart } from './startMode'
 import { choices, curtain, files, interrupt, lifetime, ui } from './landing'
 
-async function start() {
+async function start(walk?: QuickVisit) {
   await choices.firstFrame
   const renderer = import('./entry')
   files.prime()
   const { open } = await renderer
-  if (!lifetime.signal.aborted) await open()
+  if (!lifetime.signal.aborted) await open(walk)
 }
 
 function launch() {
@@ -38,9 +39,22 @@ if (compactModel) compact()
 else if (quickStart) {
   import('./quickWalk')
     .then(async ({ quickWalk }) => {
-      if (!(await quickWalk(choices.firstFrame, choices.saving))) return launch()
+      const walk = await quickWalk(choices.firstFrame, choices.saving)
+      if (!walk) return launch()
       choices.stop()
-      curtain.hidden = true
+      // Preserve the normal input gate until the detailed camera is ready.
+      curtain.inert = true
+      curtain.style.display = 'none'
+      walk.prepare(() => {
+        const failed = () => walk.failed()
+        lifetime.signal.addEventListener('abort', failed, { once: true })
+        void start(walk)
+          .catch((error) => {
+            console.warn(error)
+            lifetime.abort()
+          })
+          .finally(() => lifetime.signal.removeEventListener('abort', failed))
+      })
     })
     .catch((error) => {
       console.warn(error)

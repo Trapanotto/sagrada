@@ -45,7 +45,7 @@ import { dict, getLang, onLangChange, setLang, stationTitle, tr, uiText, type La
 import { canvas, choices, curtain, files, lifetime, lighting, linkGallery, loading, ui } from './landing'
 
 document.documentElement.classList.toggle('touch', touch)
-export async function open() {
+export async function open(quick?: import('./quickWalk').QuickVisit) {
   const camera = new T.PerspectiveCamera(72, 1, 0.09, 1100)
   camera.rotation.order = 'YXZ'
   // The graphics driver compiles while the scans load and the building goes up.
@@ -847,7 +847,7 @@ export async function open() {
       tipTimer = window.setTimeout(() => (tip.hidden = true), 7300)
     }
     canvas.focus()
-    if (!touch && !film.active && !organSeat.organ?.seated) look.grab()
+    if (!curtain.inert && !touch && !film.active && !organSeat.organ?.seated) look.grab()
   }
   start.onclick = arrive
   let lensAspect = 0, verticalFov = 0, horizontalFov = 0
@@ -2043,10 +2043,53 @@ export async function open() {
   }
   // A phone should not have to draw every distant ornament in full, even for a moment.
   if (light) await pipeline.simplified
-  // Submit just one picture while the initial GPU fence is pending.
-  drawFrame(performance.now())
-  // The first picture of a new visit takes longest. Keep the curtain down until it is there.
-  await pipeline.settled()
+  // Use the most recent pose, not the one at the start of the download.
+  // The camera can move again while the GPU is rendering its first frame.
+  const progressive = !!quick
+  let destination = ''
+  if (quick) {
+    for (;;) {
+      const pose = await quick.pause(lifetime.signal)
+      const { room, x, z, yaw, pitch } = pose
+      let heading = Math.PI / 2 - yaw
+      if (room === 'tower') {
+        visit(13)
+        // The model bridge is longer than the clear space between the stairs and lift.
+        p.set(26.15 + x, bridge + 1.67, -60 + z * 0.52)
+        setFlight(false)
+        heading = -yaw
+        destination = '#ort/14'
+      } else if (room === 'crypt') {
+        const safe = lowerLanding(-x, -87 - z, -10)
+        destination = safe ? '#ug/10/' + safe[0].toFixed(2) + '/' + safe[1].toFixed(2) : '#krypta'
+        if (!fromBelow(destination)) {
+          destination = '#krypta'
+          fromBelow(destination)
+        }
+        heading = Math.PI - yaw
+      } else {
+        destination = '#karte/' + (34 + z).toFixed(2) + '/' + (-60 - x).toFixed(2)
+        if (!fromMap(destination)) {
+          visit(room === 'plaza' ? 7 : 2)
+          destination = '#ort/' + (index + 1)
+        } else if (room === 'nave') markLocation(p.x > 28 ? 'Schwelle' : 'Querschiff')
+      }
+      takeControl()
+      automaticStation = undefined
+      camera.rotation.set(pitch, heading, 0, 'YXZ')
+      camera.fov = Math.min(89, 360 / Math.PI * Math.atan(1 / Math.min(1.43, Math.max(.76, camera.aspect * 1.1))))
+      camera.updateProjectionMatrix()
+      pipeline.cut()
+      dirty = true
+      last = performance.now() - 40
+      drawFrame(performance.now())
+      await pipeline.settled(lifetime.signal)
+      if (lifetime.signal.aborted || quick.unchanged(pose.revision)) break
+    }
+  } else {
+    drawFrame(performance.now())
+    await pipeline.settled()
+  }
   if (lifetime.signal.aborted) {
     close()
     return
@@ -2175,7 +2218,19 @@ export async function open() {
   onLangChange(applyLang)
   applyLang(getLang())
   start.hidden = ui('#welcome').hidden = ui('#intro').hidden = ui('#start-lang').hidden = false
-  if (document.activeElement === document.body) start.focus()
+  if (quick) {
+    const url = new URL(location.href)
+    url.searchParams.delete('schnell')
+    url.searchParams.set('qualitaet', tier)
+    url.hash = destination
+    try { history.replaceState(history.state, '', url) } catch {}
+    arrive()
+    curtain.inert = false
+    curtain.style.removeProperty('display')
+    quick.finish()
+    quick = undefined
+    performance.mark('detail-ready')
+  } else if (document.activeElement === document.body) start.focus()
   if (location.hash === '#stadtkarte' || location.hash === '#untergrund') panel('atlas')
   // Behind the start screen there is time to fetch what stands behind the visitor.
   const surroundings = (async () => {
@@ -2200,11 +2255,17 @@ export async function open() {
       const stopped = () => lifetime.signal.aborted
       let previous: boolean | undefined
       let carving: Promise<void> | undefined
-      let scans = Promise.resolve()
+      // Limit simultaneous uploads while the quick renderer is being retired.
+      let scans = progressive ? new Promise<void>(resolve => setTimeout(resolve, 400)) : Promise.resolve()
+      const schedule = (job: () => Promise<void>) => {
+        const task = (progressive ? scans.then(job) : job()).catch(console.warn)
+        if (progressive) scans = task
+        return task
+      }
       updateArea = () => {
         if (stopped()) return
         if (!carving && !inside() && Math.hypot(p.x - 34, p.y - 12, p.z + 60) < 46) {
-          carving = fullEntrance().then(() => pipeline.upgrade(true)).catch(console.warn)
+          carving = schedule(async () => { await fullEntrance(); await pipeline.upgrade(true) })
         }
         if (previous === inside()) return
         previous = inside()
@@ -2215,7 +2276,7 @@ export async function open() {
         }, inside, stopped)).catch(console.warn)
       }
       updateArea()
-      await Promise.all([scans, carving, fullSky().then(() => pipeline.upgrade(false)).catch(console.warn)])
+      await Promise.all([scans, carving, schedule(async () => { await fullSky(); await pipeline.upgrade(false) })])
     })
     .catch(console.warn)
     .finally(() => {

@@ -78,7 +78,9 @@ function measure(): Tier {
   const limit = fresh ? tiers.indexOf(limitTier) - 1 : Infinity
   return tiers[Math.max(0, Math.min(tiers.indexOf(best), limit))]
 }
-export const selectedTier = known(wish) ?? chosen()
+// The lightweight view is still using the GPU during progressive startup.
+const upgrading = typeof document !== 'undefined' && !!document.getElementById('quick-walk')
+export const selectedTier = known(wish) ?? (upgrading ? 'leicht' : chosen())
 export const tier: Tier = selectedTier ?? measure()
 /** This setting has turned out to be too much. The next visit begins one lower. */
 export function overstrained() {
@@ -95,7 +97,10 @@ export function renderSize(tier: Tier, touch: boolean, width: number, height: nu
   const display = tier === 'leicht' ? (touch ? 1700000 : 2100000)
     : tier === 'mittel' ? (touch ? 2600000 : 3200000) : 8300000
   const area = Math.max(1, width * height)
-  const ratio = Math.min(dpr, Math.sqrt(display / area))
+  // The two WebGL surfaces coexist through the fade. Bound the full history
+  // as well as the scene on high-DPI phones, without changing photo exports.
+  const pixels = upgrading && tier === 'leicht' ? Math.min(display, touch ? 1000000 : 1400000) : display
+  const ratio = Math.min(dpr, Math.sqrt(pixels / area))
   return { ratio, native: Math.min(1, Math.sqrt(scene / area) / ratio) }
 }
 
@@ -103,6 +108,7 @@ export function renderSize(tier: Tier, touch: boolean, width: number, height: nu
  * and browser room on small CPUs and avoid counting all phone cores as fast. */
 export function workerPlan(cores: number, light: boolean) {
   if (light) {
+    if (upgrading) cores = Math.min(cores, 4)
     const total = Math.max(2, Math.min(6, cores - 1))
     const simplify = Math.max(1, Math.floor(total / 3))
     return { carve: total - simplify, simplify }

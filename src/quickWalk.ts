@@ -77,6 +77,8 @@ type Room = (typeof rooms)[number]
 const directions = ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n))
 export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean) {
+  const events = new AbortController()
+  const opts = { signal: events.signal }
   const root = document.createElement('section')
   root.id = 'quick-walk'
   const t = labels[getLang()]
@@ -238,7 +240,8 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
     canvas.focus()
   }
   let sequence = 0
-  root.querySelector<HTMLButtonElement>('.detail')!.onclick = () => {
+  const detail = root.querySelector<HTMLButtonElement>('.detail')!
+  function fallback() {
     const hash =
       room === 'tower'
         ? 'ort/14'
@@ -255,10 +258,10 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
     keys.add(e.code)
     wake()
   }
-  window.addEventListener('keyup', (e) => keys.delete(e.code))
-  window.addEventListener('blur', reset)
-  window.addEventListener('resize', wake)
-  document.addEventListener('visibilitychange', reset)
+  window.addEventListener('keyup', (e) => keys.delete(e.code), opts)
+  window.addEventListener('blur', reset, opts)
+  window.addEventListener('resize', wake, opts)
+  document.addEventListener('visibilitychange', reset, opts)
   root.querySelectorAll<HTMLButtonElement>('.pad button').forEach((button, i) => {
     button.onpointerdown = (e) => {
       button.setPointerCapture(e.pointerId)
@@ -293,7 +296,7 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
     py = e.clientY
     wake()
   }
-  canvas.addEventListener('webglcontextlost', () => location.replace('?modell=1&lang=' + getLang()))
+  canvas.addEventListener('webglcontextlost', () => location.replace('?modell=1&lang=' + getLang()), opts)
   document.body.append(root)
   draw()
   canvas.focus()
@@ -307,5 +310,114 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
           .catch(() => {})
       }),
     )
-  return true
+  // Do not replace the controls beneath a finger, a held key or an open picker.
+  let revision = 0,
+    lastInput = performance.now()
+  const pointers = new Set<number>()
+  function changed() {
+    revision++
+    lastInput = performance.now()
+  }
+  root.addEventListener(
+    'pointerdown',
+    (e) => {
+      pointers.add(e.pointerId)
+      changed()
+    },
+    opts,
+  )
+  for (const type of ['pointerup', 'pointercancel'] as const)
+    window.addEventListener(
+      type,
+      (e) => {
+        if (pointers.delete(e.pointerId)) changed()
+      },
+      opts,
+    )
+  window.addEventListener(
+    'blur',
+    () => {
+      pointers.clear()
+      changed()
+    },
+    opts,
+  )
+  for (const type of ['keydown', 'keyup', 'change', 'focusin']) root.addEventListener(type, changed, opts)
+  window.addEventListener('resize', changed, opts)
+  function idle() {
+    return (
+      !document.hidden &&
+      !target &&
+      !keys.size &&
+      !held.size &&
+      !pointers.size &&
+      document.activeElement !== select &&
+      performance.now() - lastInput > 420
+    )
+  }
+  let observer: MutationObserver | undefined
+  return {
+    prepare(begin: () => void) {
+      let started = false
+      const launch = () => {
+        if (started || events.signal.aborted) return
+        if (document.hidden) {
+          document.addEventListener('visibilitychange', launch, { ...opts, once: true })
+          return
+        }
+        started = true
+        if (document.activeElement === detail) canvas.focus()
+        detail.disabled = true
+        root.dataset.detail = 'loading'
+        const update = () => {
+          detail.textContent = t[4] + ' · ' + document.getElementById('percent')!.textContent
+        }
+        observer = new MutationObserver(update)
+        observer.observe(document.getElementById('percent')!, { childList: true })
+        update()
+        begin()
+      }
+      detail.onclick = launch
+      if (!saving()) setTimeout(launch, 1400)
+    },
+    failed() {
+      observer?.disconnect()
+      root.dataset.detail = 'failed'
+      detail.textContent = t[4] + ' ↗'
+      detail.disabled = false
+      detail.onclick = fallback
+      note.textContent = {
+        de: 'Vollansicht nicht verfügbar · Erneut versuchen ↗',
+        en: 'Full view unavailable · Retry ↗',
+        es: 'Vista completa no disponible · Reintentar ↗',
+        ca: 'Vista completa no disponible · Torna-ho a provar ↗',
+      }[getLang()]
+    },
+    async pause(signal: AbortSignal) {
+      while (!idle()) {
+        signal.throwIfAborted()
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      signal.throwIfAborted()
+      return { x, z, yaw, pitch, room, revision }
+    },
+    unchanged(version: number) {
+      return idle() && revision === version
+    },
+    finish() {
+      observer?.disconnect()
+      events.abort()
+      cancelAnimationFrame(request)
+      root.inert = true
+      const remove = () => {
+        root.remove()
+        canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()
+      }
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return remove()
+      root
+        .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, fill: 'forwards' })
+        .finished.then(remove, remove)
+    },
+  }
 }
+export type QuickVisit = Exclude<Awaited<ReturnType<typeof quickWalk>>, false>

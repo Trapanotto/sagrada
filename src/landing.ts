@@ -44,6 +44,10 @@ onLangChange(labelCurtain)
 ui('#first-place').addEventListener('change', () => linkGallery(ui<HTMLAnchorElement>('#gallery-link')))
 
 function interrupt(message: LoadMessage) {
+  if (curtain.inert) {
+    lifetime.abort()
+    return
+  }
   loadMessage = message
   labelCurtain()
   choices.stop()
@@ -88,7 +92,7 @@ canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault()
   interrupt('restoring')
 })
-canvas.addEventListener('webglcontextrestored', () => location.reload())
+canvas.addEventListener('webglcontextrestored', () => { if (!curtain.inert) location.reload() })
 
 export { canvas, choices, curtain, interrupt, lifetime, lighting, linkGallery, loading, ui }
 

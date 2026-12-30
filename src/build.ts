@@ -9,13 +9,14 @@ export function buildNow<T>(parts: Generator<void, T>): T {
 export async function buildInSlices<T>(parts: Generator<void, T>, signal: AbortSignal): Promise<T> {
   signal.throwIfAborted()
   const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler
-  let deadline = performance.now() + 24
+  const budget = typeof document !== 'undefined' && document.getElementById('quick-walk') ? 6 : 24
+  let deadline = performance.now() + budget
   for (;;) {
     const result = parts.next()
     if (result.done) return result.value
     if (performance.now() < deadline) continue
     await (scheduler?.yield?.() ?? new Promise<void>(resolve => setTimeout(resolve, 0)))
     signal.throwIfAborted()
-    deadline = performance.now() + 24
+    deadline = performance.now() + budget
   }
 }

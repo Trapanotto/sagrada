@@ -26,6 +26,16 @@ try {
     )
     await page.setCacheEnabled(false)
     await page.emulateNetworkConditions({ download: 500000, upload: 125000, latency: 100 })
+    // Delay the large renderer. All four lightweight areas must remain usable.
+    let release,
+      fail = false
+    const renderer = /\/entry-[^/]+\.js$/
+    await page.setRequestInterception(true)
+    page.on('request', (req) => {
+      if (fail && renderer.test(req.url())) void req.abort()
+      else if (!release && renderer.test(req.url())) release = () => (fail ? req.abort() : req.continue())
+      else void req.continue()
+    })
     await page.goto(url, { waitUntil: 'domcontentloaded' })
     const room = (name) =>
       page.waitForSelector('#quick-walk[data-room="' + name + '"]', { visible: true, timeout: 30000 })
@@ -39,6 +49,7 @@ try {
       return { time: Math.round(time), bytes, pixels: canvas.width * canvas.height }
     })
     console.log(mobile ? 'Phone' : '8 threads', metrics)
+    assert.ok(!requests.some((r) => renderer.test(r)), 'The quick frame precedes the full renderer')
     assert.ok(metrics.pixels > 0 && metrics.pixels < 925000)
     assert.ok(metrics.bytes < 350000)
     const parts = () =>
@@ -61,17 +72,50 @@ try {
       await room(name)
     }
     assert.deepEqual(parts(), ['plaza', 'facade', 'nave', 'tower', 'crypt'])
-    assert.ok(!requests.some((r) => /\/(entry-|three-|scene-|shaders-|textures.pack|.*\.sgz)/.test(r)))
-    if (!process.env.PAGE_URL) {
-      await page.reload({ waitUntil: 'domcontentloaded' })
-      await room('plaza')
-      assert.equal(parts().filter((name) => name === 'plaza').length, 1)
+    assert.ok(release, 'Detail should start automatically while walking')
+    assert.equal(requests.filter((r) => renderer.test(r)).length, 1)
+    await page.select('#quick-walk select', 'nave')
+    await room('nave')
+    if (mobile) {
+      await page.evaluate(() => {
+        window.sameVisit = true
+      })
+      await release()
+      await page.waitForFunction(() => performance.getEntriesByName('detail-ready').length === 1, {
+        timeout: process.env.CI ? 240000 : 120000,
+      })
+      await page.waitForSelector('#quick-walk', { hidden: true })
+      assert.match(page.url(), /#karte\/22\.00\/-60\.00/)
+      assert.ok(
+        await page.evaluate(
+          () =>
+            window.sameVisit &&
+            !document.querySelector('main').inert &&
+            !document.pointerLockElement &&
+            performance.getEntriesByName('detail-ready').length === 1,
+        ),
+      )
+      console.log('Automatic in-page handover OK', page.url())
+    } else {
+      // Network failures must leave the small renderer operable.
+      fail = true
+      await release()
+      await page.waitForSelector('#quick-walk[data-detail=failed]')
+      await page.select('#quick-walk select', 'tower')
+      await room('tower')
+      if (!process.env.PAGE_URL) {
+        await page.evaluate(() => localStorage.setItem('save-data', '1'))
+        requests.length = 0
+        await page.goto(url, { waitUntil: 'domcontentloaded' })
+        await room('plaza')
+        await new Promise((resolve) => setTimeout(resolve, 2200))
+        assert.equal(parts().length, 0, 'Reuse cached square and skip optional detail')
+        assert.ok(!requests.some((r) => renderer.test(r)))
+        await page.click('#quick-walk .detail')
+        await page.waitForSelector('#quick-walk[data-detail=failed]')
+        assert.ok(requests.some((r) => renderer.test(r)))
+      }
     }
-    await Promise.all([
-      page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
-      page.click('#quick-walk .detail'),
-    ])
-    assert.match(page.url(), /qualitaet=leicht.*#karte\//)
     assert.deepEqual(errors, [])
     await context.close()
   }
