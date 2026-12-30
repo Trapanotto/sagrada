@@ -42,7 +42,7 @@ try {
         }
       }
     })
-    await page.goto(server.resolvedUrls.local[0])
+    await page.goto(server.resolvedUrls.local[0] + '?schnell=0')
     await begin(page)
     await page.waitForSelector('html[data-complete]', { timeout: 60000 })
     const adapter = await page.evaluate(() => {

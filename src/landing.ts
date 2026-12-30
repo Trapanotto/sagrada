@@ -32,6 +32,9 @@ function labelCurtain() {
   ui('#start-lang').setAttribute('aria-label', u.langLabel)
   bar.setAttribute('aria-label', u.progress)
   linkGallery(ui<HTMLAnchorElement>('#gallery-link'))
+  const quick = ui<HTMLAnchorElement>('#quick-link')
+  quick.href = '?schnell=1&lang=' + getLang()
+  quick.textContent = { de:'Schnellstart · Vorplatz', en:'Quick walk · Square', es:'Inicio rápido · Plaza', ca:'Inici ràpid · Plaça' }[getLang()]
   ui('#load-visit').textContent = u.miniEnter
   retry.textContent = u.retry
   status.textContent = u[loadMessage]

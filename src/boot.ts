@@ -1,3 +1,4 @@
+import { compactModel, quickStart } from './startMode'
 import { choices, curtain, files, interrupt, lifetime, ui } from './landing'
 
 async function start() {
@@ -15,17 +16,34 @@ function launch() {
   })
 }
 
-// Optional lightweight link. Leave normal visit links and deep links automatic.
-if (new URLSearchParams(location.search).get('modell') === '1') {
+function compact() {
   const button = ui<HTMLButtonElement>('#load-visit')
   curtain.classList.add('compact')
+  const link = ui('#quick-link')
+  link.hidden = !compactModel
   button.hidden = false
   button.onclick = () => {
-    button.hidden = true
+    link.hidden = button.hidden = true
     curtain.classList.remove('compact')
     const url = new URL(location.href)
     url.searchParams.delete('modell')
-    try { history.replaceState(history.state, '', url) } catch {}
+    url.searchParams.set('schnell', '0')
+    try {
+      history.replaceState(history.state, '', url)
+    } catch {}
     launch()
   }
+}
+if (compactModel) compact()
+else if (quickStart) {
+  import('./quickWalk')
+    .then(async ({ quickWalk }) => {
+      if (!(await quickWalk(choices.firstFrame, choices.saving))) return launch()
+      choices.stop()
+      curtain.hidden = true
+    })
+    .catch((error) => {
+      console.warn(error)
+      compact()
+    })
 } else launch()

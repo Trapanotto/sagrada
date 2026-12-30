@@ -6,11 +6,21 @@ Ein frei begehbarer Architekturraum für leistungsfähige Desktoprechner mit 15 
 
 ## Schneller 3D-Einstieg
 
+Der [begehbare Schnellstart](./index.html?schnell=1) zeigt nach dem Ortsfoto und der Miniatur einen vereinfachten, frei begehbaren Vorplatz. Er läuft beim Aufruf ohne Ziel und ohne Qualitätsvorgabe automatisch auf Geräten mit grobem Hauptzeiger, höchstens acht gemeldeten logischen Prozessoren oder höchstens 4 GB gemeldetem RAM. Mit [Vollansicht](./index.html?schnell=0) oder einem direkten Ortslink startest du die große Szene.
+
+Gehe mit WASD, den Pfeiltasten oder den vier Bildschirmtasten. Ziehe zum Umsehen oder nutze J/L und I/K. Gehe durch das mittlere Portal ins Kirchenschiff. Rechts im vorderen Kirchenschiff erscheint der Zugang zur Glockenbrücke, am Altar der zur Krypta. Die Ortsliste führt direkt zu allen vier Bereichen. **Menü** öffnet das drehbare Modell mit Sprachwahl und Datensparmodus. **Vollansicht** lädt den ausführlichen Rundgang in leichter Qualität an einer nahen begehbaren Position bzw. an der passenden Station.
+
+Die reduzierte Architekturstudie verwendet fünf getrennte Modelle mit vorberechneten Farben und Schatten. Die Fassade folgt nach dem ersten Bild. Das Kirchenschiff lädt bei Annäherung ans Portal. Brücke und Krypta laden nahe dem Zugang oder bei Auswahl. **Daten sparen** unterdrückt die zusätzliche Fassadenschicht und das Vorladen von Brücke und Krypta. Bereits geladene Modelle werden bei verfügbarem Cache-Speicher anhand ihres Dateinamens wiederverwendet. Die Auflösung passt sich während des Gehens an, im Stillstand ruht der Renderer.
+
+Mit `npm run bake-walk` erzeugst du die Modelle samt Dateiliste. Nach dem Build prüft `npm run quick-walk` mobilen Touch, Tastatur, die Sektoren, den Cache und das Startbudget bei 4 Mbit/s und 100 ms Latenz. Die Zeitmessung endet mit dem ersten an WebGL übergebenen Bild.
+
+## Drehbares Außenmodell
+
 Beim Start vor der Geburtsfassade erscheint zuerst ein drehbares Außenmodell. Ziehe mit dem Finger oder der Maus, um das Modell zu drehen und zu neigen. Mit **−** und **+** änderst du die Größe. Mit Tastaturfokus auf dem Modell funktionieren die Pfeiltasten und **Pos1** setzt den Blick zurück.
 
-Die erste Stufe lädt rund 55 KB, die feinere Stufe weitere 228 KB. Beim normalen Start auf Touchgeräten oder Geräten mit höchstens vier logischen Kernen oder 4 GB gemeldetem Arbeitsspeicher lädt die zweite Stufe erst bei der Bedienung des Modells. Im separaten Modellmodus lädt sie automatisch. Beide verwenden vorberechnete Oberflächenpunkte der Basilika im Bauzustand 2026 ohne Baukräne. Die Blickrichtung bleibt beim Verfeinern erhalten. **Daten sparen** überspringt die zweite Stufe. Bei fehlender Browserunterstützung bleibt das Ortsfoto sichtbar.
+Die erste Stufe lädt rund 55 KB, die feinere Stufe weitere 228 KB. Beim normalen Start auf Touchgeräten oder Geräten mit höchstens acht logischen Kernen oder 4 GB gemeldetem Arbeitsspeicher lädt die zweite Stufe erst bei der Bedienung des Modells. Im separaten Modellmodus lädt sie automatisch. Beide verwenden vorberechnete Oberflächenpunkte der Basilika im Bauzustand 2026 ohne Baukräne. Die Blickrichtung bleibt beim Verfeinern erhalten. **Daten sparen** überspringt die zweite Stufe. Bei fehlender Browserunterstützung bleibt das Ortsfoto sichtbar.
 
-Für den [separaten Modellmodus](./index.html?modell=1) ergänze die Adresse vor dem Ortsnamen um `?modell=1`. Erst **Begehbare 3D-Ansicht laden** startet dann die große Szene. Beim normalen Aufruf lädt sie automatisch und ersetzt das Außenmodell, sobald der Startbildschirm bereit ist. Die freie Bewegung und der Innenraum sind Teil dieser großen Szene.
+Für den [separaten Modellmodus](./index.html?modell=1) ergänze die Adresse vor dem Ortsnamen um `?modell=1`. Erst **Begehbare 3D-Ansicht laden** startet dann die große Szene. Mit `?schnell=0` lädt die große Szene automatisch und ersetzt das Außenmodell, sobald der Startbildschirm bereit ist. Die große Szene enthält die vollständige Architektur, Führungen und interaktiven Funktionen.
 
 ## 2D-Rundgang und Offline-App
 

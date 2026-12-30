@@ -1356,6 +1356,8 @@ test('Tour progress skips visited stops for every partial selection and keeps sh
     for (let mask = 1; mask < 1 << total; mask++) {
       for (let last = 0; last < total; last++) {
         if (!(mask & (1 << last))) continue
+        // Node versions with Web Storage enabled share one session across masks.
+        globalThis.sessionStorage?.removeItem('sagrada.walks.v1')
         const progress = walkProgress()
         const expected = walk.stops.map((_, i) => !!(mask & (1 << i)))
         expected.forEach((seen, i) => { if (seen) progress.record(walk, i) })

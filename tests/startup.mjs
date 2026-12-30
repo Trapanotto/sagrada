@@ -80,7 +80,7 @@ try {
         requestAnimationFrame(() => { window.previewAt = Math.round(performance.now()) })
       }, { once: true })
     })
-    await page.goto(url, { waitUntil: 'domcontentloaded' })
+    await page.goto(url + '?schnell=0', { waitUntil: 'domcontentloaded' })
     await page.waitForFunction(() => window.previewAt)
     const preview = await page.evaluate(() => window.previewAt)
     await page.waitForSelector('aside.ready #start, #retry:not([hidden])', { visible: true, timeout: process.env.CI ? 150000 : 60000 })

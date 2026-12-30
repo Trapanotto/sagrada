@@ -870,3 +870,11 @@ aside.compact :is(#progress, #percent, p) { display: none }
 @media (max-height: 599px) {
   aside:not(.ready) #quick-view { height: 195px }
 }
+
+#quick-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--gold);
+  text-underline-offset: 4px;
+}

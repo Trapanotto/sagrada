@@ -1,0 +1,92 @@
+#quick-walk {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: linear-gradient(#589ad0, #ffe9c5 76%, #e9c598);
+  --pad: clamp(12px, 3vw, 36px);
+  user-select: none;
+}
+#quick-walk canvas {
+  position: absolute;
+}
+#quick-walk .bar {
+  position: absolute;
+  inset: max(var(--pad), env(safe-area-inset-top)) var(--pad) auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#quick-walk :is(button, select, a, .note) {
+  color: #fff7e6;
+  background: #201a15eb;
+  border: 1px solid #fff2ce4d;
+  border-radius: 26px;
+  font: 600 14px/1.25 system-ui;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  text-decoration: none;
+  cursor: pointer;
+}
+#quick-walk .detail {
+  background: #ffdc96;
+  color: #281809;
+  margin-left: auto;
+}
+#quick-walk .note {
+  pointer-events: none;
+  position: absolute;
+  bottom: max(var(--pad), env(safe-area-inset-bottom));
+  right: var(--pad);
+  max-width: calc(100% - 166px);
+  padding: 8px 15px;
+  font-weight: 400;
+}
+#quick-walk .pad {
+  display: grid;
+  grid-template-columns: repeat(3, 46px);
+  gap: 2px;
+  position: absolute;
+  left: var(--pad);
+  bottom: max(var(--pad), env(safe-area-inset-bottom));
+}
+#quick-walk .pad button {
+  padding: 0;
+  font-size: 22px;
+  touch-action: none;
+  min-height: 46px;
+}
+#quick-walk .pad button:first-child {
+  grid-column: 2;
+}
+#quick-walk .pad button:nth-child(2) {
+  grid-column: 1;
+}
+#quick-walk .pad button:active {
+  background: #ffdc96;
+  color: #281809;
+}
+@media (max-width: 600px) {
+  #quick-walk :is(button, select, a, .note) {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  #quick-walk .bar {
+    gap: 5px;
+  }
+  #quick-walk .note {
+    max-width: calc(100% - 176px);
+  }
+}
+
+#quick-walk .near {
+  position: absolute;
+  top: 32%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #231607;
+  background: #ffdc96;
+}

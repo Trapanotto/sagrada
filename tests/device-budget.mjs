@@ -30,7 +30,7 @@ try {
         return storage.call(this, target, levels, format, w, h)
       }
     })
-    await page.goto(server.resolvedUrls.local[0] + (hasTouch ? '' : '?qualitaet=leicht'))
+    await page.goto(server.resolvedUrls.local[0] + (hasTouch ? '?schnell=0' : '?qualitaet=leicht'))
     await page.waitForSelector('aside.ready', { timeout: 150000 })
     const result = await page.evaluate(() => {
       const canvas = document.querySelector('canvas')

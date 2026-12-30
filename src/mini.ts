@@ -1,3 +1,4 @@
+import { compactModel, constrained, quickStart } from './startMode'
 import MiniWorker from './mini.worker?worker&inline'
 
 /** Model the exterior only. Other stops retain their own interior photographs. */
@@ -18,10 +19,7 @@ export function miniature(picker: HTMLSelectElement, saver: HTMLInputElement) {
   })
   // During a full visit, reserve bandwidth for the walk until the visitor
   // uses the miniature. Standalone models still refine automatically.
-  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
-  const constrained = matchMedia('(pointer: coarse)').matches ||
-    (memory ?? Infinity) <= 4 || (navigator.hardwareConcurrency || Infinity) <= 4
-  let interested = !constrained || new URLSearchParams(location.search).get('modell') === '1'
+  let interested = compactModel || (!constrained && !quickStart)
   const wantsDetail = () => interested && !saver.checked
   let worker: Worker | undefined
   let observer: ResizeObserver | undefined

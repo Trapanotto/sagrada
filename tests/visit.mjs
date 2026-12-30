@@ -87,7 +87,7 @@ try {
       })
     })
   })
-  await page.goto(server.resolvedUrls.local[0])
+  await page.goto(server.resolvedUrls.local[0] + '?schnell=0')
   await page.waitForSelector('aside.ready,aside > button:not([hidden])', { timeout: 60000 })
   assert.equal(await page.$eval('aside', (el) => el.className), 'ready', issues.join('\n'))
   const blocked = () => page.$$eval('body > canvas, main, #minimap', (els) => els.map((el) => el.inert))

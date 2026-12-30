@@ -30,7 +30,7 @@ try {
       return result
     }
   })
-  const load = async (query = '') => {
+  const load = async (query = '?schnell=0') => {
     await page.goto(server.resolvedUrls.local[0] + query)
     await page.waitForSelector('aside.ready', { timeout: 90000 })
     return page.evaluate(() => ({
