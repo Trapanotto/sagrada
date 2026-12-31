@@ -17,7 +17,16 @@ const browser = await puppeteer.launch({
 })
 const problems = []
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-const pause = (ms) => (software ? ms * 5 : ms) // a few pictures per second need more time
+// Waits for an effect instead of a fixed time. Without a GPU a picture can take seconds.
+async function until(page, holds, message) {
+  const end = performance.now() + (software ? 90000 : 6000)
+  for (;;) {
+    const now = await state(page)
+    if (holds(now)) return now
+    if (performance.now() > end) assert.fail(message + ' ' + JSON.stringify(now))
+    await wait(50)
+  }
+}
 async function open(size, search = '', setup) {
   const context = await browser.createBrowserContext(), page = await context.newPage()
   page.on('pageerror', (e) => problems.push('page: ' + e.message))
@@ -37,39 +46,38 @@ try {
     const { page, context } = await open({ width: 1000, height: 640 }, '?lang=de' + (software ? '&q=light' : ''))
     const a = await state(page)
     assert.ok(a.triangles > 5000, 'nothing drawn')
-    await page.keyboard.down('w'); await wait(pause(1200)); await page.keyboard.up('w')
+    if (software) console.log('five pictures take', await page.evaluate(async () => { const t = performance.now(); for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame); return Math.round(performance.now() - t) }), 'ms')
+    await page.keyboard.down('w'); await until(page, (s) => moved(a, s) > 0.5, 'W does not walk'); await page.keyboard.up('w')
     const b = await state(page)
-    assert.ok(moved(a, b) > 0.5, 'W does not walk')
-    await page.mouse.move(500, 300); await page.mouse.down(); await page.mouse.move(640, 320, { steps: 6 }); await page.mouse.up(); await wait(pause(200))
-    const c = await state(page)
-    assert.ok(Math.abs(c.yaw - b.yaw) > 0.1, 'dragging does not turn')
-    await page.mouse.click(500, 560); await wait(pause(1500))
-    assert.ok(moved(c, await state(page)) > 0.3, 'a click does not walk')
+    await page.mouse.move(500, 300); await page.mouse.down(); await page.mouse.move(640, 320, { steps: 6 }); await page.mouse.up()
+    const c = await until(page, (s) => Math.abs(s.yaw - b.yaw) > 0.1, 'dragging does not turn')
+    await page.mouse.click(500, 560); 
+    await until(page, (s) => s.path > 0, 'a click finds no way')
+    const d = await state(page)
+    await until(page, (s) => moved(d, s) > 0.3, 'a click does not walk')
     await context.close()
   })
   await step('phone: stick, look, tap, panels, places, light', async () => {
     const { page, context } = await open({ width: 390, height: 780, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, '?lang=en' + (software ? '&q=light' : ''))
     const a = await state(page)
     const finger = await page.touchscreen.touchStart(90, 600)
-    await finger.move(92, 560); await finger.move(94, 545); await wait(pause(1000))
+    await finger.move(92, 560); await finger.move(94, 545); 
+    await until(page, (s) => moved(a, s) > 0.4, 'the stick does not walk')
     assert.equal(await page.$eval('#stick', (e) => e.hidden), false)
     await finger.end()
-    assert.ok(moved(a, await state(page)) > 0.4, 'the stick does not walk')
-    await wait(pause(400))
     const b = await state(page)
-    const other = await page.touchscreen.touchStart(300, 400); await other.move(270, 402); await other.move(220, 405); await other.end(); await wait(pause(200))
-    assert.ok(Math.abs((await state(page)).yaw - b.yaw) > 0.1, 'a finger does not turn')
+    const other = await page.touchscreen.touchStart(300, 400); await other.move(270, 402); await other.move(220, 405); await other.end()
+    await until(page, (s) => Math.abs(s.yaw - b.yaw) > 0.1, 'a finger does not turn')
     await page.tap('#open-places')
     const boxes = await page.$$eval('#places button', (e) => e.map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom, r.height] }))
     assert.equal(boxes.length, 14)
     assert.ok(boxes.every(([l, r, t, b, h]) => l >= 0 && r <= 390 && t >= 0 && b <= 780 && h >= 40), 'panel leaves the screen ' + JSON.stringify(boxes))
     await (await page.$$('#places button'))[1].tap()
-    await page.waitForFunction(() => Math.abs(window.sagrada.eye[0]) < 5 && !document.querySelector('#veil').classList.contains('on'), { timeout: 20000 })
+    await page.waitForFunction(() => Math.abs(window.sagrada.eye[0]) < 5 && !document.querySelector('#veil').classList.contains('on'), { timeout: 90000 })
     assert.equal(await page.evaluate(() => location.hash), '#langhaus')
     await page.tap('#open-light')
     await page.$eval('#hour', (e) => { e.value = 21; e.dispatchEvent(new Event('input')) })
-    await wait(pause(800))
-    assert.equal((await state(page)).hour, 21)
+    await until(page, (s) => s.hour === 21, 'the hour does not change')
     assert.match(await page.$eval('output', (e) => e.textContent), /^21:0/)
     await page.keyboard.press('Escape')
     assert.equal(await page.$eval('#light', (e) => e.hidden), true)
@@ -94,7 +102,7 @@ try {
   await step('second visit works offline', async () => {
     const { page, context } = await open({ width: 640, height: 400 }, '?q=light')
     await page.evaluate(() => navigator.serviceWorker.ready)
-    await page.reload(); await page.waitForFunction('window.sagrada'); await wait(1500)
+    await page.reload(); await page.waitForFunction('window.sagrada', { timeout: 90000 }); await wait(1500)
     // The worker has its own connection. Closing the server is the only honest test; elsewhere cut both.
     if (server) {
       server.httpServer.close()
@@ -107,7 +115,7 @@ try {
       await session.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 })
     }
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await page.waitForFunction('window.sagrada', { timeout: 30000 })
+    await page.waitForFunction('window.sagrada', { timeout: 90000 })
     assert.ok((await state(page)).triangles > 3000)
     problems.splice(0, problems.length, ...problems.filter((p) => !/ERR_INTERNET_DISCONNECTED|ERR_CONNECTION_REFUSED|Failed to load resource|service ?worker/i.test(p)))
     await context.close()
