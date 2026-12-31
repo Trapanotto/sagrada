@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import { createServer } from 'vite'
 import { BoxGeometry, DynamicDrawUsage, InstancedMesh, SphereGeometry, Float32BufferAttribute, Uint32BufferAttribute } from 'three'
 import { test } from 'node:test'
@@ -23,9 +25,10 @@ const { Masonry } = await vite.ssrLoadModule('/src/masonry.ts')
 const { Carving } = await vite.ssrLoadModule('/src/carving.ts')
 const { distantGeometry } = await vite.ssrLoadModule('/src/fabric.ts')
 const { releaseUploaded } = await vite.ssrLoadModule('/src/engine/device.ts')
-const { floor } = await vite.ssrLoadModule('/src/worldFloor.ts')
-const { rooms, landmarks, landmark, station, mapLink } = await vite.ssrLoadModule('/src/visitSpace.ts')
+const { floor, obstacleGrid } = await vite.ssrLoadModule('/src/worldFloor.ts')
+const { rooms, landmarks, landmark, station, mapLink, lens } = await vite.ssrLoadModule('/src/visitSpace.ts')
 const { decode } = await vite.ssrLoadModule('/src/engine/mesh.ts')
+const { worldStream } = await vite.ssrLoadModule('/src/worldStream.ts')
 const { frustum } = await vite.ssrLoadModule('/src/engine/clusters.ts')
 await vite.close()
 
@@ -452,6 +455,9 @@ test('automatic detail respects mobile memory, CPU and connection limits', async
   const { visitPlan, resolutionGovernor } = await import('../src/visitPlan.ts')
   const powerful = { cores: 12, memory: 8, touch: false }
   assert.equal(visitPlan(powerful).automatic, true)
+  assert.equal(visitPlan({ ...powerful, cores: 2 }).pixels, 320000)
+  assert.equal(visitPlan({ ...powerful, memory: 1 }).pixels, 320000)
+  assert.equal(visitPlan({ ...powerful, memory: 2 }).pixels, 550000)
   for (const override of [{ memory: 4 }, { cores: 4 }, { touch: true, cores: 6 }, { network: '3g' }, { downlink: 1 }])
     assert.equal(visitPlan({ ...powerful, ...override }).automatic, false)
   const governor = resolutionGovernor()
@@ -460,6 +466,50 @@ test('automatic detail respects mobile memory, CPU and connection limits', async
   for (let i = 0; i < 400; i++) governor.sample(16)
   assert.equal(governor.strained, false)
   assert.equal(governor.sample(16), 1)
+})
+
+test('background loading yields to movement, destinations and slow networks', async () => {
+  const { visitPlan } = await import('../src/visitPlan.ts')
+  const requests = []
+  const loaded = new Set(['plaza'])
+  const renderer = {
+    has: part => loaded.has(part),
+    async load(part, priority = 'high') {
+      requests.push([part, priority])
+      loaded.add(part)
+    },
+  }
+  const life = new AbortController()
+  const stream = worldStream(renderer, visitPlan({ memory: 2, cores: 4, touch: true, network: '3g' }),
+    life.signal, () => {}, () => {})
+  stream.refine('plaza', true, false)
+  stream.refine('nave', false, false)
+  assert.equal(requests.length, 0)
+  stream.refine('plaza', false, false)
+  stream.refine('plaza', false, false)
+  await stream.destination('crypt')
+  assert.deepEqual(requests, [['facade', 'low'], ['crypt', 'high'], ['below', 'high']])
+  life.abort()
+  stream.refine('plaza', false, false)
+  assert.equal(requests.length, 3)
+})
+
+test('sparse collision lookup matches all walls, including cell edges and sloped faces', () => {
+  const { roadFile } = JSON.parse(readFileSync('src/startPositions.json'))
+  const walls = [...JSON.parse(readFileSync('src/obstacles.json')),
+    ...JSON.parse(gunzipSync(readFileSync('public/pack/' + roadFile)))]
+  const grid = obstacleGrid(walls)
+  const reference = (x, z) => !walls.some(([[l, r, near, far], planes]) => {
+    if (x <= l || x >= r || z <= near || z >= far) return false
+    if (planes) for (let i = 0; i < planes.length; i += 3)
+      if (x * planes[i] + z * planes[i + 1] >= planes[i + 2]) return false
+    return true
+  })
+  for (const [[l, r, near, far]] of walls) {
+    const x = (l + r) / 2, z = (near + far) / 2
+    for (const [a, b] of [[x, z], [l, z], [r, z], [x, near], [x, far], [8 * Math.floor(x / 8), z]])
+      assert.equal(grid(a, b), reference(a, b))
+  }
 })
 
 test('landmarks and camera directions use the world coordinate system', () => {
@@ -482,9 +532,43 @@ test('landmarks and camera directions use the world coordinate system', () => {
   }
 })
 
-test('every streamed triangle is inside its culling sphere', async () => {
-  const { readFileSync } = await import('node:fs')
-  const { gunzipSync } = await import('node:zlib')
+test('compact visibility keeps all in-frame vertices across portrait and landscape viewpoints', () => {
+  const files = JSON.parse(readFileSync('src/walkFiles.json'))
+  const meshes = Object.entries(files).map(([name, info]) => ({
+    underground: ['crypt', 'below'].includes(name),
+    ...decode(name, gunzipSync(readFileSync('public/pack/' + info.file))),
+  }))
+  for (const aspect of [390 / 844, 16 / 9]) {
+    let triangles = 0
+    const fy = lens(aspect), fx = fy / aspect
+    const poses = [station('plaza'), station('nave'), station('crypt'), ...landmarks.map((_, i) => landmark(i))]
+    for (const { x, y, z, yaw, pitch } of poses) {
+      const visible = frustum(x, y, z, yaw, pitch, fx, fy)
+      const a = Math.sin(yaw), b = Math.cos(yaw), c = Math.sin(pitch), d = Math.cos(pitch)
+      for (const { vertices, indices, groups, underground } of meshes) {
+        if ((y < 0) !== underground) continue
+        const xyz = new Int16Array(vertices.buffer)
+        for (const g of groups) {
+          if (visible(g, 1200)) {
+            triangles += (g.end - g.first) / 3
+            continue
+          }
+          for (let j = g.first; j < g.end; j++) {
+            const i = indices[j] * 5
+            const u = xyz[i] / 100 - x, v = xyz[i + 1] / 100 - y, w = xyz[i + 2] / 100 - z
+            const flat = -a * u - b * w
+            const depth = flat * d + v * c
+            if (depth >= .09 && Math.abs(b * u - a * w) * fx <= depth && Math.abs(v * d - flat * c) * fy <= depth)
+              assert.fail('Culled a visible point')
+          }
+        }
+      }
+    }
+    console.log('Submitted triangles across 18 cameras', { aspect, triangles })
+  }
+})
+
+test('every streamed triangle is inside its culling box and sphere', () => {
   const files = JSON.parse(readFileSync('src/walkFiles.json'))
   for (const [name, info] of Object.entries(files)) {
     const bytes = readFileSync('public/pack/' + info.file)
@@ -496,9 +580,14 @@ test('every streamed triangle is inside its culling sphere', async () => {
     let cursor = 0
     for (const g of groups) {
       assert.equal(g.first, cursor)
+      assert.ok(g.end > cursor)
+      assert.ok(g.hx >= 0 && g.hy >= 0 && g.hz >= 0)
       assert.equal(g.end % 3, 0)
       for (; cursor < g.end; cursor++) {
         const i = indices[cursor] * 5
+        assert.ok(Math.abs(xyz[i] / 100 - g.x) <= g.hx + 1e-9)
+        assert.ok(Math.abs(xyz[i+1] / 100 - g.y) <= g.hy + 1e-9)
+        assert.ok(Math.abs(xyz[i+2] / 100 - g.z) <= g.hz + 1e-9)
         assert.ok(Math.hypot(xyz[i] / 100 - g.x, xyz[i + 1] / 100 - g.y, xyz[i + 2] / 100 - g.z) <= g.radius + 1e-9)
       }
     }

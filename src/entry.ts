@@ -1,3 +1,5 @@
+import { files } from './preload'
+import controlsMarkup from './controls.html?raw'
 import { buildingHistory, historyLabel } from './buildingHistory'
 import { Escort, fastFactor } from './escort'
 import { bookmarkLink, bookmarks, viewInfo, type Bookmark, type View } from './bookmarks'
@@ -43,10 +45,11 @@ import { solarChart } from './solarChart'
 import type { Season } from './daylight'
 import type { Era } from './ground'
 import { dict, getLang, onLangChange, setLang, stationTitle, tr, uiText, type Lang } from './i18n'
-import { canvas, choices, curtain, files, lifetime, lighting, linkGallery, loading, ui } from './landing'
+import { canvas, choices, curtain, lifetime, lighting, linkGallery, loading, ui } from './landing'
 
 document.documentElement.classList.toggle('touch', touch)
 export async function open(quick?: import('./quickWalk').QuickVisit) {
+  curtain.insertAdjacentHTML('beforebegin', controlsMarkup)
   const progressive = !!quick
   const camera = new T.PerspectiveCamera(72, 1, 0.09, 1100)
   camera.rotation.order = 'YXZ'

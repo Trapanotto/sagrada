@@ -213,7 +213,7 @@ export function preparePrograms(canvas: HTMLCanvasElement) {
     shade: program(gl, screen, effort + shadeCode),
     reach: program(gl, screen, reachCode),
     smear: program(gl, screen, smearCode),
-    finishPass: program(gl, screen, develop),
+    finishPass: program(gl, screen, effort + develop),
     temporal: program(gl, screen, (quality.moves ? '#define MOVES\n' : '') + resolve),
     calm: program(gl, screen, resolve),
     output: program(gl, screen, present),
@@ -888,7 +888,9 @@ export function engine(
     const region = (t: Target, factor: number) => t.region(canvas.width * factor, canvas.height * factor)
     region(world, size)
     region(developed, size)
-    region(shades, size)
+    // Reconstruct moving contact shadows from a quarter as many evaluations.
+    // Use the full target for stationary detail and exports.
+    region(shades, size * (tier === 'leicht' && !resting && !posing ? 0.5 : 1))
     region(mirror, mirrorLimit * effects)
     region(mist, hazeLimit * effects)
     const glowScale = bloomLimit * Math.min(1, size) * Math.sqrt(effects)
@@ -916,7 +918,11 @@ export function engine(
     capacity = allocation
     photoTargets = posing
     world = target(capacity, 'scene', 1, quality.moves)
-    shades = target(capacity, 'visibility')
+    // Ultra encodes coloured diffuse visibility and direct visibility in
+    // RGBA8. The other tiers need only two scalar values (RG8).
+    shades = tier === 'ultra'
+      ? framebuffer(gl, world.w, world.h, 'blur', false)
+      : target(capacity, 'visibility')
     // Tone mapping already clamps these samples to display range. Retain
     // floating-point history and lighting, including on low-memory devices.
     developed = quality.thrifty && !posing
@@ -1110,7 +1116,8 @@ export function engine(
     clock = time
     riding = store.advance()
     // The fewer samples a picture has, the more pictures share the work.
-    compose((++tick % (share() < 0.99 ? 16 : 8)) + 1, true, true, noBlur)
+    const period = resting && tier === 'ultra' ? 64 : share() < 0.99 ? 16 : 8
+    compose((++tick % period) + 1, true, true, noBlur)
   }
   function compose(sample: number, clipWalls: boolean, moving: boolean, noBlur = false) {
     if (!posing) refineDetail()
@@ -1282,6 +1289,7 @@ export function engine(
     shade.float('nearClip', camera.near)
     shade.float('farClip', camera.far)
     shade.float('reach', gear().contact)
+    if (tier === 'ultra') shade.float('bounceGain', posing ? 1 : Math.max(0, 2 * budget.soft - 1))
     shade.float('turn', moving ? tick % 64 : sample)
     fullscreen()
     developed.bind()
@@ -1293,6 +1301,7 @@ export function engine(
     finishPass.sampler('air', 2, mist.color!)
     finishPass.sampler('glow', 3, glow[0].color!)
     finishPass.sampler('shade', 4, shades.color!)
+    if (tier === 'leicht') finishPass.v2('shadeSize', shades.w, shades.h)
     finishPass.v2('airSize', mist.w, mist.h)
     finishPass.v2('glowSize', glow[0].w, glow[0].h)
     finishPass.int('shafts', Number(beams))

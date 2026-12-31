@@ -54,8 +54,8 @@ export function world(canvas: HTMLCanvasElement, signal: AbortSignal, reduced: b
     }
   }
   let uniforms: ReturnType<typeof bindings>
-  async function upload(part: Part) {
-    const { vertices, indices, groups } = await sector(part, signal)
+  async function upload(part: Part, priority: RequestPriority) {
+    const { vertices, indices, groups } = await sector(part, signal, priority)
     while (parallel && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) {
       signal.throwIfAborted()
       if (gl.isContextLost()) throw Error('WebGL2 unavailable')
@@ -89,11 +89,11 @@ export function world(canvas: HTMLCanvasElement, signal: AbortSignal, reduced: b
       born: performance.now(),
     })
   }
-  function load(part: Part) {
+  function load(part: Part, priority: RequestPriority = 'high') {
     if (!pending.has(part))
       pending.set(
         part,
-        upload(part).catch((e) => {
+        upload(part, priority).catch((e) => {
           pending.delete(part)
           throw e
         }),
@@ -150,7 +150,7 @@ export function world(canvas: HTMLCanvasElement, signal: AbortSignal, reduced: b
       if (y < -0.2 && part !== 'crypt' && part !== 'below') continue
       if (y > 1.66 && (part === 'crypt' || part === 'below')) continue
       const base = part === 'plaza' || part === 'nave' || part === 'crypt' || part === 'tower'
-      const fade = reduced || base ? 1 : Math.min(1, (now - t.born) / 370)
+      const fade = reduced || plan.small || base ? 1 : Math.min(1, (now - t.born) / 370)
       if (fade < 1) refining = true
       gl.uniform1f(uniforms.presence, fade)
       gl.bindVertexArray(t.vao)

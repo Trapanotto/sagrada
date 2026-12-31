@@ -1,6 +1,6 @@
-import { cpSync } from 'node:fs'
+import { cpSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, transformWithEsbuild, type Plugin } from 'vite'
 
 /** Copy only what the visit downloads, leaving source scans and Blender exports out of the build. */
 function copyRuntimeAssets(): Plugin {
@@ -23,9 +23,29 @@ function copyRuntimeAssets(): Plugin {
   }
 }
 
+function preflight(): Plugin {
+  return {
+    name: 'visit-preflight',
+    async transformIndexHtml(html, { bundle }) {
+      if (!html.includes('<!-- visit-preflight -->')) return
+      const { plaza } = JSON.parse(readFileSync('src/walkFiles.json', 'utf8'))
+      // Only the active route should discover its modules during HTML parsing.
+      const quick = Object.values(bundle ?? {}).find(asset =>
+        asset.type === 'chunk' && asset.facadeModuleId?.endsWith('/src/quickWalk.ts'))
+      const modules = quick?.type === 'chunk' ? [quick.fileName, ...quick.imports] : []
+      const { code } = await transformWithEsbuild(readFileSync('src/preflight.ts', 'utf8'), 'preflight.ts', {
+        format: 'iife',
+        minify: true,
+        define: { PLAZA_FILE: JSON.stringify(plaza.file), WALK_MODULES: JSON.stringify(modules) },
+      })
+      return html.replace('<!-- visit-preflight -->', () => '<script>' + code + '</script>')
+    },
+  }
+}
+
 export default defineConfig({
   base: './',
-  plugins: [copyRuntimeAssets()],
+  plugins: [preflight(), copyRuntimeAssets()],
   worker: { format: 'es' },
   build: {
     target: 'es2022',
@@ -36,7 +56,8 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           // The first interactive screen must not pull in Three.js or the scene.
-          if (id.endsWith('/src/depot.ts') || id.includes('vite/preload-helper')) return 'downloads'
+          if (id.includes('vite/preload-helper')) return 'loader'
+          if (id.endsWith('/src/depot.ts')) return 'downloads'
           if (id.includes('workshop.worker.ts?worker')) return 'carving'
           if (id.includes('/node_modules/three/')) return 'three'
           if (/\/src\/(bridgePlan|floorPlan|engine\/stream\.(vert|frag))/.test(id)) return 'world'

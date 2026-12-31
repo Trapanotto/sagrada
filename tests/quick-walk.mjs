@@ -70,7 +70,7 @@ try {
     console.log(mobile ? 'Phone' : '8 threads', metrics)
     assert.ok(!requests.some((r) => renderer.test(r)), 'The quick frame precedes the full renderer')
     assert.ok(metrics.pixels > 0 && metrics.pixels < 925000)
-    assert.ok(metrics.bytes < 150000)
+    assert.ok(metrics.bytes < 95000)
     const parts = () =>
       requests
         .filter((r) => r.includes('/pack/walk-'))

@@ -6,6 +6,9 @@ out vec4 result;
 uniform sampler2D frame,depth;
 uniform vec2 pixel,extent;
 uniform vec3 sunView;
+#if DETAIL >= 3
+uniform float bounceGain;
+#endif
 uniform float nearClip,farClip,turn,reach;
 float metres(float d){
     return nearClip/(1.-d*(1.-nearClip/farClip));
@@ -15,7 +18,8 @@ vec3 positionAt(ivec2 p){
     return vec3((((vec2(p)+.5)*pixel)*2.-1.)*extent,1.)*z;
 }
 void main(){
-    ivec2 at=ivec2(gl_FragCoord.xy),top=ivec2(round(1./pixel))-1;
+    ivec2 top=ivec2(round(1./pixel))-1;
+    ivec2 at=min(ivec2(st/pixel),top);
     vec3 p=positionAt(at);
     result=vec4(1.);
     if(p.z>420.)return;
@@ -39,6 +43,12 @@ void main(){
     float radius=clamp(p.z*.075,.28,2.6);
     float pixels=min(radius/(2.*extent.y*pixel.y*p.z),110.);
     float open=0.;
+#if DETAIL >= 3
+    // Integrate nearby radiance over newly obscured parts of the hemisphere.
+    // The same horizon samples supply distance, orientation and visibility.
+    vec3 incoming=vec3(0.);
+    float gain=bounceGain*(1.-smoothstep(24.,65.,p.z));
+#endif
     if(pixels>1.5){
         for(int i=0;i<SLICES;i++){
             float phi=3.1415927/float(SLICES)*(float(i)+noise);
@@ -60,6 +70,14 @@ void main(){
                     float far=length(delta);
                     float near=clamp(1.25-1.25*far/radius,0.,1.);
                     float h=mix(low[k],dot(delta,v)/max(far,.0001),near);
+#if DETAIL >= 3
+                    if(gain>0.&&h>horizon[k]){
+                        float cosine=max(0.,dot(n,delta)/max(far,.0001)-.05);
+                        vec3 light=max(vec3(0.),texelFetch(frame,q,0).rgb);
+                        // Limit the influence of isolated specular highlights.
+                        incoming+=(h-horizon[k])*cosine*light/(.22+max(light.r,max(light.g,light.b)));
+                    }
+#endif
                     horizon[k]=max(horizon[k],h);
                 }
             }
@@ -96,5 +114,10 @@ void main(){
         }
         blocked*=1.-smoothstep(reach*.67,reach,p.z);
     }
+#if DETAIL >= 3
+    vec3 returned=min(vec3(1.-open),incoming*(.52*gain/float(SLICES)));
+    result=vec4(mix(vec3(1.),open+returned,fade),1.-blocked);
+#else
     result=vec4(mix(1.,open,fade),1.-blocked,0.,1.);
+#endif
 }

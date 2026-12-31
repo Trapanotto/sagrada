@@ -105,11 +105,14 @@ void main(){
     if(excess>1.)old=mix(center+delta/excess,old,.86*rest);
     float share=weight,seen=7.;
     if(deep){
-        float kept=texelFetch(history,ivec2(uv*screenSize),0).a;
+        float kept=texelFetch(history,min(ivec2(uv*screenSize),ivec2(screenSize)-1),0).a;
         seen=mod(kept,8.);
         // What stood in front a moment ago has left nothing to remember here.
         float stood=exp2((floor(kept/8.)+.5)/16.)-1.;
-        if(travel>.5&&before.w-stood>.17*before.w)seen=0.;
+        // Reprojection starts with NDC w=1, so before.w is a ratio.
+        // Convert it back to metres before testing a revealed background.
+        float previousDepth=before.w*away;
+        if(travel>.5&&previousDepth-stood>.17*previousDepth)seen=0.;
         // A new point takes the mean of its first pictures instead of clinging to the very first.
         share=max(share,1./(seen+1.));
     }

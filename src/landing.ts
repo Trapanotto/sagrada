@@ -1,6 +1,7 @@
 import { startup } from './startup'
 import { meter } from './meter'
-import { depot } from './depot'
+import './gallery.css'
+import './visit.css'
 import { getLang, onLangChange, setLang, startText, type Lang } from './startText'
 
 const ui = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
@@ -9,6 +10,7 @@ const status = ui('aside p')
 const curtain = ui('aside')
 const retry = ui<HTMLButtonElement>('#retry')
 const choices = startup()
+curtain.classList.remove('pending')
 const lifetime = new AbortController()
 retry.onclick = () => location.reload()
 
@@ -52,10 +54,11 @@ function interrupt(message: LoadMessage) {
   labelCurtain()
   choices.stop()
   lifetime.abort()
-  ui<HTMLDialogElement>('#capture').close()
-  ui<HTMLDialogElement>('dialog').close()
+  ui<HTMLDialogElement>('#capture')?.close()
+  ui<HTMLDialogElement>('dialog')?.close()
   if (document.pointerLockElement) document.exitPointerLock()
-  ui('main').inert = canvas.inert = ui('#minimap').inert = true
+  canvas.inert = true
+  for (const el of document.querySelectorAll<HTMLElement>('main,#minimap')) el.inert = true
   curtain.hidden = false
   curtain.classList.remove('ready')
   bar.hidden = ui('#percent').hidden = true
@@ -95,7 +98,3 @@ canvas.addEventListener('webglcontextlost', (e) => {
 canvas.addEventListener('webglcontextrestored', () => { if (!curtain.inert) location.reload() })
 
 export { canvas, choices, curtain, interrupt, lifetime, lighting, linkGallery, loading, ui }
-
-// Download and decompress the first view while the renderer modules arrive.
-export const files = depot(loading)
-lifetime.signal.addEventListener('abort', () => files.close(), { once: true })

@@ -120,6 +120,13 @@ try {
   console.log('Full package saved')
   disconnected = true
   await page.setViewport({ width: 800, height: 600 })
+  await page.evaluate(() => localStorage.setItem('save-data', '1'))
+  await page.goto(root + '?lang=de')
+  await wait('#quick-walk[data-room=plaza]')
+  await page.select('#quick-walk select', 'nave')
+  await wait('#quick-walk[data-room=nave]')
+  await page.evaluate(() => localStorage.removeItem('save-data'))
+  console.log('Offline compact walk and room change OK')
   await page.goto(root + '?modell=1&lang=de')
   await page.waitForSelector('#quick-view.model #mini[data-level="2"]', { visible: true, timeout: 15000 })
   console.log('Offline miniature and refinement OK')

@@ -22,9 +22,10 @@ try {
       const gl = WebGL2RenderingContext.prototype
       const viewport = gl.viewport,
         create = gl.createFramebuffer
-      window.probe = { counts: 0, sizes: [], clock: 0, air: [], glow: [], mirror: [] }
+      window.probe = { counts: 0, sizes: [], clock: 0, air: [], glow: [], mirror: [], shade: [], bounce: [] }
       const names = new WeakMap(),
-        programs = new WeakSet()
+        programs = new WeakSet(),
+        shadows = new WeakSet()
       const lookup = gl.getUniformLocation,
         pair = gl.uniform2f,
         use = gl.useProgram,
@@ -33,8 +34,14 @@ try {
       gl.getUniformLocation = function (program, name) {
         const result = lookup.call(this, program, name)
         if (result) names.set(result, name)
-        if (name === 'extent') programs.add(program)
+        if (name === 'extent') shadows.add(program)
+        if (name === 'airSize') programs.add(program)
         return result
+      }
+      const scalar = gl.uniform1f
+      gl.uniform1f = function (location, value) {
+        if (names.get(location) === 'bounceGain') window.probe.bounce.push(value)
+        return scalar.call(this, location, value)
       }
       gl.uniform2f = function (location, x, y) {
         const name = names.get(location)
@@ -48,6 +55,7 @@ try {
         return flag.call(this, location, value)
       }
       gl.useProgram = function (program) {
+        if (shadows.has(program)) window.probe.shade.push(current)
         if (programs.has(program)) window.probe.sizes.push(current)
         return use.call(this, program)
       }
@@ -93,6 +101,7 @@ try {
       const p = window.probe
       p.clock = 40
       p.sizes = []
+      p.shade = []
       p.mirror = []
       p.air = []
       p.glow = []
@@ -114,7 +123,7 @@ try {
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + tier + '-moving.jpg' })
     const moving = await page.evaluate(() => {
       window.probe.clock = 0
-      return window.probe.sizes.splice(0)
+      return { widths: window.probe.sizes.splice(0), shade: window.probe.shade.splice(0) }
     })
     await page.keyboard.up('w')
     await page.waitForFunction(
@@ -133,12 +142,14 @@ try {
         created: window.probe.counts,
         gl: gl.getError(),
         sizes: window.probe.sizes,
+        shade: window.probe.shade,
+        bounce: window.probe.bounce,
         air: new Set(window.probe.air).size,
         glow: new Set(window.probe.glow).size,
         mirror: new Set(window.probe.mirror).size,
       }
     })
-    const widths = [...new Set(moving.filter((w) => w > 310 && w < 640))]
+    const widths = [...new Set(moving.widths.filter((w) => w > 310 && w < 640))]
     console.log(tier, {
       widths: widths.slice(0, 14),
       air: after.air,
@@ -149,6 +160,14 @@ try {
       errors,
     })
     if (!base) assert.ok(after.air >= 5 && after.glow >= 5 && after.mirror >= 5)
+    if (tier === 'leicht') {
+      assert.ok(moving.shade.some((w, i) => w === Math.ceil(moving.widths[i] / 2)))
+      assert.ok(after.shade.includes(640), 'Full shadow detail at rest')
+    }
+    if (tier === 'ultra') {
+      assert.ok(after.bounce.includes(1) && after.bounce.some(value => value < 1))
+      assert.ok(after.shade.includes(800))
+    } else assert.equal(after.bounce.length, 0)
     assert.equal(after.width, 640)
     assert.equal(after.transform, '')
     assert.equal(after.gl, 0)

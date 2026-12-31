@@ -25,9 +25,12 @@ try {
         ...performance.getEntriesByType('navigation'),
       ].filter((x) => x.responseEnd <= ready)
       const bytes = resources.reduce((s, r) => s + r.encodedBodySize, 0)
+      const plaza = resources.filter(r => r.name.includes('/walk-plaza-'))
+      if (plaza.length !== 1 || !plaza[0].encodedBodySize) throw Error('Missing or duplicate plaza transfer')
+      if (document.querySelector('main,dialog')) throw Error('Full UI mounted before upgrade')
       return { ready: Math.round(ready), bytes }
     })
-    assert.ok(row.bytes < 150000)
+    assert.ok(row.bytes < 95000)
     rows.push(row.ready)
     console.log(row)
     await context.close()

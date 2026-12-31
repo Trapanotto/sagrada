@@ -1,26 +1,29 @@
-import { quickWalk, type QuickVisit } from './quickWalk'
-import { compactModel, quickStart } from './startMode'
-import { choices, curtain, files, interrupt, lifetime, ui } from './landing'
+import './quickWalk.css'
+import type { QuickVisit } from './quickWalk'
+import { compactModel, quickStart, saveData } from './startMode'
 
-async function start(walk?: QuickVisit) {
-  await choices.firstFrame
-  const renderer = import('./entry')
-  files.prime()
-  const { open } = await renderer
-  if (!lifetime.signal.aborted) await open(walk)
-}
+type Landing = typeof import('./landing')
+const curtain = document.querySelector('aside')!
 
-function launch() {
-  start().catch((error) => {
-    console.error(error)
+async function start({ choices, lifetime, interrupt }: Landing, walk?: QuickVisit) {
+  const failed = () => walk?.failed()
+  lifetime.signal.addEventListener('abort', failed, { once: true })
+  try {
+    await choices.firstFrame
+    const [, { open }] = await Promise.all([import('./preload'), import('./entry')])
+    if (!lifetime.signal.aborted) await open(walk)
+  } catch (error) {
+    console.warn(error)
     if (!lifetime.signal.aborted) interrupt('loadFailed')
-  })
+  } finally {
+    lifetime.signal.removeEventListener('abort', failed)
+  }
 }
 
-function compact() {
-  const button = ui<HTMLButtonElement>('#load-visit')
+function compact(page: Landing) {
+  const button = page.ui<HTMLButtonElement>('#load-visit')
   curtain.classList.add('compact')
-  const link = ui('#quick-link')
+  const link = page.ui('#quick-link')
   link.hidden = !compactModel
   button.hidden = false
   button.onclick = () => {
@@ -32,31 +35,53 @@ function compact() {
     try {
       history.replaceState(history.state, '', url)
     } catch {}
-    launch()
+    void start(page)
   }
 }
-async function walkIn() {
-  const walk = await quickWalk(choices.firstFrame, choices.saving)
-  if (!walk) return launch()
-  choices.stop()
-  // Preserve the normal input gate until the detailed camera is ready.
+
+async function boot() {
+  if (!quickStart) {
+    const page = await import('./landing')
+    return compactModel ? compact(page) : start(page)
+  }
+  // A slow first draw still offers the destination picker and 2D tour.
+  let page: Landing | undefined
+  async function menu() {
+    return (page ??= await import('./landing'))
+  }
+  const saving = saveData()
+  const timer = setTimeout(() => void menu().catch(console.warn), 1200)
+  let walk: QuickVisit | false
+  try {
+    const { quickWalk } = await import('./quickWalk')
+    walk = await quickWalk(() => page?.choices.saving() ?? saving)
+  } catch (error) {
+    console.warn(error)
+    return compact(await menu())
+  } finally {
+    clearTimeout(timer)
+  }
+  if (!walk) return start(await menu())
   curtain.inert = true
   curtain.style.display = 'none'
   walk.prepare(() => {
-    const failed = () => walk.failed()
-    lifetime.signal.addEventListener('abort', failed, { once: true })
-    void start(walk)
-      .catch((error) => {
-        console.warn(error)
-        lifetime.abort()
-      })
-      .finally(() => lifetime.signal.removeEventListener('abort', failed))
+    void menu().then((landing) => start(landing, walk)).catch(() => walk.failed())
   })
 }
-if (compactModel) compact()
-else if (quickStart) {
-  walkIn().catch((error) => {
-    console.warn(error)
-    compact()
-  })
-} else launch()
+
+// Browsers can fetch install icons as soon as they see a manifest.
+function installable() {
+  const manifest = document.createElement('link')
+  manifest.rel = 'manifest'
+  manifest.href = './app.webmanifest'
+  document.head.append(manifest)
+}
+if (!quickStart) installable()
+void boot().finally(() => {
+  if (quickStart) requestAnimationFrame(installable)
+}).catch((error) => {
+  console.warn(error)
+  // Keep the static 2D link usable even if a split module is unavailable.
+  curtain.inert = false
+  curtain.style.removeProperty('display')
+})

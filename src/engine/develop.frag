@@ -15,17 +15,41 @@ uniform bool shafts;
 float metres(ivec2 p){
     return nearClip/(1.-texelFetch(depth,p,0).r*(1.-nearClip/farClip));
 }
-vec2 shadows(){
+#if DETAIL == 0
+uniform vec2 shadeSize;
+// The centre of each low-resolution texel was evaluated at the nearest
+// scene pixel. Reject neighbours across depth breaks (columns and railings).
+vec4 reconstruct(float z,ivec2 top){
+    vec2 at=st*shadeSize-.5;
+    vec2 f=fract(at);
+    vec2 sum=vec2(0.);
+    float total=0.;
+    for(int i=0;i<4;i++){
+        vec2 side=vec2(i&1,i>>1);
+        ivec2 q=ivec2(clamp(floor(at)+side,vec2(0.),shadeSize-1.));
+        ivec2 source=min(ivec2((vec2(q)+.5)/shadeSize/pixel),top);
+        vec2 weight=mix(1.-f,f,side);
+        float w=weight.x*weight.y*max(0.,1.-abs(metres(source)-z)/(.025*z+.008));
+        sum+=w*texelFetch(shade,q,0).rg;
+        total+=w;
+    }
+    return total>.001?vec4(sum/total,0.,1.):vec4(1.);
+}
+#endif
+vec4 shadows(){
     // Average the noise with neighbours on the same surface.
     ivec2 p=ivec2(floor(st/pixel)),top=ivec2(round(1./pixel))-1;
     p=clamp(p,ivec2(0),top);
     float z=metres(p),total=1.;
-    vec2 sum=texelFetch(shade,p,0).rg;
+#if DETAIL == 0
+    if(shadeSize.x<float(top.x+1)||shadeSize.y<float(top.y+1))return reconstruct(z,top);
+#endif
+    vec4 sum=texelFetch(shade,p,0);
     for(int i=0;i<8;i++){
         ivec2 o=i<4?ivec2((i&1)*2-1,(i>>1)*2-1):(i<6?ivec2((i-4)*2-1,0):ivec2(0,(i-6)*2-1));
         ivec2 q=clamp(p+o,ivec2(0),top);
         float w=max(0.,1.-abs(metres(q)-z)/(.012*z+.004));
-        sum+=w*texelFetch(shade,q,0).rg;
+        sum+=w*texelFetch(shade,q,0);
         total+=w;
     }
     return sum/total;
@@ -51,11 +75,18 @@ void main(){
     vec3 c=min(max(lit.rgb,vec3(0.)),vec3(200.));
     float share=clamp(lit.a,0.,1.);
     if(lit.a>=0.){
-        vec2 s=shadows();
+        vec4 s=shadows();
         // Light that enters a crevice bounces and leaves it brighter than
         // the open angle alone suggests (Jimenez), here for pale stone.
-        float a=s.r,bounced=max(a,((a*1.02-.79)*a+.77)*a);
-        c*=mix(mix(a,bounced,.6),s.g,share);
+#if DETAIL >= 3
+        vec3 a=s.rgb;
+        float direct=s.a;
+#else
+        vec3 a=s.rrr;
+        float direct=s.g;
+#endif
+        vec3 bounced=max(a,((a*1.02-.79)*a+.77)*a);
+        c*=mix(mix(a,bounced,.6),vec3(direct),share);
     }
     if(shafts){
         // The beams are sampled with a dither. Four soft taps cover its pattern.

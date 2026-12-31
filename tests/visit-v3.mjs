@@ -51,6 +51,8 @@ try {
     return { time, pixels: canvas.width * canvas.height, draws: window.draws }
   })
   console.log(stats)
+  // Slow machines may have legitimately reached the 1.2s photo fallback.
+  if (stats.time < 1200) assert.ok(!requests.some((url) => url.includes('/landing-')))
   assert.ok(stats.draws > 0)
   assert.ok(stats.pixels <= 552000)
   await new Promise((resolve) => setTimeout(resolve, 2100))
@@ -88,6 +90,44 @@ try {
   await page.waitForSelector('#quick-walk[data-place=crypt]')
   assert.ok(!requests.some((url) => /mini-v2|\/entry-|\/three-|\/scene-/.test(url)))
   console.log('15 stations and crypt OK')
+  // A narrower, slower phone gets a smaller buffer and no decorative
+  // downloads. The controls must fit even with the longest upgrade label.
+  const context = await browser.createBrowserContext()
+  const phone = await context.newPage()
+  const traffic = []
+  phone.on('request', request => traffic.push(request.url()))
+  phone.on('pageerror', error => errors.push(error.message))
+  await phone.evaluateOnNewDocument(() => {
+    Object.defineProperty(navigator, 'hardwareConcurrency', { value: 2 })
+    Object.defineProperty(navigator, 'deviceMemory', { value: 1 })
+    Object.defineProperty(navigator, 'connection', { value: { effectiveType: '3g', downlink: 1 } })
+  })
+  await phone.setViewport({ width: 320, height: 568, isMobile: true, hasTouch: true, deviceScaleFactor: 3 })
+  await phone.goto(base + '?lang=es')
+  await phone.waitForSelector('#quick-walk[data-room=plaza]')
+  for (const [width, height] of [[320, 568], [568, 320]]) {
+    await phone.setViewport({ width, height, hasTouch: true, isMobile: true, deviceScaleFactor: 3 })
+    const result = await phone.evaluate(async () => {
+      const select = selector => document.querySelector('#quick-walk ' + selector)
+      select('.detail').textContent = 'Vista completa · 100 %'
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const canvas = document.querySelector('body>canvas')
+      const bounds = ['a', 'select', '.detail', 'input', '.pad'].map(s => select(s).getBoundingClientRect())
+      return {
+        pixels: canvas.width * canvas.height,
+        fits: bounds.every((a, i) =>
+          a.left >= 0 && a.top >= 0 && a.right <= innerWidth && a.bottom <= innerHeight &&
+          bounds.slice(i + 1).every(b =>
+            a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom)),
+      }
+    })
+    assert.ok(result.pixels > 0 && result.pixels < 322000)
+    assert.ok(result.fits, 'Controls overlap at ' + width)
+  }
+  await new Promise(resolve => setTimeout(resolve, 1700))
+  assert.ok(!traffic.some(url => /walk-(ornament|gardens|facade-city)|\/entry-|\/three-/.test(url)))
+  await context.close()
+  console.log('Two-core profile, slow connection and narrow layout OK')
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

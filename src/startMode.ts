@@ -5,7 +5,7 @@ export const measuring = query.get('messung') === '1'
 export const compactModel = query.get('modell') === '1'
 const device = navigator as Navigator & {
   deviceMemory?: number
-  connection?: { effectiveType?: string; downlink?: number }
+  connection?: { saveData?: boolean; effectiveType?: string; downlink?: number }
 }
 const touch = matchMedia('(pointer: coarse)').matches
 const cores = device.hardwareConcurrency || 4
@@ -18,7 +18,12 @@ export const plan = visitPlan({
   network: device.connection?.effectiveType,
   downlink: device.connection?.downlink,
 })
-export const quickStart =
-  !compactModel &&
-  (!location.hash || /^#(?:ort\/(?:[1-9]|1[0-5])|krypta)$/.test(location.hash)) &&
-  (query.get('schnell') === '1' || (!query.has('schnell') && !query.has('qualitaet')))
+export const quickStart = window.sagradaWalk
+
+export function saveData() {
+  try {
+    const saved = localStorage.getItem('save-data')
+    if (saved !== null) return saved === '1'
+  } catch {}
+  return !!device.connection?.saveData
+}

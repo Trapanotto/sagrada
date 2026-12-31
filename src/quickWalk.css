@@ -4,6 +4,8 @@
   z-index: 20;
 
   --pad: clamp(12px, 3vw, 36px);
+  --left: max(var(--pad), env(safe-area-inset-left));
+  --right: max(var(--pad), env(safe-area-inset-right));
   user-select: none;
 }
 body > canvas.streaming {
@@ -19,9 +21,16 @@ body > canvas.streaming {
   cursor:grab;
   position: absolute;
 }
-#quick-walk .bar {
+#quick-walk .toolbar {
   position: absolute;
-  inset: max(var(--pad), env(safe-area-inset-top)) var(--pad) auto;
+  inset: max(var(--pad), env(safe-area-inset-top)) var(--right) auto var(--left);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  pointer-events: none;
+}
+#quick-walk .toolbar :is(button, select, a, label) { pointer-events: auto }
+#quick-walk .bar {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -50,7 +59,7 @@ body > canvas.streaming {
   pointer-events: none;
   position: absolute;
   bottom: max(var(--pad), env(safe-area-inset-bottom));
-  right: var(--pad);
+  right: var(--right);
   max-width: calc(100% - 166px);
   padding: 8px 15px;
   font-weight: 400;
@@ -60,7 +69,7 @@ body > canvas.streaming {
   grid-template-columns: repeat(3, 46px);
   gap: 2px;
   position: absolute;
-  left: var(--pad);
+  left: var(--left);
   bottom: max(var(--pad), env(safe-area-inset-bottom));
 }
 #quick-walk .pad button {
@@ -93,17 +102,13 @@ body > canvas.streaming {
 }
 
 #quick-walk .near {
-  position: absolute;
-  top: 32%;
-  left: 50%;
-  transform: translateX(-50%);
+  justify-self: center;
+  margin-top: max(0px, 32dvh - 130px);
   color: #231607;
   background: #ffdc96;
 }
 #quick-walk .walk-clock {
-  position: absolute;
-  top: calc(max(var(--pad), env(safe-area-inset-top)) + 54px);
-  left: var(--pad);
+  justify-self: start;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -121,10 +126,9 @@ body > canvas.streaming {
   accent-color: #ffdc96;
 }
 #quick-walk .walk-clock span { font-size: 20px }
-#quick-walk .near { top: max(130px, 32%) }
-@media (max-width: 370px) {
-  #quick-walk .walk-clock { top: 113px }
-  #quick-walk .near { top: 166px }
+#quick-walk select { max-width: min(36vw, 245px) }
+@media (max-width: 600px) {
+  #quick-walk select { flex: 1; min-width: 80px; max-width: none }
+  #quick-walk .bar { flex-wrap: nowrap }
+  #quick-walk .detail { max-width: 41vw; font-variant-numeric: tabular-nums }
 }
-
-#quick-walk select {max-width: min(36vw, 245px)}

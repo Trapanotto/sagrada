@@ -4,9 +4,7 @@ import { plan, measuring } from './startMode'
 import { resolutionGovernor } from './visitPlan'
 import { getLang, stationTitle } from './startText'
 import { world } from './engine/world'
-import { floor, roads } from './worldFloor'
-import type { Part } from './sector'
-import './quickWalk.css'
+import { worldStream } from './worldStream'
 
 const labels = {
   de: [
@@ -81,7 +79,7 @@ const labels = {
 
 const directions = ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n))
-export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean) {
+export async function quickWalk(saving: () => boolean) {
   const events = new AbortController()
   const opts = { signal: events.signal }
   const root = document.createElement('section')
@@ -90,17 +88,17 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const help = t[matchMedia('(pointer: coarse)').matches ? 14 : 6]
   root.innerHTML = `<div class="look" tabindex="0" role="application" aria-label="${help}"></div>
-    <div class="bar"><a href="?modell=1&lang=${getLang()}">${t[5]}</a>
+    <div class="toolbar"><div class="bar"><a href="?modell=1&lang=${getLang()}">${t[5]}</a>
     <select aria-label="${t[9]}">${rooms.map((room, i) => `<option value="${room}">${t[i]}</option>`).join('')}</select>
     <button class="detail">${t[4]} ↗</button></div>
-    <button class="near" hidden></button>
+    <button class="near" hidden></button></div>
     <div class="pad">${['↑', '←', '↓', '→'].map((arrow, i) => `<button aria-label="${t[10 + i]}">${arrow}</button>`).join('')}</div>
     <div class="note" role="status">${help}</div>`
   const clock = document.createElement('label')
   clock.className = 'walk-clock'
   const title = { de: 'Tageszeit', en: 'Time of day', es: 'Hora del día', ca: 'Hora del dia' }[getLang()]
   clock.innerHTML = `<span aria-hidden="true">☀</span><input type="range" min="7" max="19" value="16.5" step=".25" aria-label="${title}"><time>16:30</time>`
-  root.append(clock)
+  root.querySelector('.bar')!.after(clock)
   const slider = clock.querySelector('input')!
   slider.oninput = () => {
     const minutes = slider.valueAsNumber * 60
@@ -117,14 +115,10 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
   const note = root.querySelector<HTMLElement>('.note')!
   const renderer = world(surface, events.signal, reduced)
   const governor = resolutionGovernor()
-  async function loadDestination(next: Room, index?: number) {
-    const tasks = [renderer.load(next)]
-    if (next === 'tower') tasks.push(renderer.load('nave'))
-    if (next === 'crypt') tasks.push(renderer.load('below'))
-    if (index !== undefined && next === 'plaza') tasks.push(renderer.load('plaza-city'), roads(events.signal))
-    if (index === 14 || index === 12) tasks.push(renderer.load('interior'))
-    await Promise.all(tasks)
-  }
+  const stream = worldStream(renderer, plan, events.signal, wake, (state) => {
+    const message = state === 'ready' ? help : state === 'loading' ? t[7] : t[8]
+    if (!target && note.textContent !== message) note.textContent = message
+  })
   const original = location.hash
   let point = original.startsWith('#ort/') ? Number(original.slice(5)) - 1 : undefined
   let { room, x, y, z, yaw, pitch } =
@@ -133,7 +127,7 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
   let level = flying ? 0 : y - 1.67
   select.value = point === undefined ? room : 'ort/' + (point + 1)
   try {
-    await Promise.all([firstFrame, renderer.load('plaza'), loadDestination(room, point)])
+    await Promise.all([renderer.load('plaza'), stream.destination(room, point)])
   } catch (error) {
     events.abort()
     throw error
@@ -148,45 +142,22 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
   surface.classList.add('streaming')
   surface.dataset.world = 'base'
   let presenting = false
-  const exterior: Part[] = ['facade', 'plaza-city', 'ornament', 'gardens', 'facade-city']
-  const interior: Part[] = ['interior', 'tower', 'facade']
-  const underground: Part[] = ['below']
-  let busy = false,
-    enabled = false
-  const skipped = new Set<Part>()
-  let roadRequest = false
-  const extend = () => {
-    if (!roadRequest) {
-      roadRequest = true
-      void roads(events.signal).catch(() => {
-        roadRequest = false
-      })
-    }
-  }
-  // Re-evaluate after each download. A change of room or falling frame
-  // rate can supersede the rest of a queue. Critical movement always wins.
+  let enabled = false
   function refine() {
-    if (busy || !enabled || saving() || events.signal.aborted || presenting || target || document.hidden) return
-    if (governor.strained && (keys.size || held.size || quality < 1)) return
-    const list = room === 'crypt' ? underground : room === 'nave' ? interior : exterior
-    const next = list.find((part) => !renderer.has(part) && !skipped.has(part))
-    if (!next) return
-    busy = true
-    void renderer
-      .load(next)
-      .catch(() => skipped.add(next))
-      .finally(() => {
-        busy = false
-        wake()
-      })
+    if (!enabled || saving() || presenting || target || document.hidden) return
+    const moving = !!(keys.size || held.size || quality < 1 || performance.now() < dragUntil)
+    stream.refine(room, moving, governor.strained)
   }
   let request = 0,
     last = 0,
     target = 0
   const keys = new Set<string>()
   const held = new Map<number, string>()
-  const down = (key: string, arrow: string) =>
-    Number(keys.has(key) || keys.has(arrow) || [...held.values()].includes(arrow))
+  function down(key: string, arrow: string) {
+    if (keys.has(key) || keys.has(arrow)) return 1
+    for (const direction of held.values()) if (direction === arrow) return 1
+    return 0
+  }
   const near = root.querySelector<HTMLButtonElement>('.near')!
   let nearby: Room | undefined
   function proximity() {
@@ -203,7 +174,7 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
     near.hidden = !next
     if (next) {
       near.textContent = (next === 'tower' ? '↑ ' : next === 'crypt' ? '↓ ' : '↩ ') + t[rooms.indexOf(next)]
-      if (!saving())
+      if (!saving() && !plan.limited)
         void renderer
           .load(next)
           .then(wake)
@@ -215,57 +186,7 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
     select.value = nearby
     select.dispatchEvent(new Event('change'))
   }
-  let retryAt = 0
-  let approaching = false,
-    looking = point !== undefined
-  function loadNearEntrance() {
-    if (performance.now() < retryAt || approaching || renderer.has('nave')) return
-    approaching = true
-    renderer
-      .load('nave')
-      .then(() => {
-        note.textContent = help
-        draw()
-      })
-      .catch(() => {
-        approaching = false
-        retryAt = performance.now() + 4000
-        note.textContent = t[8]
-      })
-  }
-  function attempt(u: number, v: number, height: number) {
-    const next = floor(u, v, height)
-    if (next === null) return null
-    const required: Part[] = []
-    if (u < 35 && u > -35 && v > -100 && v < 5 && !renderer.has('nave')) required.push('nave')
-    if (next < 0) {
-      if (!renderer.has('crypt')) required.push('crypt')
-      if (!renderer.has('below')) required.push('below')
-    }
-    if (next > 0 && Math.abs(u) > 23 && !renderer.has('tower')) required.push('tower')
-    if (required.length) {
-      if (performance.now() < retryAt) return null
-      for (const part of required)
-        if (!waiting.has(part)) {
-          waiting.add(part)
-          note.textContent = t[7]
-          renderer
-            .load(part)
-            .then(() => {
-              note.textContent = help
-              wake()
-            })
-            .catch(() => {
-              retryAt = performance.now() + 4000
-              note.textContent = t[8]
-            })
-            .finally(() => waiting.delete(part))
-        }
-      return null
-    }
-    return next
-  }
-  const waiting = new Set<Part>()
+  let looking = point !== undefined
   function move(dt: number) {
     const forward = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown')
     const side = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft')
@@ -278,20 +199,12 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
     const dz = step * (-side * Math.sin(yaw) - forward * Math.cos(yaw))
     if (!forward && !side) return
     point = undefined
-    if (x < 50 && x > -50 && z > -110 && z < 12) loadNearEntrance()
-    if (x > 70 || x < -23 || z > -9 || z < -90) {
-      extend()
-      if (!renderer.has('plaza-city'))
-        void renderer
-          .load('plaza-city')
-          .then(wake)
-          .catch(() => {})
-    }
+    stream.approach(x, z, level)
     if (flying) {
       x = clamp(x + dx, -140, 154)
       z = clamp(z + dz, -177, 68)
     } else {
-      ;[x, z, level] = walk(x, z, dx, dz, level, attempt)
+      ;[x, z, level] = walk(x, z, dx, dz, level, stream.attempt)
       y = level + 1.67
     }
     room = level < 0 ? 'crypt' : level > 20 ? 'tower' : Math.abs(x) < 30 && z < 0 && z > -91 ? 'nave' : 'plaza'
@@ -341,7 +254,7 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
     target = token
     note.textContent = t[7]
     try {
-      await loadDestination(next, index)
+      await stream.destination(next, index)
       if (target !== token) return
       looking = index !== undefined
       point = index

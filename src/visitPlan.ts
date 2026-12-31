@@ -4,8 +4,10 @@ export function visitPlan({ cores, memory, touch, network, downlink }: Capacity)
   const small = memory <= 4 || cores <= 4 || (touch && cores <= 6)
   const limited = (network && ['slow-2g', '2g', '3g'].includes(network)) || (downlink ?? Infinity) < 2
   return {
+    small,
+    limited: !!limited,
     automatic: !small && !limited,
-    pixels: small ? 550000 : touch || cores <= 8 ? 920000 : 2073600,
+    pixels: cores <= 2 || memory <= 1 ? 320000 : small ? 550000 : touch || cores <= 8 ? 920000 : 2073600,
     delay: touch || cores <= 8 ? 1400 : 100,
   }
 }

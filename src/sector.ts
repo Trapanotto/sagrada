@@ -46,20 +46,22 @@ async function prepare(part: Part, data: ArrayBuffer, signal: AbortSignal) {
   return decode(part, new Uint8Array(data))
 }
 
-export async function sector(part: Part, signal: AbortSignal, retry = true): Promise<ReturnType<typeof decode>> {
+export async function sector(part: Part, signal: AbortSignal, priority: RequestPriority, retry = true): Promise<ReturnType<typeof decode>> {
   const url = new URL('./pack/' + files[part].file, location.href).href
   let cache: Cache | undefined
   try {
     cache = await caches.open('sagrada-walk-1')
   } catch {}
-  const cached = retry ? await cache?.match(url).catch(() => undefined) : undefined
+  const early = part === 'plaza' ? await window.sagradaPlaza : undefined
+  if (part === 'plaza') delete window.sagradaPlaza
+  const cached = early ? early.cached && early.response : retry && await cache?.match(url).catch(() => undefined)
   const controller = new AbortController()
   const cancel = () => controller.abort()
   signal.throwIfAborted()
   signal.addEventListener('abort', cancel, { once: true })
   const timer = setTimeout(cancel, 20000)
   try {
-    const response = cached ?? (await fetch(url, { signal: controller.signal }))
+    const response = early?.response ?? (cached || await fetch(url, { signal: controller.signal, priority }))
     if (!response.ok || !response.body) throw Error(part)
     const copy = !cached && cache ? response.clone() : undefined
     const data = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
@@ -70,7 +72,7 @@ export async function sector(part: Part, signal: AbortSignal, retry = true): Pro
   } catch (error) {
     if (!cached || signal.aborted) throw error
     await cache?.delete(url).catch(() => {})
-    return sector(part, signal, false)
+    return sector(part, signal, priority, false)
   } finally {
     clearTimeout(timer)
     signal.removeEventListener('abort', cancel)

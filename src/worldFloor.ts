@@ -3,15 +3,38 @@ import start from './startPositions.json'
 import { walkFloor } from './walking'
 
 type Wall = [number[], number[] | null]
-const walls = obstacles as Wall[]
-let outside: Wall[] | undefined
+// A step can test several points per axis. Index each obstacle once in
+// every eight-metre cell touched by its footprint, including cell borders.
+export function obstacleGrid(walls: Wall[]) {
+  const cells = new Map<number, Wall[]>()
+  const cell = (metres: number) => Math.floor(metres / 8)
+  const key = (x: number, z: number) => x * 1024 + z
+  for (const wall of walls) {
+    const [west, east, north, south] = wall[0]
+    for (let x = cell(west); x <= cell(east); x++) {
+      for (let z = cell(north); z <= cell(south); z++) {
+        const id = key(x, z)
+        const group = cells.get(id)
+        if (group) group.push(wall)
+        else cells.set(id, [wall])
+      }
+    }
+  }
+  return (x: number, z: number) => {
+    const group = cells.get(key(cell(x), cell(z)))
+    return !group || clear(group, x, z)
+  }
+}
+const local = obstacleGrid(obstacles as Wall[])
+let outside: ReturnType<typeof obstacleGrid> | undefined
 let pending: Promise<void> | undefined
 export async function roads(signal: AbortSignal) {
   if (outside) return
   return (pending ??= (async () => {
     const response = await fetch('./pack/' + start.roadFile, { signal })
     if (!response.ok || !response.body) throw Error(start.roadFile)
-    outside = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json()
+    const walls = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json()
+    outside = obstacleGrid(walls)
   })().finally(() => (pending = undefined)))
 }
 function clear(list: Wall[], x: number, z: number) {
@@ -29,5 +52,5 @@ export function floor(x: number, z: number, h: number) {
 }
 function unobstructed(x: number, z: number) {
   if (!outside && (x > 79 || x < -31 || z < -98 || z > 2)) return false
-  return clear(walls, x, z) && (!outside || clear(outside, x, z))
+  return local(x, z) && (!outside || outside(x, z))
 }

@@ -6,7 +6,7 @@ Ein virtueller Besuch für Smartphone und Desktop. Alle Geräte nutzen denselben
 
 ## Schneller 3D-Einstieg
 
-[Messwerte und Testaufbau für Version 3](docs/V3.md)
+[Aktuelle Messwerte und Aufbau der Grafik-Engine](docs/LEISTUNG.md) · [Frühere Messreihe](docs/V3.md)
 
 [Vorplatz](docs/v3-platz.jpg) · [Kirchenschiff im kompakten Rundgang](docs/v3-mobil.jpg) · [Säulenwald auf Ultra](docs/v3-ultra.jpg)
 
@@ -16,8 +16,8 @@ Gehe mit WASD, den Pfeiltasten oder den vier Bildschirmtasten durch das mittlere
 
 ### Wie das Bild feiner wird
 
-1. Der [erste Zeichenpass](src/engine/world.ts) braucht am Vorplatz nur 54.514 Byte Geometrie. Er lädt anschließend Fassade, Umgebung und Verzierungen nach. Das Kirchenschiff wird beim Annähern angefordert. Ortswechsel haben Vorrang vor weiteren Details. **Daten sparen** unterbindet optionale Downloads.
-2. Der [Ladeplan](src/visitPlan.ts) begrenzt das Startbild je nach Gerät auf rund 0,55, 0,92 oder 2,07 Millionen Pixel. Beim Gehen und Drehen reagieren Auflösung und Sichtweite kleiner Details auf die gemessene Bilddauer. Steht die Kamera still, kehrt die Schärfe zurück. Anschließend pausiert die Ausgabe bis zur nächsten Änderung.
+1. Der Browser fordert die 54.514 Byte Geometrie des Vorplatzes schon [im Seitenkopf](src/preflight.ts) an. Die [Ladesteuerung](src/worldStream.ts) ergänzt Fassade, Umgebung und Verzierungen. Bei langsamer Verbindung entfallen optionale Verzierungen und Gärten. Das Kirchenschiff wird beim Annähern angefordert. Ortswechsel haben Vorrang vor weiteren Details. **Daten sparen** unterbindet optionale Downloads.
+2. Der [Ladeplan](src/visitPlan.ts) begrenzt das Startbild je nach Gerät auf rund 0,32, 0,55, 0,92 oder 2,07 Millionen Pixel. Beim Gehen und Drehen reagieren Auflösung und Sichtweite kleiner Details auf die gemessene Bilddauer. Steht die Kamera still, kehrt die Schärfe zurück. Anschließend pausiert die Ausgabe bis zur nächsten Änderung.
 3. Auf leistungsfähigen Geräten beginnt der Ausbau zur **Vollansicht** nach 100 ms, auf geeigneten Touchgeräten und Rechnern mit höchstens acht logischen Kernen nach 1,4 Sekunden. Bei wenig Speicher, wenigen Kernen, langsamer Verbindung oder Datensparen bleibt die manuelle Schaltfläche verfügbar. Das gilt auch bei anhaltend langsamen Bildern zum Start.
 4. Die [detaillierte Beleuchtung](src/engine/render.ts) übernimmt Position, Blickwinkel und Uhrzeit auf demselben WebGL2-Canvas, sobald du innehältst. Der Übergang dauert 460 ms und entfällt bei reduzierter Bewegung. Geometriedetail und Reichweite der Kontaktschatten gleiten zwischen den Leistungsstufen. Die [Pufferregelung](src/engine/budget.ts) passt die aktive Fläche von Szene, Spiegelung, Lichtstrahlen und Überstrahlung mit jedem Bild an. Der Speicher bleibt beim Skalieren reserviert. So bleibt die Bildhistorie für die Kantenglättung erhalten.
 
@@ -25,7 +25,7 @@ Gehe mit WASD, den Pfeiltasten oder den vier Bildschirmtasten durch das mittlere
 
 Führe nach Änderungen an Geometrie, Hindernissen oder Standpunkten `npm run bake-walk` mit einem Chromium-Browser aus. [Der Export](scripts/bake-world.mjs) erstellt die Startnetze aus derselben Szene wie die Vollansicht und schreibt Hindernisse, Standpunkte und das Dateiverzeichnis nach `src`. Die komprimierten Netze in `public/pack` enthalten zentimetergenaue Koordinaten der ausgewählten Eckpunkte. [Die Wegberechnung](src/walking.ts) teilt Schritte, Treppen und Ebenen zwischen beiden Zeichenpässen.
 
-Nach dem Build prüft `npm run visit-v3` ein simuliertes Smartphone mit vier Kernen und 2 GB RAM. `npm run quick-walk` testet Touch, Tastatur, Cache, Übergabe und die Grenze von 150 KB bis zum ersten an WebGL übergebenen Bild bei 4 Mbit/s und 100 ms Latenz. Die Messung umfasst keine nachfolgenden Detaildateien. Für den vollständigen Starttest verwende `npm run startup`.
+Nach dem Build prüft `npm run visit-v3` zwei simulierte Smartphones mit vier Kernen und 2 GB RAM sowie zwei Kernen und 1 GB RAM. `npm run cold-walk` misst fünf Kaltstarts. `npm run quick-walk` testet Touch, Tastatur, Cache, Übergabe und die Grenze von 95 KB bis zum ersten an WebGL übergebenen Bild bei 4 Mbit/s und 100 ms Latenz. Die Messung umfasst keine nachfolgenden Detaildateien. Für den vollständigen Starttest verwende `npm run startup`.
 
 ## Drehbares Außenmodell
 
@@ -332,7 +332,9 @@ Der Kreis unten links bewegt dich, ein zweiter Finger dreht den Blick. Mit zwei 
 
 Beim direkten Start der Vollansicht wählt ein kurzer Grafiktest Leicht, Mittel, Hoch oder Ultra. Meldet der Browser weniger als 4 GB Arbeitsspeicher, startet die Automatik direkt mit Leicht. Das gilt auch bei höchstens 4 GB und bis zu vier logischen Prozessoren auf Touchgeräten oder bei einfacher Grafik. Für dieselbe Grafikkarte verwendet der Browser die Messung eine Stunde lang erneut, sofern er sie lokal speichern kann. Bei hoher Last sinken die interne Auflösung, die Reichweite feiner Schatten und der Detailgrad entfernter Objekte. „Scharf“ kann dann auf einen gleichmäßigen Takt von 30 Bildern pro Sekunde wechseln. War eine Stufe längere Zeit zu viel, beginnt der nächste Besuch eine tiefer. Unter „?“ lässt sich die Stufe selbst festlegen und statt „Scharf“ auch „Flüssig“ wählen. `?qualitaet=leicht`, `mittel`, `hoch` oder `ultra` vor dem `#` der Adresse gilt nur für diesen Aufruf.
 
-Auf Handys und schwachen Laptops empfiehlt sich **? → Grafikstufe → Leicht**. Bei hoher Pixeldichte zeichnet Leicht die Szene intern mit höchstens rund 1,25 Megapixeln auf Touchgeräten und 1,6 Megapixeln am Computer. Mittel verwendet rund 1,9 bzw. 2,5 Megapixel. Sehr feine Details können dadurch auf dem Bildschirm weicher wirken. Die Auflösung exportierter Fotos bleibt unabhängig davon wählbar.
+Auf Handys und schwachen Laptops empfiehlt sich **? → Grafikstufe → Leicht**. Bei hoher Pixeldichte zeichnet Leicht die Szene intern mit höchstens rund 1,25 Megapixeln auf Touchgeräten und 1,6 Megapixeln am Computer. Mittel verwendet rund 1,9 bzw. 2,5 Megapixel. Sehr feine Details können dadurch auf dem Bildschirm weicher wirken. In Bewegung berechnet Leicht die Umgebungsverdeckung und Kontaktschatten mit halber Breite und Höhe. An Kanten berücksichtigt die Rekonstruktion die Entfernung zur Kamera. Im Stand und beim Fotoexport steht die volle interne Auflösung bereit. Die Auflösung exportierter Fotos bleibt unabhängig davon wählbar.
+
+Auf Ultra fließt zusätzlich die Farbe benachbarter Flächen in die indirekte Beleuchtung ein. Bei ruhender Kamera nutzt die Kantenglättung eine längere Folge von Abtastpositionen. Auflösung und Lichtberechnung passen sich der verfügbaren Leistung an.
 
 Bei Leicht und Mittel teilen sich die Rechenaufgaben für Skulpturen und vereinfachte Formen bis zu sechs Hintergrundthreads. Bei ruhender Kamera laufen Umgebungsanimationen nach einer kurzen Beruhigungsphase mit höchstens rund 30 Bildern pro Sekunde. Auf Touchgeräten pausieren sie nach etwa vier Sekunden Ruhe, sonst nach acht Sekunden. Bewegungen, laufende Zeitraffer und das Orgelspiel bleiben aktiv.
 

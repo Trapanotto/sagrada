@@ -1,4 +1,4 @@
-import { quickStart } from './startMode'
+import { quickStart, saveData } from './startMode'
 import { miniature } from './mini'
 import { stationTitle, startText } from './startText'
 
@@ -13,12 +13,7 @@ declare global {
 export function startup() {
   const picker = document.querySelector<HTMLSelectElement>('#first-place')!
   const saver = document.querySelector<HTMLInputElement>('#save-data')!
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
-  let saved: string | null = null
-  try {
-    saved = localStorage.getItem('save-data')
-  } catch {}
-  saver.checked = saved === null ? !!connection?.saveData : saved === '1'
+  saver.checked = saveData()
   saver.onchange = () => {
     try {
       localStorage.setItem('save-data', saver.checked ? '1' : '0')
@@ -31,18 +26,8 @@ export function startup() {
   const places = [...window.sagradaStops.keys()]
   picker.add(new Option('', original))
   for (const index of places) picker.add(new Option('', '#ort/' + (index + 1)))
-  let delayed = quickStart
-  const timer = quickStart
-    ? setTimeout(() => {
-        delayed = false
-        preview()
-      }, 1200)
-    : undefined
   function preview() {
-    if (delayed && picker.value === original) {
-      photo.hidden = true
-      return
-    }
+    if (quickStart && document.querySelector('#quick-walk')) return
     const hash = picker.value
     const index = hash ? places.indexOf(Number(hash.replace(/^#ort\//, '')) - 1) : 0
     const name = window.sagradaPhoto(hash)
@@ -89,9 +74,7 @@ export function startup() {
   }
   const model = quickStart
     ? {
-        stop() {
-          clearTimeout(timer)
-        },
+        stop() {},
         firstFrame: Promise.resolve(),
       }
     : miniature(picker, saver)
