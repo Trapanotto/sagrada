@@ -4,28 +4,23 @@ Ein virtueller Besuch für Smartphone und Desktop. Alle Geräte nutzen denselben
 
 ![Vorplatz der Geburtsfassade](docs/vorplatz.jpg)
 
-## Schneller 3D-Einstieg
+## [Rundgang starten](https://trapanotto.github.io/sagrada/)
 
-[Aktuelle Messwerte und Aufbau der Grafik-Engine](docs/LEISTUNG.md) · [Frühere Messreihe](docs/V3.md)
+Auf dem Vorplatz kannst du sofort losgehen. Nutze WASD, die Pfeiltasten oder die Bildschirmsteuerung und ziehe zum Umsehen. Der Sonnenregler verändert die Tageszeit. Alle Geräte öffnen automatisch dieselbe begehbare Szene mit Rundgängen, Karten, Aufzügen, Flugmodus und Fotoexport. Der Browser übernimmt die letzte Position, Blickrichtung und Uhrzeit auf derselben Zeichenfläche. Während du eine Taste hältst oder den Bildschirm berührst, bleibt die Steuerung unter deiner Hand.
 
-[Vorplatz](docs/v3-platz.jpg) · [Kirchenschiff im kompakten Rundgang](docs/v3-mobil.jpg) · [Säulenwald auf Ultra](docs/v3-ultra.jpg)
+### Was beim ersten Aufruf passiert
 
-Der [Rundgang](./index.html?schnell=1) beginnt auf dem Vorplatz. Auch Ortslinks von `#ort/1` bis `#ort/15` und `#krypta` starten mit der vereinfachten Geometrie. Wenn der Start länger als 1,2 Sekunden dauert, lädt die Seite ein verfügbares Ortsfoto. Die drehbare Miniatur erreichst du über **Menü**. Mit [Vollansicht](./index.html?schnell=0) oder einer Grafikstufe in der Adresse startest du direkt mit der aufwendigeren Beleuchtung.
+1. Der [Seitenkopf](src/preflight.ts) startet die Module und die ersten 32.186 Byte des Vorplatzes parallel. Der [Export](scripts/first-view.mjs) sortiert Dreiecke nach Sichtbarkeit am Startpunkt. Der Rest des Platzes folgt direkt nach dem ersten Bild. Auch die 15 Ortslinks und die Krypta sind während des Aufbaus steuerbar.
+2. [Der Startcode](src/boot.ts) lädt auf allen Geräten die vollständige Szene. Bei einer langsamen Verbindung oder wenig Arbeitsspeicher hat die Steuerung etwas mehr Vorlauf. Die Grafikleistung beeinflusst Bildberechnung und Speicherbedarf. **Daten sparen** unterbindet zusätzliche Oberflächen und Scans. Bei einem Übertragungsfehler bleibt die erste Szene bedienbar.
+3. [Die Engine](src/engine/render.ts) passt den Rechenaufwand an die gemessene Bilddauer an. Im Stand kehren Schärfe, Kontaktschatten und Geometriedetails zurück. Auf Ultra projizieren mehrere Strahlen der Sonnenscheibe das Licht durch die Farbfenster. Die Automatik kann auch auf leistungsfähigen Touchgeräten Hoch oder Ultra wählen.
 
-Gehe mit WASD, den Pfeiltasten oder den vier Bildschirmtasten durch das mittlere Portal. Ziehe zum Umsehen oder nutze J/L und I/K. Die Ortsliste enthält die 15 Standpunkte und vier Abkürzungen. Der Sonnenregler verschiebt das Licht zwischen 7 und 19 Uhr.
-
-### Wie das Bild feiner wird
-
-1. Der Browser fordert die 54.514 Byte Geometrie des Vorplatzes schon [im Seitenkopf](src/preflight.ts) an. Die [Ladesteuerung](src/worldStream.ts) ergänzt Fassade, Umgebung und Verzierungen. Bei langsamer Verbindung entfallen optionale Verzierungen und Gärten. Das Kirchenschiff wird beim Annähern angefordert. Ortswechsel haben Vorrang vor weiteren Details. **Daten sparen** unterbindet optionale Downloads.
-2. Der [Ladeplan](src/visitPlan.ts) begrenzt das Startbild je nach Gerät auf rund 0,32, 0,55, 0,92 oder 2,07 Millionen Pixel. Beim Gehen und Drehen reagieren Auflösung und Sichtweite kleiner Details auf die gemessene Bilddauer. Steht die Kamera still, kehrt die Schärfe zurück. Anschließend pausiert die Ausgabe bis zur nächsten Änderung.
-3. Auf leistungsfähigen Geräten beginnt der Ausbau zur **Vollansicht** nach 100 ms, auf geeigneten Touchgeräten und Rechnern mit höchstens acht logischen Kernen nach 1,4 Sekunden. Bei wenig Speicher, wenigen Kernen, langsamer Verbindung oder Datensparen bleibt die manuelle Schaltfläche verfügbar. Das gilt auch bei anhaltend langsamen Bildern zum Start.
-4. Die [detaillierte Beleuchtung](src/engine/render.ts) übernimmt Position, Blickwinkel und Uhrzeit auf demselben WebGL2-Canvas, sobald du innehältst. Der Übergang dauert 460 ms und entfällt bei reduzierter Bewegung. Geometriedetail und Reichweite der Kontaktschatten gleiten zwischen den Leistungsstufen. Die [Pufferregelung](src/engine/budget.ts) passt die aktive Fläche von Szene, Spiegelung, Lichtstrahlen und Überstrahlung mit jedem Bild an. Der Speicher bleibt beim Skalieren reserviert. So bleibt die Bildhistorie für die Kantenglättung erhalten.
+[Messwerte und Testbedingungen](docs/LEISTUNG.md) · [Grafikoptionen](#handy-und-tablet) · [Direkt zum Außenmodell](https://trapanotto.github.io/sagrada/?modell=1)
 
 ### Änderungen am Bauwerk
 
 Führe nach Änderungen an Geometrie, Hindernissen oder Standpunkten `npm run bake-walk` mit einem Chromium-Browser aus. [Der Export](scripts/bake-world.mjs) erstellt die Startnetze aus derselben Szene wie die Vollansicht und schreibt Hindernisse, Standpunkte und das Dateiverzeichnis nach `src`. Die komprimierten Netze in `public/pack` enthalten zentimetergenaue Koordinaten der ausgewählten Eckpunkte. [Die Wegberechnung](src/walking.ts) teilt Schritte, Treppen und Ebenen zwischen beiden Zeichenpässen.
 
-Nach dem Build prüft `npm run visit-v3` zwei simulierte Smartphones mit vier Kernen und 2 GB RAM sowie zwei Kernen und 1 GB RAM. `npm run cold-walk` misst fünf Kaltstarts. `npm run quick-walk` testet Touch, Tastatur, Cache, Übergabe und die Grenze von 95 KB bis zum ersten an WebGL übergebenen Bild bei 4 Mbit/s und 100 ms Latenz. Die Messung umfasst keine nachfolgenden Detaildateien. Für den vollständigen Starttest verwende `npm run startup`.
+Nach dem Build prüft `npm run unified` den automatischen Start mit zwei gemeldeten Kernen, 1 GB Arbeitsspeicher und Datensparsignal bis zur Ortsauswahl. `npm run visit-v3` testet alle frühen Ortswechsel bei angehaltenem Szenenaufbau. `npm run cold-walk` misst fünf Kaltstarts mit einer Obergrenze von 70 KB für den ersten steuerbaren Vorplatz. `npm run startup` prüft weitere Startwege, den Cache, Touch und Tastatur.
 
 ## Drehbares Außenmodell
 
@@ -330,7 +325,7 @@ Oben rechts zeigt eine kleine runde Karte deinen Standort und deine Blickrichtun
 
 Der Kreis unten links bewegt dich, ein zweiter Finger dreht den Blick. Mit zwei Fingern auf dem Bild zoomst du. Im Flug erscheinen rechts Tasten zum Steigen und Sinken.
 
-Beim direkten Start der Vollansicht wählt ein kurzer Grafiktest Leicht, Mittel, Hoch oder Ultra. Meldet der Browser weniger als 4 GB Arbeitsspeicher, startet die Automatik direkt mit Leicht. Das gilt auch bei höchstens 4 GB und bis zu vier logischen Prozessoren auf Touchgeräten oder bei einfacher Grafik. Für dieselbe Grafikkarte verwendet der Browser die Messung eine Stunde lang erneut, sofern er sie lokal speichern kann. Bei hoher Last sinken die interne Auflösung, die Reichweite feiner Schatten und der Detailgrad entfernter Objekte. „Scharf“ kann dann auf einen gleichmäßigen Takt von 30 Bildern pro Sekunde wechseln. War eine Stufe längere Zeit zu viel, beginnt der nächste Besuch eine tiefer. Unter „?“ lässt sich die Stufe selbst festlegen und statt „Scharf“ auch „Flüssig“ wählen. `?qualitaet=leicht`, `mittel`, `hoch` oder `ultra` vor dem `#` der Adresse gilt nur für diesen Aufruf.
+Die Automatik wählt anhand eines kurzen Grafiktests Leicht, Mittel, Hoch oder Ultra. Meldet der Browser weniger als 4 GB Arbeitsspeicher, startet die Automatik direkt mit Leicht. Das gilt auch bei höchstens 4 GB und bis zu vier logischen Prozessoren auf Touchgeräten oder bei einfacher Grafik. Für dieselbe Grafikkarte verwendet der Browser die Messung eine Stunde lang erneut, sofern er sie lokal speichern kann. Bei hoher Last sinken die interne Auflösung, die Reichweite feiner Schatten und der Detailgrad entfernter Objekte. „Scharf“ kann dann auf einen gleichmäßigen Takt von 30 Bildern pro Sekunde wechseln. War eine Stufe längere Zeit zu viel, beginnt der nächste Besuch eine tiefer. Unter „?“ lässt sich die Stufe selbst festlegen und statt „Scharf“ auch „Flüssig“ wählen. `?qualitaet=leicht`, `mittel`, `hoch` oder `ultra` vor dem `#` der Adresse gilt nur für diesen Aufruf.
 
 Auf Handys und schwachen Laptops empfiehlt sich **? → Grafikstufe → Leicht**. Bei hoher Pixeldichte zeichnet Leicht die Szene intern mit höchstens rund 1,25 Megapixeln auf Touchgeräten und 1,6 Megapixeln am Computer. Mittel verwendet rund 1,9 bzw. 2,5 Megapixel. Sehr feine Details können dadurch auf dem Bildschirm weicher wirken. In Bewegung berechnet Leicht die Umgebungsverdeckung und Kontaktschatten mit halber Breite und Höhe. An Kanten berücksichtigt die Rekonstruktion die Entfernung zur Kamera. Im Stand und beim Fotoexport steht die volle interne Auflösung bereit. Die Auflösung exportierter Fotos bleibt unabhängig davon wählbar.
 

@@ -37,6 +37,14 @@ try {
       return draw.apply(this, args)
     }
   })
+  // Hold the next stage to exercise every route while construction is pending.
+  async function holdBuild(tab) {
+    await tab.setRequestInterception(true)
+    tab.on('request', req => {
+      if (!/\/landing-[^/]+\.js$/.test(req.url())) void req.continue()
+    })
+  }
+  await holdBuild(page)
   await page.setCacheEnabled(false)
   await page.emulateNetworkConditions({ download: 500000, upload: 125000, latency: 100 })
   await page.goto(server.resolvedUrls.local[0] + '?lang=de')
@@ -52,7 +60,7 @@ try {
   })
   console.log(stats)
   // Slow machines may have legitimately reached the 1.2s photo fallback.
-  if (stats.time < 1200) assert.ok(!requests.some((url) => url.includes('/landing-')))
+  assert.ok(requests.some((url) => url.includes('/landing-')), 'Start automatically on 2 GB')
   assert.ok(stats.draws > 0)
   assert.ok(stats.pixels <= 552000)
   await new Promise((resolve) => setTimeout(resolve, 2100))
@@ -103,6 +111,7 @@ try {
     Object.defineProperty(navigator, 'connection', { value: { effectiveType: '3g', downlink: 1 } })
   })
   await phone.setViewport({ width: 320, height: 568, isMobile: true, hasTouch: true, deviceScaleFactor: 3 })
+  await holdBuild(phone)
   await phone.goto(base + '?lang=es')
   await phone.waitForSelector('#quick-walk[data-room=plaza]')
   for (const [width, height] of [[320, 568], [568, 320]]) {
@@ -126,6 +135,7 @@ try {
   }
   await new Promise(resolve => setTimeout(resolve, 1700))
   assert.ok(!traffic.some(url => /walk-(ornament|gardens|facade-city)|\/entry-|\/three-/.test(url)))
+  assert.ok(traffic.some(url => url.includes('/landing-')), 'Start automatically even over 3G')
   await context.close()
   console.log('Two-core profile, slow connection and narrow layout OK')
   assert.deepEqual(errors, [])

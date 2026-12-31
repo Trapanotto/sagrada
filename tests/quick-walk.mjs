@@ -141,12 +141,14 @@ try {
         requests.length = 0
         await page.goto(url, { waitUntil: 'domcontentloaded' })
         await room('plaza')
-        await new Promise((resolve) => setTimeout(resolve, 2200))
-        assert.equal(parts().length, 0, 'Reuse cached square and skip optional detail')
-        assert.ok(!requests.some((r) => renderer.test(r)))
-        await page.click('#quick-walk .detail')
+        // Saving data suppresses optional art, never the controls or primary scene.
         await page.waitForSelector('#quick-walk[data-detail=failed]')
-        assert.ok(requests.some((r) => renderer.test(r)))
+        assert.equal(parts().length, 0, 'Reuse cached square and skip optional detail')
+        // Chromium may retry an aborted modulepreload when the import runs.
+        // Every attempt must target the same entry as the normal visit.
+        const attempts = requests.filter(r => renderer.test(r))
+        assert.ok(attempts.length >= 1 && attempts.length <= 2)
+        assert.equal(new Set(attempts).size, 1)
       }
     }
     assert.deepEqual(errors, [])

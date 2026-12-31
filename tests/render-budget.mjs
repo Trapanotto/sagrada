@@ -84,7 +84,7 @@ try {
         })
     }, tier === 'base')
     const base = tier === 'base'
-    await page.goto(server.resolvedUrls.local[0] + '?lang=de' + (base ? '' : '&qualitaet=' + tier + '#ort/1'))
+    await page.goto(server.resolvedUrls.local[0] + '?lang=de' + (base ? '&messung=1' : '&qualitaet=' + tier + '#ort/1'))
     if (base) await page.waitForSelector('#quick-walk[data-room=plaza]')
     else {
       await begin(page)

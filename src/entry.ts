@@ -2034,11 +2034,12 @@ export async function open(quick?: import('./quickWalk').QuickVisit) {
   finder.label()
   onLangChange(finder.label)
   addEventListener('hashchange', () => {
+    if (quick) return
     comparison.close()
     if (photographer.posing) pendingLink = true
     else openLink()
   })
-  openLink()
+  if (!quick) openLink()
   pipeline.onChange(() => (dirty = true))
   if (!(await programs.ready()) || lifetime.signal.aborted) {
     close()
@@ -2068,7 +2069,12 @@ export async function open(quick?: import('./quickWalk').QuickVisit) {
       pipeline.beginRefinement(pose.reduced)
       pipeline.resize()
       resizePending = false
-      if (pose.point !== undefined) {
+      const forecourt = pose.point === 7 || (pose.point === undefined && room === 'plaza' &&
+        x === 66 && z === -60 && !pose.flying)
+      if (forecourt) {
+        visit(7)
+        destination = location.hash === '#ort/8' ? '#ort/8' : ''
+      } else if (pose.point !== undefined) {
         visit(pose.point)
         destination = '#ort/' + (pose.point + 1)
       } else if (room === 'tower') {
@@ -2084,7 +2090,7 @@ export async function open(quick?: import('./quickWalk').QuickVisit) {
       setFlight(pose.flying)
       level = pose.level
       p.set(x, y, z)
-      if (pose.point === undefined) {
+      if (!forecourt && pose.point === undefined) {
         markLocation(
           room === 'crypt'
             ? belowName(x, z, level)
@@ -2096,11 +2102,16 @@ export async function open(quick?: import('./quickWalk').QuickVisit) {
         )
         showLevel()
       }
-      takeControl()
+      if (!forecourt) takeControl()
       automaticStation = undefined
       setHour(pose.hour)
       camera.rotation.set(pitch, yaw, 0, 'YXZ')
       camera.fov = Math.min(89, 360 / Math.PI * Math.atan(1 / lens(camera.aspect)))
+      if (forecourt) {
+        initialPitch = pitch
+        initialLens = camera.fov
+        initialYaw = yaw
+      }
       camera.updateProjectionMatrix()
       pipeline.cut()
       dirty = true
@@ -2258,10 +2269,12 @@ export async function open(quick?: import('./quickWalk').QuickVisit) {
   if (location.hash === '#stadtkarte' || location.hash === '#untergrund') panel('atlas')
   // Behind the start screen there is time to fetch what stands behind the visitor.
   const surroundings = (async () => {
-    for (const _ of pipeline.lookAround()) {
-      await pipeline.settled()
-      await breathe()
-      if (curtain.hidden) break
+    if (!curtain.hidden && !lifetime.signal.aborted) {
+      for (const _ of pipeline.lookAround()) {
+        await pipeline.settled(lifetime.signal)
+        await breathe()
+        if (curtain.hidden || lifetime.signal.aborted) break
+      }
     }
     // The initial uploads are complete. Reclaim their CPU copies even if
     // the visitor stays on the welcome screen or detail downloads stall.
@@ -2279,11 +2292,13 @@ export async function open(quick?: import('./quickWalk').QuickVisit) {
       const stopped = () => lifetime.signal.aborted
       let previous: boolean | undefined
       let carving: Promise<void> | undefined
-      // Limit simultaneous uploads while the quick renderer is being retired.
-      let scans = progressive ? new Promise<void>(resolve => setTimeout(resolve, 400)) : Promise.resolve()
+      // Limit simultaneous decodes on a small device. A strong GPU can
+      // receive the HDR sky while the entrance mesh is still in flight.
+      const serial = light && progressive
+      let scans = serial ? new Promise<void>(resolve => setTimeout(resolve, 400)) : Promise.resolve()
       const schedule = (job: () => Promise<void>) => {
-        const task = (progressive ? scans.then(job) : job()).catch(console.warn)
-        if (progressive) scans = task
+        const task = (serial ? scans.then(job) : job()).catch(console.warn)
+        if (serial) scans = task
         return task
       }
       updateArea = () => {

@@ -710,7 +710,11 @@ void main(){
     vec3 irradiance=daystar()*direct;
     vec3 sky=skyDiffuse(N);
     if(inside>0.){
+#if DETAIL >= 3
+        vec3 stain=transmitted(point);
+#else
         vec3 stain=projection(point);
+#endif
         if(max(stain.r,max(stain.g,stain.b))>.0001)
             stain*=softVisibility(daylight,roomMatrix,point+n*.022,.000064,5.5,20);
         vec3 bounce=mix(vec3(.5,.27,.16),vec3(.17,.31,.5),smoothstep(-6.,6.,point.x));

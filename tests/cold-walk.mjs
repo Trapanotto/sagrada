@@ -30,7 +30,7 @@ try {
       if (document.querySelector('main,dialog')) throw Error('Full UI mounted before upgrade')
       return { ready: Math.round(ready), bytes }
     })
-    assert.ok(row.bytes < 95000)
+    assert.ok(row.bytes < 70000)
     rows.push(row.ready)
     console.log(row)
     await context.close()

@@ -71,7 +71,7 @@ function refine() {
 }
 
 function draw() {
-  if (!points) return
+  if (!points || !frame) return
   const { width: w, height: h } = canvas
   pixels.fill(0)
   depth.fill(-Infinity)

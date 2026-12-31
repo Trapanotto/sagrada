@@ -1,4 +1,5 @@
 // All levels share centimetres, origin and indexed triangle winding with the source.
+import { firstView } from './first-view.mjs'
 import { gzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
@@ -6,6 +7,7 @@ export function publish(raw, part, manifest) {
   const n = raw.readUInt32LE(0),
     begin = 4 + 10 * n
   const groups = {}
+  const visible = part === 'plaza' && firstView(raw)
   const colour = (i) => raw.readUInt32BE(10 + 10 * i)
   for (let p = begin; p < raw.length; p += 12) {
     const a = raw.readUInt32LE(p),
@@ -14,12 +16,13 @@ export function publish(raw, part, manifest) {
     const rgb = colour(a)
     let target = part
     if (rgb === 0xd6af91) target = 'city'
+    else if (visible && !visible(a,b,c)) target = 'surround'
 
     const ids = (groups[target] ??= [])
     ids.push(a, b, c)
   }
   for (const [key, indices] of Object.entries(groups)) {
-    const label = key === part ? key : part + '-' + key
+    const label = key === 'city' ? part + '-' + key : key
     const lookup = new Map()
     const order = []
     const bytes = []

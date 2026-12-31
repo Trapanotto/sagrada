@@ -9,8 +9,10 @@ const bar = ui('#progress')
 const status = ui('aside p')
 const curtain = ui('aside')
 const retry = ui<HTMLButtonElement>('#retry')
-const choices = startup()
+// The worker needs non-zero layout dimensions even if its transfer wins
+// the race with ResizeObserver on a cold navigation.
 curtain.classList.remove('pending')
+const choices = startup()
 const lifetime = new AbortController()
 retry.onclick = () => location.reload()
 
@@ -36,7 +38,7 @@ function labelCurtain() {
   linkGallery(ui<HTMLAnchorElement>('#gallery-link'))
   const quick = ui<HTMLAnchorElement>('#quick-link')
   quick.href = '?schnell=1&lang=' + getLang()
-  quick.textContent = { de:'Schnellstart · Vorplatz', en:'Quick walk · Square', es:'Inicio rápido · Plaza', ca:'Inici ràpid · Plaça' }[getLang()]
+  quick.textContent = { de:'Vorplatz', en:'Square', es:'Plaza', ca:'Plaça' }[getLang()]
   ui('#load-visit').textContent = u.miniEnter
   retry.textContent = u.retry
   status.textContent = u[loadMessage]
@@ -70,10 +72,16 @@ function interrupt(message: LoadMessage) {
 // Several workers can report progress between two paints. Only the latest
 // value is visible. Commit completion synchronously even in a background tab.
 let percent = 0
+let report: ((value: number) => void) | undefined
+export function onProgress(listener?: (value: number) => void) {
+  report = listener
+  report?.(percent)
+}
 let progressFrame: number | undefined
 function paintProgress() {
   progressFrame = undefined
   if (lifetime.signal.aborted) return
+  report?.(percent)
   bar.setAttribute('aria-valuenow', String(percent))
   ui('#progress i').style.transform = `scaleX(${percent / 100})`
   ui('#percent').textContent = percent + ' %'

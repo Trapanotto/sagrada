@@ -30,6 +30,8 @@ export function worldStream(
 
   async function destination(room: Room, index?: number) {
     const tasks = [renderer.load(room)]
+    if (room !== 'crypt' && (room !== 'plaza' || index !== undefined))
+      tasks.push(renderer.load('surround'))
     if (room === 'tower') tasks.push(renderer.load('nave'))
     if (room === 'crypt') tasks.push(renderer.load('below'))
     if (index !== undefined && room === 'plaza') tasks.push(renderer.load('plaza-city'), roads(signal))

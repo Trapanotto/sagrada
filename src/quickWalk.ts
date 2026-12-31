@@ -1,6 +1,7 @@
+import { arrival } from './arrival'
 import { walk } from './walking'
 import { rooms, type Room, station, landmark, landmarks, mapLink } from './visitSpace'
-import { plan, measuring } from './startMode'
+import { plan } from './startMode'
 import { resolutionGovernor } from './visitPlan'
 import { getLang, stationTitle } from './startText'
 import { world } from './engine/world'
@@ -12,7 +13,7 @@ const labels = {
     'Kirchenschiff',
     'Glockenbrücke',
     'Krypta',
-    'Vollansicht',
+    'Details',
     'Menü',
     'Gehen mit WASD oder Pfeilen · Ziehen zum Umsehen',
     'Lädt …',
@@ -29,7 +30,7 @@ const labels = {
     'Nave',
     'Bell bridge',
     'Crypt',
-    'Full view',
+    'Details',
     'Menu',
     'WASD or arrows to walk · Drag to look',
     'Loading …',
@@ -46,7 +47,7 @@ const labels = {
     'Nave',
     'Puente',
     'Cripta',
-    'Vista completa',
+    'Detalles',
     'Menú',
     'WASD o flechas para caminar · Arrastra para mirar',
     'Cargando …',
@@ -63,7 +64,7 @@ const labels = {
     'Nau',
     'Pont',
     'Cripta',
-    'Vista completa',
+    'Detalls',
     'Menú',
     'WASD o fletxes per caminar · Arrossega per mirar',
     'Carregant …',
@@ -90,8 +91,8 @@ export async function quickWalk(saving: () => boolean) {
   root.innerHTML = `<div class="look" tabindex="0" role="application" aria-label="${help}"></div>
     <div class="toolbar"><div class="bar"><a href="?modell=1&lang=${getLang()}">${t[5]}</a>
     <select aria-label="${t[9]}">${rooms.map((room, i) => `<option value="${room}">${t[i]}</option>`).join('')}</select>
-    <button class="detail">${t[4]} ↗</button></div>
-    <button class="near" hidden></button></div>
+    <button class="detail" disabled>${t[4]} · 0 %</button></div>
+    </div><button class="near" hidden></button>
     <div class="pad">${['↑', '←', '↓', '→'].map((arrow, i) => `<button aria-label="${t[10 + i]}">${arrow}</button>`).join('')}</div>
     <div class="note" role="status">${help}</div>`
   const clock = document.createElement('label')
@@ -105,7 +106,7 @@ export async function quickWalk(saving: () => boolean) {
     const text = String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0')
     clock.querySelector('time')!.textContent = text
     slider.setAttribute('aria-valuetext', text)
-    changed()
+    handoff.changed()
     wake()
   }
   const canvas = root.querySelector<HTMLElement>('.look')!
@@ -359,115 +360,45 @@ export async function quickWalk(saving: () => boolean) {
         refine()
       }),
     )
-  // Do not replace the controls beneath a finger, a held key or an open picker.
-  let revision = 0,
-    lastInput = performance.now()
-  const pointers = new Set<number>()
-  function changed() {
-    revision++
-    lastInput = performance.now()
-  }
-  root.addEventListener(
-    'pointerdown',
-    (e) => {
-      pointers.add(e.pointerId)
-      changed()
-    },
-    opts,
-  )
-  for (const type of ['pointerup', 'pointercancel'] as const)
-    window.addEventListener(
-      type,
-      (e) => {
-        if (pointers.delete(e.pointerId)) changed()
-      },
-      opts,
-    )
-  window.addEventListener(
-    'blur',
-    () => {
-      pointers.clear()
-      changed()
-    },
-    opts,
-  )
-  for (const type of ['keydown', 'keyup', 'change', 'focusin']) root.addEventListener(type, changed, opts)
-  window.addEventListener('resize', changed, opts)
-  function idle() {
-    return (
-      !document.hidden &&
-      !target &&
-      !keys.size &&
-      !held.size &&
-      !pointers.size &&
-      document.activeElement !== select &&
-      performance.now() - lastInput > 420
-    )
-  }
-  let observer: MutationObserver | undefined
+  const handoff = arrival(root, events.signal, () =>
+    !!(target || keys.size || held.size || document.activeElement === select))
+  // Background geometry is complementary to the opening view. A camera
+  // turn may reveal it before the rest of the building finishes loading.
+  if (room !== 'crypt') void renderer.load('surround').then(wake).catch(() => {})
+
   return {
-    prepare(begin: () => void) {
-      let started = false
-      const launch = () => {
-        if (started || events.signal.aborted) return
-        if (document.hidden) {
-          document.addEventListener('visibilitychange', launch, { ...opts, once: true })
-          return
-        }
-        started = true
-        if (document.activeElement === detail) canvas.focus()
-        detail.disabled = true
-        root.dataset.detail = 'loading'
-        const update = () => {
-          detail.textContent = t[4] + ' · ' + document.getElementById('percent')!.textContent
-        }
-        observer = new MutationObserver(update)
-        observer.observe(document.getElementById('percent')!, { childList: true })
-        update()
-        begin()
-      }
-      detail.onclick = launch
-      if (measuring) void import('./walkReport').then(m => m.offerWalk())
-      if (!measuring && plan.automatic && !saving()) {
-        const timer = setTimeout(() => {
-          if (!governor.strained && !saving()) launch()
-        }, plan.delay)
-        events.signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
-      }
+    progress(percent: number) {
+      root.dataset.detail = 'loading'
+      detail.textContent = t[4] + ' · ' + percent + ' %'
+      detail.style.setProperty('--progress', percent + '%')
     },
     failed() {
       presenting = false
       wake()
-      observer?.disconnect()
       root.dataset.detail = 'failed'
-      detail.textContent = t[4] + ' ↗'
+      detail.textContent = { de: 'Erneut laden', en: 'Reload', es: 'Recargar', ca: 'Recarrega' }[getLang()]
       detail.disabled = false
       detail.onclick = fallback
       note.textContent = {
-        de: 'Vollansicht nicht verfügbar · Erneut versuchen ↗',
-        en: 'Full view unavailable · Retry ↗',
-        es: 'Vista completa no disponible · Reintentar ↗',
-        ca: 'Vista completa no disponible · Torna-ho a provar ↗',
+        de: 'Details konnten nicht geladen werden',
+        en: 'Unable to load details',
+        es: 'No se han podido cargar los detalles',
+        ca: 'No s’han pogut carregar els detalls',
       }[getLang()]
     },
     async prepareFrame(signal: AbortSignal) {
-      while (!idle()) {
-        signal.throwIfAborted()
-        await new Promise((resolve) => setTimeout(resolve, 60))
-      }
-      signal.throwIfAborted()
+      const revision = await handoff.capture(signal)
       renderer.draw(pose(), 1)
       presenting = true
       return { ...pose(), revision, reduced }
     },
     unchanged(version: number) {
-      if (idle() && revision === version) return true
+      if (handoff.valid(version)) return true
       presenting = false
       draw()
       return false
     },
     finish() {
-      observer?.disconnect()
       events.abort()
       cancelAnimationFrame(request)
       surface.dataset.world = 'lit'

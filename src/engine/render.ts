@@ -1,3 +1,4 @@
+import { sunDisc } from './sunDisc'
 import { bufferBudget, peakScale } from './budget'
 import { croppedFov, photoFrame, type PhotoRequest } from '../photoFrame'
 import { elevators } from '../cabin'
@@ -199,7 +200,7 @@ export function preparePrograms(canvas: HTMLCanvasElement) {
     )
   const programs = {
     surfaces: paint(''),
-    particles: program(gl, dusk + windowGLSL + light + dustVert, dustFrag),
+    particles: program(gl, dusk + effort + windowGLSL + light + dustVert, dustFrag),
     beacon: program(gl, beaconVert, dustFrag),
     sky: program(gl, screen, skyCode),
     prefilter: program(gl, screen, prefilterCode),
@@ -310,7 +311,8 @@ export function engine(
 ) {
   const { gl, programs } = prepared
   // Many phones can draw into half floats only, which is all that is needed.
-  const hdr = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))
+  const packed = !!gl.getExtension('EXT_color_buffer_float')
+  const hdr = packed || !!gl.getExtension('EXT_color_buffer_half_float')
   const tex = textures(gl),
     store = geometryStore(gl, () => changed())
   let changed = () => {}
@@ -472,8 +474,11 @@ export function engine(
     gl.disable(gl.POLYGON_OFFSET_FILL)
     return vp
   }
+  let disc = sunDisc(0), shadowPhase = 0
   function lighting(pass: ReturnType<typeof program>, eye: Vector3) {
     pass.v3('eye', eye.x, eye.y, eye.z)
+    if (tier === 'ultra') pass.v2('disc', disc.x, disc.y)
+    if (tier === 'leicht') pass.float('shadowPhase', shadowPhase)
     pass.v3('toSun', direction.x, direction.y, direction.z)
     pass.v2('hours', night, power)
     pass.mat('sunMatrix', sunMatrix.elements)
@@ -500,7 +505,7 @@ export function engine(
     shader.sampler('relief', 1, tex(mat.normalMap))
     shader.sampler('roughnessMap', 2, tex(mat.roughnessMap))
   }
-  const walls = occlusion(gl)
+  const walls = occlusion(gl, quality.thrifty ? 96 : 320)
   const candidates: InstancedMesh[] = []
   let lastEye = new Vector3()
   // Seen from the street, rows of houses hide these blocks. Water and floors never show them.
@@ -861,10 +866,14 @@ export function engine(
     changing = budget.advance(now - detailTime, pace.sharp, resting, pace.step.soft, peak)
     fit()
     detailTime = now
-    const goal = resting && tier === 'ultra' ? quality.steps[0] : pace.step
+    const goal = resting ? quality.steps[0] : pace.step
     for (const key of ['detail', 'contact'] as const) {
       const gap = goal[key] - smooth[key]
-      smooth[key] += Math.abs(gap) < (key === 'detail' ? 0.002 : 0.2) ? gap : gap * weight
+      if (Math.abs(gap) < (key === 'detail' ? 0.002 : 0.2)) smooth[key] = goal[key]
+      else {
+        smooth[key] += gap * weight
+        changing = true
+      }
     }
   }
   /** Share of the display resolution used for the scene. The temporal filter rebuilds the full size. */
@@ -873,8 +882,9 @@ export function engine(
   let native = 1
   /** For how many frames in a row the mirror image has been gathered. */
   let mirrorAge = 0
+  let lastMirror = -Infinity
   let stale = true
-  const target = (factor: number, mode: 'scene' | 'blur' | 'visibility', levels = 1, moves = false) =>
+  const target = (factor: number, mode: 'scene' | 'blur' | 'visibility' | 'radiance', levels = 1, moves = false) =>
     framebuffer(gl, Math.ceil(canvas.width * factor), Math.ceil(canvas.height * factor), mode, hdr, levels, moves)
   const mirrorLimit = tier === 'ultra' ? 1 : quality.mirror
   const hazeLimit = tier === 'ultra' ? 1 : quality.thrifty ? .42 : .5
@@ -933,10 +943,13 @@ export function engine(
     floors = [target(mirrorLimit, 'blur', levels), target(mirrorLimit, 'blur', levels)]
     mirrorAge = 0
     dimmed = false
-    mist = target(hazeLimit, 'blur')
+    // Bloom and air contain only positive RGB. Store both in four bytes
+    // per texel when the driver supports renderable packed floats.
+    const radiance = packed ? 'radiance' : 'blur'
+    mist = target(hazeLimit, radiance)
     // As wide as the longest blur, 1/54 of the height.
     tiles = quality.motionBlur ? framebuffer(gl, Math.ceil(canvas.width / (canvas.height / 54)), 54, 'blur', hdr) : undefined
-    glow = Array.from({ length: quality.thrifty ? 5 : 6 }, (_, i) => target(bloomLimit / (2 << i), 'blur'))
+    glow = Array.from({ length: quality.thrifty ? 5 : 6 }, (_, i) => target(bloomLimit / (2 << i), radiance))
     fit()
     past = target(1, 'blur')
     latest = target(1, 'blur')
@@ -1120,6 +1133,8 @@ export function engine(
     compose((++tick % period) + 1, true, true, noBlur)
   }
   function compose(sample: number, clipWalls: boolean, moving: boolean, noBlur = false) {
+    if (tier === 'ultra') disc = sunDisc(sample)
+    if (tier === 'leicht') shadowPhase = sample * 2.39996323
     if (!posing) refineDetail()
     heaven.poll()
     if (gliding !== undefined && moving) {
@@ -1220,8 +1235,16 @@ export function engine(
       eye.y > 0 && floorInView && ((floorVisible && !away) || (!behind && frustum.intersectsBox(floorBounds[2])))
     if (away && !reflect) dim()
     else dimmed = false
+    // Keep a converged reflection while only dust and leaves animate.
+    // Use the unjittered matrix, including the projection, for exact camera
+    // equality. Lighting changes, lifts and still exports always redraw.
+    const reuseMirror = quality.thrifty && moving && resting && !changing &&
+      !stale && !riding && !flow && !gliding && mirrorAge >= 8 &&
+      clock > 0 && clock >= lastMirror && clock - lastMirror < 1 / 12 &&
+      steady.equals(priorView)
     if (!reflect) mirrorAge = 0
-    else {
+    else if (!reuseMirror) {
+      lastMirror = clock
       // Its pixels are larger, so their samples spread wider.
       const wide = camera.projectionMatrix.clone()
       wide.elements[8] += (2 * offsets[sample][0]) / mirror.w

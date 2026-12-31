@@ -1,9 +1,9 @@
 {
   "plaza": {
-    "file": "walk-plaza-4c281ed95384.gzbin",
-    "vertices": 9561,
-    "indices": 47328,
-    "bytes": 54514
+    "file": "walk-plaza-37b51a9f904e.gzbin",
+    "vertices": 5452,
+    "indices": 23469,
+    "bytes": 32186
   },
   "plaza-city": {
     "file": "walk-plaza-city-d7c8a37f0f93.gzbin",
@@ -64,5 +64,11 @@
     "vertices": 43221,
     "indices": 107055,
     "bytes": 181661
+  },
+  "surround": {
+    "file": "walk-surround-1d84c718bbff.gzbin",
+    "vertices": 5638,
+    "indices": 23859,
+    "bytes": 32963
   }
 }

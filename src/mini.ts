@@ -92,6 +92,7 @@ export function miniature(picker: HTMLSelectElement, saver: HTMLInputElement) {
     }, opts)
   }
   function size() {
+    if (!view.clientWidth || !view.clientHeight) return {}
     const scale = Math.min(2, devicePixelRatio, 880 / view.clientWidth)
     return { width: Math.round(view.clientWidth*scale), height: Math.round(view.clientHeight*scale) }
   }

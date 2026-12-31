@@ -1,4 +1,4 @@
-// The device hints are upper bounds, never a reason to require the large scene.
+// Hardware hints affect scheduling only. Every camera converges to the same scene.
 export type Capacity = { cores: number; memory: number; touch: boolean; network?: string; downlink?: number }
 export function visitPlan({ cores, memory, touch, network, downlink }: Capacity) {
   const small = memory <= 4 || cores <= 4 || (touch && cores <= 6)
@@ -6,9 +6,9 @@ export function visitPlan({ cores, memory, touch, network, downlink }: Capacity)
   return {
     small,
     limited: !!limited,
-    automatic: !small && !limited,
+    power: small ? 'low-power' as const : 'high-performance' as const,
     pixels: cores <= 2 || memory <= 1 ? 320000 : small ? 550000 : touch || cores <= 8 ? 920000 : 2073600,
-    delay: touch || cores <= 8 ? 1400 : 100,
+    delay: limited ? 550 : small ? 240 : touch ? 120 : 0,
   }
 }
 

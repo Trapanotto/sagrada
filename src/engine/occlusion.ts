@@ -15,11 +15,15 @@ void main(){
  * is used one or two frames later. A margin around the box covers the distance
  * the camera travels in the meantime.
  */
-export function occlusion(gl: WebGL2RenderingContext) {
+export function occlusion(gl: WebGL2RenderingContext, limit = 320) {
   const boxes = program(gl, vertex, 'void main(){}')
   type State = { box: Box3; hidden: boolean; cut: boolean; query?: WebGLQuery; pending: boolean; void: boolean; checked: number; seen: number }
   const states = new Map<InstancedMesh, State>()
   const spare: WebGLQuery[] = []
+  // WebGL queries complete in command order. Poll the head of the queue,
+  // never every object ever visited, and bound outstanding work on a slow GPU.
+  const issued: State[] = []
+  let cursor = 0
   let frame = 0,
     turned = false
   function state(mesh: InstancedMesh) {
@@ -38,19 +42,22 @@ export function occlusion(gl: WebGL2RenderingContext) {
     begin(turning: boolean) {
       frame++
       turned = turning
-      for (const s of states.values()) {
-        if (!s.pending || !gl.getQueryParameter(s.query!, gl.QUERY_RESULT_AVAILABLE)) continue
+      let done = 0
+      for (const s of issued) {
+        if (!gl.getQueryParameter(s.query!, gl.QUERY_RESULT_AVAILABLE)) break
+        done++
         if (!s.void) s.hidden = !gl.getQueryParameter(s.query!, gl.QUERY_RESULT)
         s.pending = s.void = false
         spare.push(s.query!)
       }
+      if (done) issued.splice(0, done)
     },
     /** Everything entering the view counts as visible until the card has checked it. */
     hidden(mesh: InstancedMesh) {
       const s = state(mesh)
       // The card only counts what lies inside the picture. An object that reaches
       // past the edge may be hidden there and stand in the open a few degrees on.
-      if (s.seen < frame - 1 || (turned && s.cut)) {
+      if (s.seen < frame - 1 || (turned && s.cut) || frame - s.checked > 6) {
         s.hidden = false
         s.void = s.pending
       }
@@ -85,10 +92,13 @@ export function occlusion(gl: WebGL2RenderingContext) {
         }
         return false
       }
-      let budget = 420
-      for (const mesh of meshes) {
-        const s = state(mesh)
-        if (s.pending || budget <= 0 || frame - s.checked < (s.hidden ? 2 : 6)) continue
+      let budget = Math.min(limit, 2 * limit - issued.length)
+      // Rotate through the candidates so a busy foreground cannot starve
+      // the end of the list. A stale answer always defaults to visible.
+      for (let i = 0; i < meshes.length && budget > 0; i++) {
+        if (cursor >= meshes.length) cursor = 0
+        const s = state(meshes[cursor++])
+        if (s.pending || frame - s.checked < (s.hidden ? 2 : 6)) continue
         low.copy(s.box.min).subScalar(margin)
         high.copy(s.box.max).addScalar(margin)
         s.checked = frame
@@ -106,6 +116,7 @@ export function occlusion(gl: WebGL2RenderingContext) {
         budget--
         s.query = spare.pop() ?? gl.createQuery()!
         s.pending = true
+        issued.push(s)
         boxes.v3('low', low.x, low.y, low.z)
         boxes.v3('high', high.x, high.y, high.z)
         gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, s.query)

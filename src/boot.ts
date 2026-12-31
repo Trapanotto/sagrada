@@ -1,12 +1,13 @@
 import './quickWalk.css'
 import type { QuickVisit } from './quickWalk'
-import { compactModel, quickStart, saveData } from './startMode'
+import { compactModel, measuring, plan, quickStart, saveData } from './startMode'
 
 type Landing = typeof import('./landing')
 const curtain = document.querySelector('aside')!
 
-async function start({ choices, lifetime, interrupt }: Landing, walk?: QuickVisit) {
+async function start({ choices, lifetime, interrupt, onProgress }: Landing, walk?: QuickVisit) {
   const failed = () => walk?.failed()
+  onProgress(walk?.progress)
   lifetime.signal.addEventListener('abort', failed, { once: true })
   try {
     await choices.firstFrame
@@ -16,6 +17,7 @@ async function start({ choices, lifetime, interrupt }: Landing, walk?: QuickVisi
     console.warn(error)
     if (!lifetime.signal.aborted) interrupt('loadFailed')
   } finally {
+    onProgress()
     lifetime.signal.removeEventListener('abort', failed)
   }
 }
@@ -64,9 +66,24 @@ async function boot() {
   if (!walk) return start(await menu())
   curtain.inert = true
   curtain.style.display = 'none'
-  walk.prepare(() => {
-    void menu().then((landing) => start(landing, walk)).catch(() => walk.failed())
-  })
+  // Isolate the opt-in first-frame benchmark from background downloads.
+  if (measuring) {
+    document.querySelector<HTMLElement>('#quick-walk .detail')!.hidden = true
+    void import('./walkReport').then(m => m.offerWalk())
+    return
+  }
+  // Start the same renderer on every device. Give the first frame time
+  // to reach the compositor, and don't build in a background tab.
+  requestAnimationFrame(() => setTimeout(async () => {
+    if (document.hidden) await new Promise(resolve =>
+      document.addEventListener('visibilitychange', resolve, { once: true }))
+    try {
+      await start(await menu(), walk)
+    } catch (error) {
+      console.warn(error)
+      walk.failed()
+    }
+  }, plan.delay))
 }
 
 // Browsers can fetch install icons as soon as they see a manifest.

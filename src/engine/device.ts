@@ -840,7 +840,8 @@ export function textures(gl: GL) {
         for (let y = 0; y < height; y += rows) {
           await pause()
           // Browsers convert a whole picture even for a part of it, so cut it first.
-          const strip = await createImageBitmap(image, 0, y, width, Math.min(rows, height - y))
+          const strip = rows >= height ? image
+            : await createImageBitmap(image, 0, y, width, Math.min(rows, height - y))
           try {
             bind()
             gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
@@ -850,7 +851,7 @@ export function textures(gl: GL) {
             } else gl.texSubImage2D(target, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, strip)
           } finally {
             if (red) gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
-            strip.close()
+            if (strip !== image) strip.close()
           }
         }
         await pause()
@@ -868,7 +869,7 @@ export function textures(gl: GL) {
   })
 }
 
-export function framebuffer(gl: GL, w: number, h: number, mode: 'shadow' | 'scene' | 'blur' | 'visibility', hdr = true, levels = 1, moves = false) {
+export function framebuffer(gl: GL, w: number, h: number, mode: 'shadow' | 'scene' | 'blur' | 'visibility' | 'radiance', hdr = true, levels = 1, moves = false) {
   const fbo = gl.createFramebuffer()!
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
   function attach(depth: boolean) {
@@ -876,7 +877,7 @@ export function framebuffer(gl: GL, w: number, h: number, mode: 'shadow' | 'scen
       t = gl.TEXTURE_2D
     gl.bindTexture(t, tex)
     unbound()
-    gl.texStorage2D(t, depth ? 1 : levels, depth ? gl.DEPTH_COMPONENT24 : mode === 'visibility' ? gl.RG8 : hdr ? gl.RGBA16F : gl.RGBA8, w, h)
+    gl.texStorage2D(t, depth ? 1 : levels, depth ? gl.DEPTH_COMPONENT24 : mode === 'visibility' ? gl.RG8 : mode === 'radiance' ? gl.R11F_G11F_B10F : hdr ? gl.RGBA16F : gl.RGBA8, w, h)
     const filter = depth && mode !== 'shadow' ? gl.NEAREST : gl.LINEAR
     gl.texParameteri(t, gl.TEXTURE_MIN_FILTER, !depth && levels > 1 ? gl.LINEAR_MIPMAP_LINEAR : filter)
     gl.texParameteri(t, gl.TEXTURE_MAG_FILTER, filter)
@@ -896,7 +897,7 @@ export function framebuffer(gl: GL, w: number, h: number, mode: 'shadow' | 'scen
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST)
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE)
   }
-  const depth = mode !== 'blur' && mode !== 'visibility' ? attach(true) : null
+  const depth = mode === 'shadow' || mode === 'scene' ? attach(true) : null
   if (!color) {
     gl.drawBuffers([gl.NONE])
     gl.readBuffer(gl.NONE)

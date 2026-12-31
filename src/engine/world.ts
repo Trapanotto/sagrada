@@ -19,7 +19,7 @@ export function world(canvas: HTMLCanvasElement, signal: AbortSignal, reduced: b
   const device = canvas.getContext('webgl2', {
     alpha: true,
     antialias: false,
-    powerPreference: plan.automatic ? 'high-performance' : 'low-power',
+    powerPreference: plan.power,
   })
   if (!device) throw Error('WebGL2 unavailable')
   const gl: WebGL2RenderingContext = device
@@ -149,7 +149,7 @@ export function world(canvas: HTMLCanvasElement, signal: AbortSignal, reduced: b
     for (const [part, t] of tiles) {
       if (y < -0.2 && part !== 'crypt' && part !== 'below') continue
       if (y > 1.66 && (part === 'crypt' || part === 'below')) continue
-      const base = part === 'plaza' || part === 'nave' || part === 'crypt' || part === 'tower'
+      const base = part === 'surround' || part === 'plaza' || part === 'nave' || part === 'crypt' || part === 'tower'
       const fade = reduced || plan.small || base ? 1 : Math.min(1, (now - t.born) / 370)
       if (fade < 1) refining = true
       gl.uniform1f(uniforms.presence, fade)

@@ -147,7 +147,7 @@ try {
       await page.emulateCPUThrottling(4)
     }
     const quick = tier === 'base'
-    await page.goto(server.resolvedUrls.local[0] + '?lang=de' + (quick ? '' : '&qualitaet=' + tier + '#ort/8'))
+    await page.goto(server.resolvedUrls.local[0] + '?lang=de' + (quick ? '&messung=1' : '&qualitaet=' + tier + '#ort/8'))
     if (quick) await page.waitForSelector('#quick-walk[data-room=plaza]')
     else {
       if (mobile) {

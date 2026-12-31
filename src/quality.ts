@@ -13,7 +13,11 @@ export function advise({ name, speed, memory, touch }: Device): Tier {
   if (memory < 4) return 'leicht'
   if (Number.isNaN(speed)) return touch || modest(name) ? 'leicht' : 'hoch'
   // A phone gets warm and slows down. It has to show more than it needs at first.
-  if (touch) return speed < 0.06 ? 'leicht' : 'mittel'
+  if (touch) {
+    if (speed < 0.06) return 'leicht'
+    if (speed < 0.36 || memory <= 4) return 'mittel'
+    return speed < 0.95 ? 'hoch' : 'ultra'
+  }
   if (speed < 0.045) return 'leicht'
   // Units built into the processor share its memory, which this test does not see.
   if (speed < 0.12 || modest(name)) return 'mittel'
@@ -80,8 +84,7 @@ function measure(): Tier {
 }
 // The lightweight view is still using the GPU during progressive startup.
 const upgrading = typeof document !== 'undefined' && !!document.getElementById('quick-walk')
-const modestStart = upgrading && (memory <= 4 || navigator.hardwareConcurrency <= 4 ||
-  (touch && (navigator.hardwareConcurrency <= 6 || !(navigator as { deviceMemory?: number }).deviceMemory)))
+const modestStart = upgrading && (memory < 4 || (memory <= 4 && navigator.hardwareConcurrency <= 4))
 export const selectedTier = known(wish) ?? chosen()
 export const tier: Tier = selectedTier ?? (modestStart ? 'leicht' : measure())
 /** This setting has turned out to be too much. The next visit begins one lower. */
@@ -101,7 +104,9 @@ export function renderSize(tier: Tier, touch: boolean, width: number, height: nu
   const area = Math.max(1, width * height)
   // During the fade the initial picture is retained as a texture. Limit
   // live history on high-DPI phones without changing photo exports.
-  const pixels = upgrading && tier === 'leicht' ? Math.min(display, touch ? 1000000 : 1400000) : display
+  const pixels = tier === 'leicht' && memory <= 2
+    ? Math.min(display, memory <= 1 ? 480000 : 840000)
+    : upgrading && tier === 'leicht' ? Math.min(display, touch ? 1000000 : 1400000) : display
   const ratio = Math.min(dpr, Math.sqrt(pixels / area))
   return { ratio, native: Math.min(1, Math.sqrt(scene / area) / ratio) }
 }

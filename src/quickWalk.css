@@ -21,28 +21,41 @@ body > canvas.streaming {
   cursor:grab;
   position: absolute;
 }
-#quick-walk .toolbar {
+/* The dock occupies the same lower safe area as the final visit controls. */
+#quick-walk .toolbar, #quick-walk .note, #quick-walk .near {
   position: absolute;
-  inset: max(var(--pad), env(safe-area-inset-top)) var(--right) auto var(--left);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  pointer-events: none;
+  background: #181510eb;
+  color: #fff6e6;
+  font: 500 14px/1.35 system-ui;
+  border: 1px solid #fff2ce40;
+  border-radius: 30px;
+  box-shadow: 0 6px 24px #100a0626;
 }
-#quick-walk .toolbar :is(button, select, a, label) { pointer-events: auto }
-#quick-walk .bar {
+#quick-walk .toolbar {
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: var(--left);
+  right: var(--right);
+  margin: auto;
   display: flex;
-  gap: 8px;
   align-items: center;
-  flex-wrap: wrap;
+  gap: 8px;
+  padding: 5px;
+  width: fit-content;
+  max-width: calc(100% - var(--left) - var(--right));
 }
-#quick-walk :is(button, select, a, .note) {
-  color: #fff7e6;
-  background: #201a15eb;
-  border: 1px solid #fff2ce4d;
-  border-radius: 26px;
+#quick-walk .bar, #quick-walk .walk-clock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+#quick-walk :is(button, select, a) {
+  color: #fff6e6;
+  background: transparent;
+  border: none;
+  border-radius: 24px;
   font: 600 14px/1.25 system-ui;
-  padding: 0 16px;
+  padding: 0 14px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -50,19 +63,51 @@ body > canvas.streaming {
   text-decoration: none;
   cursor: pointer;
 }
+#quick-walk select {
+  color-scheme: dark;
+  background: #fff4d611;
+  font: 19px Georgia,serif;
+  max-width: min(28vw, 225px);
+  min-width: 0;
+}
+#quick-walk option { background: #211c16 }
+#quick-walk a, #quick-walk .walk-clock { color: #ffdc96 }
 #quick-walk .detail {
   background: #ffdc96;
   color: #281809;
   margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }
+#quick-walk .detail:disabled {
+  background: linear-gradient(90deg,#ffdc9629 var(--progress,0%),transparent 0);
+  cursor: default;
+  color: #ffe1ad;
+  font-size: 12px;
+  font-weight: 500;
+  min-width: 120px;
+}
+#quick-walk .walk-clock { padding-inline: 8px 14px; font-variant-numeric: tabular-nums }
+#quick-walk .walk-clock input {
+  margin: 0;
+  height: 44px;
+  width: clamp(90px, 15vw, 180px);
+  accent-color: #ffdc96;
+}
+#quick-walk .walk-clock span { font-size: 20px }
 #quick-walk .note {
   pointer-events: none;
-  position: absolute;
-  bottom: max(var(--pad), env(safe-area-inset-bottom));
+  top: max(var(--pad), env(safe-area-inset-top));
+  left: var(--left);
+  max-width: min(47vw,420px);
+  font-size: 13px;
+  padding: 10px 15px;
+  border-radius: 17px;
+}
+#quick-walk .near {
+  top: max(var(--pad), env(safe-area-inset-top));
   right: var(--right);
-  max-width: calc(100% - 166px);
-  padding: 8px 15px;
-  font-weight: 400;
+  color: #231607;
+  background: #ffdc96;
 }
 #quick-walk .pad {
   display: grid;
@@ -70,65 +115,36 @@ body > canvas.streaming {
   gap: 2px;
   position: absolute;
   left: var(--left);
-  bottom: max(var(--pad), env(safe-area-inset-bottom));
+  bottom: calc(78px + env(safe-area-inset-bottom));
 }
 #quick-walk .pad button {
   padding: 0;
   font-size: 22px;
   touch-action: none;
   min-height: 46px;
+  background: #181510bb;
+  border: 1px solid #fff2ce4d;
 }
-#quick-walk .pad button:first-child {
-  grid-column: 2;
-}
-#quick-walk .pad button:nth-child(2) {
-  grid-column: 1;
-}
-#quick-walk .pad button:active {
-  background: #ffdc96;
-  color: #281809;
-}
-@media (max-width: 600px) {
-  #quick-walk :is(button, select, a, .note) {
-    padding: 6px 10px;
-    font-size: 12px;
+#quick-walk .pad button:first-child { grid-column: 2 }
+#quick-walk .pad button:nth-child(2) { grid-column: 1 }
+#quick-walk .pad button:active { background: #ffdc96; color: #281809 }
+@media (max-width: 760px) {
+  #quick-walk .toolbar {
+    width: min(520px,100%);
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    border-radius: 23px;
+    gap: 0;
   }
-  #quick-walk .bar {
-    gap: 5px;
-  }
-  #quick-walk .note {
-    max-width: calc(100% - 176px);
-  }
+  #quick-walk :is(select,button,a) { padding: 0 9px; font-size: 13px }
+  #quick-walk select { flex: 1; max-width: none; font: 17px Georgia,serif }
+  #quick-walk .bar { gap: 4px }
+  #quick-walk .detail:disabled { min-width: 105px; max-width: 37vw }
+  #quick-walk .walk-clock input { flex: 1; min-width: 0 }
+  #quick-walk .pad { bottom: calc(124px + env(safe-area-inset-bottom)) }
+  #quick-walk .note { font-size: 12px }
 }
-
-#quick-walk .near {
-  justify-self: center;
-  margin-top: max(0px, 32dvh - 130px);
-  color: #231607;
-  background: #ffdc96;
-}
-#quick-walk .walk-clock {
-  justify-self: start;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 14px;
-  background: #201a15e6;
-  color: #ffe8bd;
-  font: 500 13px system-ui;
-  font-variant-numeric: tabular-nums;
-  border-radius: 24px;
-}
-#quick-walk .walk-clock input {
-  margin: 0;
-  height: 44px;
-  width: clamp(96px, 19vw, 180px);
-  accent-color: #ffdc96;
-}
-#quick-walk .walk-clock span { font-size: 20px }
-#quick-walk select { max-width: min(36vw, 245px) }
-@media (max-width: 600px) {
-  #quick-walk select { flex: 1; min-width: 80px; max-width: none }
-  #quick-walk .bar { flex-wrap: nowrap }
-  #quick-walk .detail { max-width: 41vw; font-variant-numeric: tabular-nums }
+@media (max-height: 380px) {
+  #quick-walk .note { display: none }
+  #quick-walk .pad { bottom: calc(114px + env(safe-area-inset-bottom)) }
 }

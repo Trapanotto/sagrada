@@ -8,6 +8,7 @@
     "test": "node --test tests/plan.test.mjs tests/organ.test.mjs tests/pace.test.mjs",
     "mini": "node tests/mini.mjs",
     "bake-walk": "node scripts/bake-world.mjs",
+    "unified": "node tests/unified.mjs",
     "cold-walk": "node tests/cold-walk.mjs",
     "quick-walk": "node tests/quick-walk.mjs",
     "bake-model": "node scripts/bake-model.mjs",

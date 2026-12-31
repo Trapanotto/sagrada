@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { createServer } from 'vite'
@@ -131,6 +132,8 @@ test('every device gets a setting that suits it', () => {
   // The processor's own graphics never get the large textures, however fast they calculate.
   assert.equal(device('Intel(R) Arc(TM) Graphics', 0.2), 'mittel')
   assert.equal(device('Adreno (TM) 750', 0.12, { touch: true }), 'mittel')
+  assert.equal(device('Fast tablet', 0.52, { touch: true }), 'hoch')
+  assert.equal(device('Touch workstation', 1, { touch: true }), 'ultra')
   assert.equal(device('Mali-G57', 0.02, { touch: true }), 'leicht')
   assert.equal(device('NVIDIA GeForce RTX 3080', 1, { memory: 2 }), 'leicht')
   // Without a measurement the name decides, as before.
@@ -451,15 +454,15 @@ test('local simplification reuses geometry even after an interrupted worker tran
   assert.deepEqual(source, originals)
 })
 
-test('automatic detail respects mobile memory, CPU and connection limits', async () => {
+test('automatic construction starts on every device, with a short head start for input on slow devices', async () => {
   const { visitPlan, resolutionGovernor } = await import('../src/visitPlan.ts')
   const powerful = { cores: 12, memory: 8, touch: false }
-  assert.equal(visitPlan(powerful).automatic, true)
+  assert.equal(visitPlan(powerful).delay, 0)
   assert.equal(visitPlan({ ...powerful, cores: 2 }).pixels, 320000)
   assert.equal(visitPlan({ ...powerful, memory: 1 }).pixels, 320000)
   assert.equal(visitPlan({ ...powerful, memory: 2 }).pixels, 550000)
   for (const override of [{ memory: 4 }, { cores: 4 }, { touch: true, cores: 6 }, { network: '3g' }, { downlink: 1 }])
-    assert.equal(visitPlan({ ...powerful, ...override }).automatic, false)
+    assert.ok(visitPlan({ ...powerful, ...override }).delay > 0 && visitPlan({ ...powerful, ...override }).delay < 600)
   const governor = resolutionGovernor()
   for (let i = 0; i < 20; i++) governor.sample(50)
   assert.equal(governor.strained, true)
@@ -664,4 +667,21 @@ test('sharp mode tolerates a spike, relieves sustained overload and recovers', a
   assert.equal(budget.demand, 0.64)
   sample(27)
   assert.equal(budget.demand, 0.85)
+})
+
+test('the two opening layers preserve every original indexed triangle and its colour', () => {
+  const files = JSON.parse(readFileSync('src/walkFiles.json'))
+  const triangles = []
+  for (const part of ['plaza', 'surround']) {
+    const { vertices, indices } = decode(part, gunzipSync(readFileSync('public/pack/' + files[part].file)))
+    const data = Buffer.from(vertices.buffer)
+    for (let i = 0; i < indices.length; i += 3) {
+      let face = ''
+      for (let j = i; j < i + 3; j++) face += data.toString('hex', indices[j] * 10, indices[j] * 10 + 9)
+      triangles.push(face)
+    }
+  }
+  assert.equal(triangles.length, 15776)
+  assert.ok(files.plaza.bytes < 34000)
+  assert.equal(createHash('sha256').update(triangles.sort().join('')).digest('hex'), 'f0336200b67620721cc73778a1cc1d2ed4f57ab25e81b432b8e28931af7df8f2')
 })

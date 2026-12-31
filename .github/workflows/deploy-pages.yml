@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [startup, visit-ui, accessibility, offline, visual]
+        check: [startup, unified, visit-ui, accessibility, offline, visual]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
