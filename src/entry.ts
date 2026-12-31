@@ -22,6 +22,7 @@ import { site, breathe } from './site'
 import { buildInSlices } from './build'
 import { instructions } from './instructions'
 import { frameTimer } from './pace'
+import { mapLink, lens } from './visitSpace'
 import { light, overstrained, selectedTier, tier, tiers, touch } from './quality'
 import { walkingPad } from './touch'
 import { buildEnvironment, engine, preparePrograms } from './engine/render'
@@ -46,6 +47,7 @@ import { canvas, choices, curtain, files, lifetime, lighting, linkGallery, loadi
 
 document.documentElement.classList.toggle('touch', touch)
 export async function open(quick?: import('./quickWalk').QuickVisit) {
+  const progressive = !!quick
   const camera = new T.PerspectiveCamera(72, 1, 0.09, 1100)
   camera.rotation.order = 'YXZ'
   // The graphics driver compiles while the scans load and the building goes up.
@@ -158,7 +160,7 @@ export async function open(quick?: import('./quickWalk').QuickVisit) {
     if (quietAt === Infinity) controls.classList.remove('quiet')
     quietAt = performance.now() + (walk ? 12500 : 5200)
   }
-  const idleAfter = light ? 15 : 45
+  const idleAfter = light ? (touch ? 4 : 8) : 45
   function activity() {
     if (seen.rest > idleAfter) {
       seen.rest = 0
@@ -841,6 +843,8 @@ export async function open(quick?: import('./quickWalk').QuickVisit) {
       curtain.hidden = start.hidden = ui('#welcome').hidden = ui('#start-lang').hidden = mapSection.hidden = true
       controls.inert = canvas.inert = ui('#minimap').inert = false
       entered()
+      if (!progressive && new URLSearchParams(location.search).get('messung') === '1')
+        void import('./walkReport').then(m => m.offerWalk())
       places.discover(currentRawTitle)
       if (walk && 'cover' in walk) progress.record(walk, stop)
       wake()
@@ -1499,6 +1503,7 @@ export async function open(quick?: import('./quickWalk').QuickVisit) {
   }
   // Frames left until a picture without wind and water has settled.
   let settling = 0
+  let stillSince = 0
   let lastPaint = -Infinity
   let nightPending = false
   const seen = { position: new T.Vector3(), turn: new T.Quaternion(), rest: 0 }
@@ -1736,7 +1741,7 @@ export async function open(quick?: import('./quickWalk').QuickVisit) {
     }
     const still = reducedScene
     if (dirty) {
-      settling = light ? 20 : 40
+      settling = light ? (touch ? 12 : 20) : 40
       seen.rest = 0
     }
     const covered = dialog.open || curtain.classList.contains('ready')
@@ -1749,7 +1754,14 @@ export async function open(quick?: import('./quickWalk').QuickVisit) {
       lapse === undefined && !organSeat.organ?.playing && !film.active && !timeline.active
     const animate = !still && !covered && !undergroundStill && !longIdle &&
       (!passive || now - lastPaint >= 1000 / 30 - 0.5)
-    if (dirty || animate || (!dialog.open && settling > 0)) {
+    // A texture upload or a moving organ key may invalidate the image
+    // without moving the camera. Keep the resolution timer independent.
+    const stopped = !gait.airborne && lapse === undefined && seen.position.distanceTo(p) < 0.002 &&
+      seen.turn.angleTo(camera.quaternion) < 0.0005
+    if (!stopped) stillSince = now
+    const wasStill = stopped && now - stillSince > 500
+    const restore = wasStill && pipeline.belowPeak
+    if (dirty || animate || (!dialog.open && (settling > 0 || pipeline.resizing || restore))) {
       if (dirty) {
         if (!timeline.active) updateArea?.()
         fabric.updateDetails(p, camera.fov, pipeline.detail)
@@ -1758,14 +1770,14 @@ export async function open(quick?: import('./quickWalk').QuickVisit) {
       // Do not blend two places after a jump on the map or in the menus.
       if (seen.position.distanceTo(p) > 4) pipeline.cut()
       // Half a second without a step or a turn: time for every pixel.
-      const stopped = !gait.airborne && seen.position.distanceTo(p) < 0.002 && seen.turn.angleTo(camera.quaternion) < 0.0005
-      seen.rest = stopped && lapse === undefined ? seen.rest + dt : 0
-      const resting = pipeline.rest(seen.rest > 0.5)
+      seen.rest = stopped ? seen.rest + dt : 0
+      const resting = pipeline.rest(wasStill)
       seen.position.copy(p)
       seen.turn.copy(camera.quaternion)
       const draw = () => pipeline.live(still ? 0 : now / 1000, steadyCamera)
       if (timeline.active || fly || (steadyCamera && !gait.airborne)) draw()
       else gait.draw(camera, draw, steadyCamera)
+      window.sagradaSample?.(p.x)
       dirty = false
       settling--
       lastPaint = now
@@ -1788,7 +1800,7 @@ export async function open(quick?: import('./quickWalk').QuickVisit) {
   addEventListener('resize', () => {
     resizePending = true
   })
-  pipeline.resize()
+  if (!quick) pipeline.resize()
   try {
     if (localStorage.getItem('bild') === 'fluid') choosePicture(false)
   } catch {}
@@ -2045,39 +2057,47 @@ export async function open(quick?: import('./quickWalk').QuickVisit) {
   if (light) await pipeline.simplified
   // Use the most recent pose, not the one at the start of the download.
   // The camera can move again while the GPU is rendering its first frame.
-  const progressive = !!quick
   let destination = ''
   if (quick) {
     for (;;) {
-      const pose = await quick.pause(lifetime.signal)
-      const { room, x, z, yaw, pitch } = pose
-      let heading = Math.PI / 2 - yaw
-      if (room === 'tower') {
+      const pose = await quick.prepareFrame(lifetime.signal)
+      const { room, x, y, z, yaw, pitch } = pose
+      pipeline.beginRefinement(pose.reduced)
+      pipeline.resize()
+      resizePending = false
+      if (pose.point !== undefined) {
+        visit(pose.point)
+        destination = '#ort/' + (pose.point + 1)
+      } else if (room === 'tower') {
         visit(13)
-        // The model bridge is longer than the clear space between the stairs and lift.
-        p.set(26.15 + x, bridge + 1.67, -60 + z * 0.52)
-        setFlight(false)
-        heading = -yaw
         destination = '#ort/14'
-      } else if (room === 'crypt') {
-        const safe = lowerLanding(-x, -87 - z, -10)
-        destination = safe ? '#ug/10/' + safe[0].toFixed(2) + '/' + safe[1].toFixed(2) : '#krypta'
-        if (!fromBelow(destination)) {
-          destination = '#krypta'
-          fromBelow(destination)
-        }
-        heading = Math.PI - yaw
       } else {
-        destination = '#karte/' + (34 + z).toFixed(2) + '/' + (-60 - x).toFixed(2)
-        if (!fromMap(destination)) {
-          visit(room === 'plaza' ? 7 : 2)
-          destination = '#ort/' + (index + 1)
-        } else if (room === 'nave') markLocation(p.x > 28 ? 'Schwelle' : 'Querschiff')
+        destination =
+          room === 'crypt'
+            ? '#ug/' + (pose.level <= -14 ? 18 : 10) + '/' + x.toFixed(2) + '/' + z.toFixed(2)
+            : mapLink(x, z)
+        visit(beyond, 0, 1, destination)
+      }
+      setFlight(pose.flying)
+      level = pose.level
+      p.set(x, y, z)
+      if (pose.point === undefined) {
+        markLocation(
+          room === 'crypt'
+            ? belowName(x, z, level)
+            : room === 'tower'
+              ? route[13][0]
+              : room === 'nave'
+                ? 'Querschiff'
+                : outdoors(),
+        )
+        showLevel()
       }
       takeControl()
       automaticStation = undefined
-      camera.rotation.set(pitch, heading, 0, 'YXZ')
-      camera.fov = Math.min(89, 360 / Math.PI * Math.atan(1 / Math.min(1.43, Math.max(.76, camera.aspect * 1.1))))
+      setHour(pose.hour)
+      camera.rotation.set(pitch, yaw, 0, 'YXZ')
+      camera.fov = Math.min(89, 360 / Math.PI * Math.atan(1 / lens(camera.aspect)))
       camera.updateProjectionMatrix()
       pipeline.cut()
       dirty = true
@@ -2221,15 +2241,16 @@ export async function open(quick?: import('./quickWalk').QuickVisit) {
   if (quick) {
     const url = new URL(location.href)
     url.searchParams.delete('schnell')
-    url.searchParams.set('qualitaet', tier)
+    if (selectedTier) url.searchParams.set('qualitaet', tier)
     url.hash = destination
     try { history.replaceState(history.state, '', url) } catch {}
     arrive()
     curtain.inert = false
     curtain.style.removeProperty('display')
+    pipeline.continueRefinement()
     quick.finish()
     quick = undefined
-    performance.mark('detail-ready')
+    performance.mark('detail-ready', { detail: { position: p.toArray(), yaw: camera.rotation.y, pitch: camera.rotation.x } })
   } else if (document.activeElement === document.body) start.focus()
   if (location.hash === '#stadtkarte' || location.hash === '#untergrund') panel('atlas')
   // Behind the start screen there is time to fetch what stands behind the visitor.

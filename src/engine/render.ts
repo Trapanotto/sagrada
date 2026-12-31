@@ -1,3 +1,4 @@
+import { bufferBudget, peakScale } from './budget'
 import { croppedFov, photoFrame, type PhotoRequest } from '../photoFrame'
 import { elevators } from '../cabin'
 import { consoleAction } from '../organ/console'
@@ -28,7 +29,7 @@ import { pacemaker } from '../pace'
 import { nightfall, sunDirection, windowGLSL, type Season } from '../daylight'
 import type { Era } from '../ground'
 import type { Palette } from '../atelier'
-import { program, framebuffer, geometryStore, stride, textures, type Lens } from './device'
+import { unbound, program, framebuffer, geometryStore, stride, textures, type Lens } from './device'
 import architecture from './architecture.vert?raw'
 import shadowCode from './shadow.frag?raw'
 import { buildNow } from '../build'
@@ -566,7 +567,17 @@ export function engine(
     sky.v3('toSun', direction.x, direction.y, direction.z)
     sky.v2('hours', night, power)
     sky.sampler('atmosphere', 7, tex(scene.environment))
-    fullscreen()
+    if (chart) fullscreen()
+    else {
+      // The fullscreen triangle lies at far depth. Run procedural clouds,
+      // sea and stars only on samples not already covered by the building.
+      gl.depthFunc(gl.LEQUAL)
+      gl.depthMask(false)
+      gl.bindVertexArray(null)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      gl.depthMask(true)
+      gl.depthFunc(gl.LESS)
+    }
   }
   /** The lanterns nearest to the viewer. The last of them fade in from nothing. */
   const glowing = new Float32Array(quality.defines.LAMPS * 4)
@@ -617,19 +628,12 @@ export function engine(
       target.bind()
     }
     const inverse = vp.clone().invert()
-    paintSky(inverse, eye, false)
     gl.enable(gl.DEPTH_TEST)
     frustum.setFromProjectionMatrix(vp)
     if (reflected) {
       // Paint only the part of the mirror image that water or floor can show.
-      const part = mirrored(vp)
-      if (part) {
-        const [x0, y0, x1, y1] = part
-        const left = Math.floor((x0 * 0.5 + 0.5) * target.w),
-          low = Math.floor((y0 * 0.5 + 0.5) * target.h)
-        gl.enable(gl.SCISSOR_TEST)
-        gl.scissor(left, low, Math.ceil((x1 * 0.5 + 0.5) * target.w) - left, Math.ceil((y1 * 0.5 + 0.5) * target.h) - low)
-      }
+      reflectionRect = mirrored(vp)
+      if (reflectionRect) clipMirror(target)
     }
     const lakeVisible = reflected && (shining.includes(puddles) || frustum.intersectsBox(floorBounds[2]))
     // Earlier milestones leave the transept open. The completed building's
@@ -726,6 +730,7 @@ export function engine(
     gl.disable(gl.POLYGON_OFFSET_FILL)
     gl.colorMask(true, true, true, true)
     target.bind()
+    let depthMode = -1
     for (const [k, list] of batches.entries()) {
       if (!list.length) continue
       shader = (night > 0 ? nocturne! : surfaces)[k]
@@ -766,10 +771,12 @@ export function engine(
           prior = mat.id
         }
         const single = reflected || finish(mat) === styles.SUBLEVEL
-        gl.depthFunc(single ? gl.LESS : gl.LEQUAL)
+        const mode = single ? gl.LESS : gl.LEQUAL
+        if (mode !== depthMode) gl.depthFunc(depthMode = mode)
         store.draw(bucket, shader)
       }
     }
+    paintSky(inverse, eye, false)
     if (target.motion) {
       target.track()
       traces()
@@ -793,7 +800,7 @@ export function engine(
     gl.depthFunc(gl.LEQUAL)
     gl.enable(gl.POLYGON_OFFSET_FILL)
     gl.polygonOffset(-0.4, -1.5)
-    for (const bucket of batches.flat()) {
+    for (const list of batches) for (const bucket of list) {
       const mat = bucket.mesh.material as MeshStandardMaterial
       const water = mat.name === 'lake'
       if (!water && !store.moved(bucket.mesh)) continue
@@ -841,42 +848,53 @@ export function engine(
   // A photograph and a visitor who stands still get every pixel.
   let posing = false,
     resting = false
-  const gear = () => (posing ? quality.steps[0] : pace.step)
+  const budget = bufferBudget(quality.slow, quality.thrifty)
+  const maxSide = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number
+  let peak = 1
+  let changing = false
+  const smooth = { ...pace.step }
+  const gear = () => posing ? quality.steps[0] : smooth
+  let detailTime = 0
+  function refineDetail() {
+    const now = performance.now()
+    const weight = 1 - Math.exp(-Math.min(80, now - detailTime) / 135)
+    changing = budget.advance(now - detailTime, pace.sharp, resting, pace.step.soft, peak)
+    fit()
+    detailTime = now
+    const goal = resting && tier === 'ultra' ? quality.steps[0] : pace.step
+    for (const key of ['detail', 'contact'] as const) {
+      const gap = goal[key] - smooth[key]
+      smooth[key] += Math.abs(gap) < (key === 'detail' ? 0.002 : 0.2) ? gap : gap * weight
+    }
+  }
   /** Share of the display resolution used for the scene. The temporal filter rebuilds the full size. */
-  const share = () => native * (posing || resting ? 1 : pace.step.share)
+  const share = () => native * (posing ? 1 : budget.scale)
   /** The part of the screen's resolution this device is meant to calculate. The filter adds the rest. */
   let native = 1
   /** For how many frames in a row the mirror image has been gathered. */
   let mirrorAge = 0
   let stale = true
-  const target = (factor: number, mode: 'scene' | 'blur', levels = 1, moves = false) =>
+  const target = (factor: number, mode: 'scene' | 'blur' | 'visibility', levels = 1, moves = false) =>
     framebuffer(gl, Math.ceil(canvas.width * factor), Math.ceil(canvas.height * factor), mode, hdr, levels, moves)
-  /** The pictures whose size follows the pace. The finished ones stay, so the change does not show. */
+  const mirrorLimit = tier === 'ultra' ? 1 : quality.mirror
+  const hazeLimit = tier === 'ultra' ? 1 : quality.thrifty ? .42 : .5
+  const bloomLimit = quality.thrifty ? .75 : 1
+  // The history buffers are output-sized. Only the current samples change
+  // footprint, so reprojection always sees a complete previous frame.
   function fit() {
-    const size = share(),
-      { soft } = gear()
-    // Detail, reflection quality and scene resolution can change independently.
-    const matches = (t: Target | undefined, scale: number) =>
-      t?.w === Math.ceil(canvas.width * scale) && t.h === Math.ceil(canvas.height * scale)
-    if (!matches(world, size)) {
-      for (const t of [world, developed, shades]) t?.free()
-      world = target(size, 'scene', 1, quality.moves)
-      shades = target(size, 'blur')
-      developed = target(size, 'blur')
-    }
-    const small = quality.mirror * soft
-    if (!matches(mirror, small)) {
-      for (const t of [mirror, ...floors]) t?.free()
-      mirror = target(small, 'scene')
-      floors = [target(small, 'blur', 6), target(small, 'blur', 6)]
-      mirrorAge = 0
-      dimmed = false
-    }
-    if (!matches(mist, 0.5 * soft)) {
-      mist?.free()
-      mist = target(0.5 * soft, 'blur')
-    }
+    if (!world) return
+    const size = share()
+    const effects = posing ? 1 : budget.soft
+    const region = (t: Target, factor: number) => t.region(canvas.width * factor, canvas.height * factor)
+    region(world, size)
+    region(developed, size)
+    region(shades, size)
+    region(mirror, mirrorLimit * effects)
+    region(mist, hazeLimit * effects)
+    const glowScale = bloomLimit * Math.min(1, size) * Math.sqrt(effects)
+    for (let i = 0; i < glow.length; i++) region(glow[i], glowScale / (2 << i))
   }
+  let capacity = 0, photoTargets = false
   function resize(width = innerWidth, height = innerHeight, fine = 0) {
     // The finished picture may be larger than what is drawn. A browser would enlarge it with blur.
     const size = fine ? { ratio: fine, native: 1 } : renderSize(tier, touch, width, height, devicePixelRatio)
@@ -884,7 +902,9 @@ export function engine(
     native = size.native
     const w = Math.max(1, Math.round(width * ratio))
     const h = Math.max(1, Math.round(height * ratio))
-    if (latest && canvas.width === w && canvas.height === h) {
+    peak = peakScale(tier === 'ultra' && !posing, w, h, maxSide)
+    const allocation = native * peak
+    if (photoTargets === posing && capacity === allocation && latest && latest.w === w && latest.h === h && canvas.width === w && canvas.height === h) {
       fit()
       return
     }
@@ -892,28 +912,38 @@ export function engine(
     canvas.height = h
     camera.aspect = canvas.width / canvas.height
     camera.updateProjectionMatrix()
-    for (const t of [tiles, past, latest, ...glow]) t?.free()
-    fit()
+    for (const t of [tiles, past, latest, world, shades, developed, mirror, mist, ...floors, ...glow]) t?.free()
+    capacity = allocation
+    photoTargets = posing
+    world = target(capacity, 'scene', 1, quality.moves)
+    shades = target(capacity, 'visibility')
+    // Tone mapping already clamps these samples to display range. Retain
+    // floating-point history and lighting, including on low-memory devices.
+    developed = quality.thrifty && !posing
+      ? framebuffer(gl, world.w, world.h, 'blur', false)
+      : target(capacity, 'blur')
+    mirror = target(mirrorLimit, 'scene')
+    const levels = Math.min(6, 1 + Math.floor(Math.log2(Math.max(mirror.w, mirror.h))))
+    floors = [target(mirrorLimit, 'blur', levels), target(mirrorLimit, 'blur', levels)]
+    mirrorAge = 0
+    dimmed = false
+    mist = target(hazeLimit, 'blur')
     // As wide as the longest blur, 1/54 of the height.
     tiles = quality.motionBlur ? framebuffer(gl, Math.ceil(canvas.width / (canvas.height / 54)), 54, 'blur', hdr) : undefined
-    glow = [1, 2, 3, 4, 5, 6].map((i) => target(0.5 ** i, 'blur'))
+    glow = Array.from({ length: quality.thrifty ? 5 : 6 }, (_, i) => target(bloomLimit / (2 << i), 'blur'))
+    fit()
     past = target(1, 'blur')
     latest = target(1, 'blur')
     stale = true
   }
   /** Average frame time in milliseconds. Returns true when the picture has changed. */
   function adapt(time: number, seconds: number) {
-    if (resting || !pace.judge(time, seconds)) return false
-    fit()
-    return true
+    if (resting) return false
+    const resized = budget.observe(time, seconds, pace.sharp, pace.even, pace.step === quality.steps[0] ? peak : 1)
+    return pace.judge(time, seconds) || resized
   }
-  /** Tell whether the visitor stands still. Returns true while the picture is finer than on the move. */
   function rest(still: boolean) {
-    const next = still && pace.step.share < 1
-    if (next !== resting) {
-      resting = next
-      fit()
-    }
+    resting = still
     return resting
   }
   const halton = (i: number, base: number) => {
@@ -923,7 +953,7 @@ export function engine(
     return r
   }
   // The first sample is unshifted, the others spread evenly over the pixel.
-  const offsets = Array.from({ length: 64 }, (_, i) => (i ? [halton(i, 2) - 0.5, halton(i, 3) - 0.5] : [0, 0]))
+  const offsets = Array.from({ length: tier === 'ultra' ? 128 : 64 }, (_, i) => (i ? [halton(i, 2) - 0.5, halton(i, 3) - 0.5] : [0, 0]))
   let clock = 0,
     tick = 0
   let priorView = new Matrix4(),
@@ -940,6 +970,7 @@ export function engine(
     new Box3(new Vector3(-30, -0.16, -75), new Vector3(30, 0.025, -45)),
     new Box3(new Vector3(69.95, -0.03, -78.1), new Vector3(94.05, 0.03, -41.9)),
   ]
+  const pond = floorBounds.slice(2)
   let shining = floorBounds,
     level = 0
   let dimmed = false
@@ -967,42 +998,61 @@ export function engine(
     calm.sampler('depth', 1, mirror.depth!)
     calm.sampler('history', 2, before.color!)
     calm.mat('reproject', priorMirror.multiply(steady.clone().invert()).elements)
-    calm.v2('pixel', 1 / now.w, 1 / now.h)
+    calm.v2('pixel', 1 / mirror.w, 1 / mirror.h)
     calm.v2('offset', offsets[sample][0], offsets[sample][1])
     calm.v2('screenSize', now.w, now.h)
-    calm.float('spacing', 1)
+    calm.float('spacing', now.w / mirror.w)
     calm.int('deep', Number(hdr))
     calm.float('nearClip', camera.near)
     calm.float('farClip', camera.far)
     calm.int('fresh', Number(!mirrorAge))
     calm.int('still', Number(!moving))
     calm.float('weight', moving ? Math.max(0.1, 1 / ++mirrorAge) : 1 / ++mirrorAge)
+    if (reflectionRect) {
+      gl.clearBufferfv(gl.COLOR, 0, [0.1, 0.078, 0.055, 1])
+      clipMirror(now)
+    }
     fullscreen()
+    gl.disable(gl.SCISSOR_TEST)
     now.soften()
     priorMirror = steady
   }
   const corner = new Vector4()
-  // Objects outside the outline of the water or the floor cannot appear in it.
+  let reflectionRect: readonly number[] | undefined
+  function clipMirror(target: Target) {
+    const [x0,y0,x1,y1] = reflectionRect!
+    const left = Math.floor((x0*.5+.5)*target.w), low = Math.floor((y0*.5+.5)*target.h)
+    gl.enable(gl.SCISSOR_TEST)
+    gl.scissor(left,low,Math.ceil((x1*.5+.5)*target.w)-left,Math.ceil((y1*.5+.5)*target.h)-low)
+  }
+  // Clip against the water horizon even when part of the floor is behind
+  // the camera. Include enough guard pixels for the rough reflection mip chain.
   function mirrored(vp: Matrix4) {
-    let [left, right, bottom, top] = [1, -1, 1, -1]
-    for (const { min, max } of shining) {
-      if (!frustum.intersectsBox(new Box3(min, max))) continue
-      for (let i = 0; i < 8; i++) {
-        corner.set(i & 1 ? min.x : max.x, 0, i & 2 ? min.z : max.z, 1).applyMatrix4(vp)
-        if (corner.w < 0.1) return
-        left = Math.min(left, corner.x / corner.w)
-        right = Math.max(right, corner.x / corner.w)
-        bottom = Math.min(bottom, corner.y / corner.w)
-        top = Math.max(top, corner.y / corner.w)
+    let left=1,right=-1,bottom=1,top=-1
+    const eye=camera.position
+    const doorway=shining===floorBounds && eye.x>33 && Math.abs(eye.z+60)<13 &&
+      eye.y>0 && eye.y<12 && !frustum.intersectsBox(floorBounds[2]) && studyYear===undefined
+    for(const box of doorway?[doorBounds]:shining){
+      if(!doorway&&!frustum.intersectsBox(box))continue
+      const {min,max}=box
+      for(let i=0;i<(doorway?8:4);i++){
+        corner.set(i&1?min.x:max.x,doorway && (i&4)?-eye.y:level,i&2?min.z:max.z,1).applyMatrix4(vp)
+        if(corner.w<.1){left=bottom=-1;right=top=1;break}
+        left=Math.min(left,corner.x/corner.w)
+        right=Math.max(right,corner.x/corner.w)
+        bottom=Math.min(bottom,corner.y/corner.w)
+        top=Math.max(top,corner.y/corner.w)
       }
     }
-    if (left >= right) return
-    // Waves bend the picture sideways by a few hundredths.
-    const x0 = Math.max(-1, left - 0.04),
-      x1 = Math.min(1, right + 0.04),
-      y0 = Math.max(-1, bottom - 0.04),
-      y1 = Math.min(1, top + 0.04)
-    if (x0 >= x1 || y0 >= y1) return
+    if(left>=right)return
+    const e=camera.matrixWorld.elements
+    const slope=Math.tan(camera.fov*Math.PI/360)
+    if(e[5]>.05 && eye.y>level+.05 && !shining.includes(puddles))
+      top=Math.min(top,(e[9]+Math.abs(e[1])*slope*camera.aspect)/(e[5]*slope))
+    const padX=.05+64/mirror.w, padY=.08+64/mirror.h
+    const x0=Math.max(-1,left-padX), x1=Math.min(1,right+padX)
+    const y0=Math.max(-1,bottom-padY),y1=Math.min(1,top+padY)
+    if(x0>=x1||y0>=y1)return
     const crop = new Matrix4().makeScale(2 / (x1 - x0), 2 / (y1 - y0), 1)
     crop.setPosition(-(x1 + x0) / (x1 - x0), -(y1 + y0) / (y1 - y0), 0)
     frustum.setFromProjectionMatrix(crop.multiply(vp))
@@ -1063,6 +1113,7 @@ export function engine(
     compose((++tick % (share() < 0.99 ? 16 : 8)) + 1, true, true, noBlur)
   }
   function compose(sample: number, clipWalls: boolean, moving: boolean, noBlur = false) {
+    if (!posing) refineDetail()
     heaven.poll()
     if (gliding !== undefined && moving) {
       // One shadow map a frame keeps a day in fast motion smooth.
@@ -1146,7 +1197,7 @@ export function engine(
         : frustum.intersectsBox(floorBounds[0]) || frustum.intersectsBox(floorBounds[1])
     // Phones leave the church floor without its mirror image as long as it is only seen through a door.
     const away = quality.thrifty && (Math.abs(eye.x) > 33 || eye.z > 6 || eye.z < -92)
-    shining = away ? floorBounds.slice(2) : floorBounds
+    shining = away ? pond : floorBounds
     // The church stands between the western streets and the pond.
     const behind = eye.x < -33 && eye.y < 20
     const damp = rain > 0 && !quality.thrifty && !inChurch && eye.y > 0 && eye.y < 30
@@ -1215,6 +1266,7 @@ export function engine(
       air.float('noiseOffset', ((moving ? tick % 64 : sample) * 0.618034) % 1)
       air.mat('invVP', inverse.elements)
       air.sampler('depth', 0, world.depth!)
+      air.v2('sceneSize', world.w, world.h)
       fullscreen()
     }
     bloom()
@@ -1241,6 +1293,8 @@ export function engine(
     finishPass.sampler('air', 2, mist.color!)
     finishPass.sampler('glow', 3, glow[0].color!)
     finishPass.sampler('shade', 4, shades.color!)
+    finishPass.v2('airSize', mist.w, mist.h)
+    finishPass.v2('glowSize', glow[0].w, glow[0].h)
     finishPass.int('shafts', Number(beams))
     finishPass.v2('pixel', 1 / world.w, 1 / world.h)
     const k = Math.max(
@@ -1286,6 +1340,7 @@ export function engine(
         const target = pass === reach ? tiles : past
         target.bind()
         pass.use()
+        pass.v2('sceneSize', world.w, world.h)
         pass.sampler('depth', 1, world.depth!)
         pass.sampler('drift', 3, world.motion!)
         pass.mat('reproject', reproject.elements)
@@ -1312,13 +1367,50 @@ export function engine(
     present(picture)
   }
 
+  // Both passes use the same drawing buffer. Keep only its last colour until
+  // the higher-detail shading converges. No second context or camera is needed.
+  let preview: WebGLTexture | undefined
+  let transitionStart = Infinity
+  function beginRefinement(reduced: boolean) {
+    if (preview) gl.deleteTexture(preview)
+    preview = undefined
+    if (reduced) return
+    preview = gl.createTexture()!
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, preview)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, canvas.width, canvas.height, 0)
+    unbound()
+    transitionStart = Infinity
+  }
+  function continueRefinement() {
+    if (!preview) return
+    transitionStart = performance.now()
+    function advance() {
+      changed()
+      if (preview) requestAnimationFrame(advance)
+    }
+    advance()
+  }
   function present(picture: Target) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.viewport(0, 0, canvas.width, canvas.height)
     output.use()
     output.sampler('frame', 0, picture.color!)
+    const blend = preview ? Math.max(0, Math.min(1, (performance.now() - transitionStart) / 460)) : 1
+    if (preview && blend === 1) {
+      gl.deleteTexture(preview)
+      preview = undefined
+      unbound()
+    }
+    output.sampler('initial', 1, preview ?? picture.color!)
+    output.float('refinement', blend)
     // A picture that is enlarged on its way to the screen needs a firmer hand.
-    const whole = Math.min(1, canvas.width / (innerWidth * devicePixelRatio)) * share()
+    const whole = Math.min(1, canvas.width / (innerWidth * devicePixelRatio) * share())
     output.float('crisp', 0.13 + Math.min(0.05, 0.25 * (1 - whole)))
     fullscreen()
   }
@@ -1409,6 +1501,8 @@ export function engine(
     presentStill: () => present(latest),
     setRain,
     live,
+    beginRefinement,
+    continueRefinement,
     settled,
     relight,
     refresh: tex.refresh,
@@ -1428,13 +1522,19 @@ export function engine(
     onChange: (call: () => void) => (changed = call),
     adapt,
     rest,
+    get belowPeak() {
+      return budget.scale !== peak || budget.soft !== 1
+    },
+    get resizing() {
+      return changing
+    },
     /** Thirty even pictures a second, as sixty are out of reach. */
     get even() {
       return pace.even
     },
     /** Everything that can give way has done so. */
     get strained() {
-      return pace.even || pace.step.share < 1
+      return pace.even || budget.demand < 0.95
     },
     /** Pixels of the picture's height, weighed by the detail in use. */
     get detail() {
@@ -1442,7 +1542,7 @@ export function engine(
     },
     /** A sharp picture first, or a fluid one. */
     prefer(sharp: boolean) {
-      if (pace.prefer(sharp)) fit()
+      pace.prefer(sharp)
     },
     /** Forget the previous picture after a jump to another place. */
     lookAround,

@@ -1,3 +1,4 @@
+uniform vec2 sceneSize;
 // Motion blur of a short exposure, half a frame of film at 60 pictures per
 // second. Near things smear over far ones, never the other way round.
 in vec2 st;
@@ -7,9 +8,10 @@ uniform mat4 reproject;
 uniform float shutter,aspect,limit,nearClip,farClip,turn;
 uniform vec2 screenSize;
 vec3 movement(vec2 uv){
-    float d=textureLod(depth,uv,0.).r;
+    ivec2 coord=ivec2(clamp(uv*sceneSize,vec2(0.),sceneSize-1.));
+    float d=texelFetch(depth,coord,0).r;
     vec4 q=reproject*vec4(uv*2.-1.,d*2.-1.,1.);
-    vec2 v=q.w>0.?(q.xy/q.w*.5+.5-uv+textureLod(drift,uv,0.).xy)*shutter:vec2(0.);
+    vec2 v=q.w>0.?(q.xy/q.w*.5+.5-uv+texelFetch(drift,coord,0).xy)*shutter:vec2(0.);
     return vec3(v*min(1.,limit/max(length(v*vec2(aspect,1.)),1.e-6)),nearClip/(1.-d*(1.-nearClip/farClip)));
 }
 void main(){

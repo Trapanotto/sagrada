@@ -1,5 +1,11 @@
-import { getLang } from './startText'
-import { quickRenderer, type Part } from './quickRenderer'
+import { walk } from './walking'
+import { rooms, type Room, station, landmark, landmarks, mapLink } from './visitSpace'
+import { plan, measuring } from './startMode'
+import { resolutionGovernor } from './visitPlan'
+import { getLang, stationTitle } from './startText'
+import { world } from './engine/world'
+import { floor, roads } from './worldFloor'
+import type { Part } from './sector'
 import './quickWalk.css'
 
 const labels = {
@@ -72,8 +78,7 @@ const labels = {
     'Fletxes per caminar · Arrossega per mirar',
   ],
 }
-const rooms = ['plaza', 'nave', 'tower', 'crypt'] as const
-type Room = (typeof rooms)[number]
+
 const directions = ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n))
 export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean) {
@@ -82,30 +87,101 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
   const root = document.createElement('section')
   root.id = 'quick-walk'
   const t = labels[getLang()]
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const help = t[matchMedia('(pointer: coarse)').matches ? 14 : 6]
-  root.innerHTML = `<canvas tabindex="0" aria-label="${help}"></canvas>
+  root.innerHTML = `<div class="look" tabindex="0" role="application" aria-label="${help}"></div>
     <div class="bar"><a href="?modell=1&lang=${getLang()}">${t[5]}</a>
     <select aria-label="${t[9]}">${rooms.map((room, i) => `<option value="${room}">${t[i]}</option>`).join('')}</select>
     <button class="detail">${t[4]} ↗</button></div>
     <button class="near" hidden></button>
     <div class="pad">${['↑', '←', '↓', '→'].map((arrow, i) => `<button aria-label="${t[10 + i]}">${arrow}</button>`).join('')}</div>
     <div class="note" role="status">${help}</div>`
-  const canvas = root.querySelector('canvas')!
+  const clock = document.createElement('label')
+  clock.className = 'walk-clock'
+  const title = { de: 'Tageszeit', en: 'Time of day', es: 'Hora del día', ca: 'Hora del dia' }[getLang()]
+  clock.innerHTML = `<span aria-hidden="true">☀</span><input type="range" min="7" max="19" value="16.5" step=".25" aria-label="${title}"><time>16:30</time>`
+  root.append(clock)
+  const slider = clock.querySelector('input')!
+  slider.oninput = () => {
+    const minutes = slider.valueAsNumber * 60
+    const text = String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0')
+    clock.querySelector('time')!.textContent = text
+    slider.setAttribute('aria-valuetext', text)
+    changed()
+    wake()
+  }
+  const canvas = root.querySelector<HTMLElement>('.look')!
+  const surface = document.querySelector<HTMLCanvasElement>('body>canvas')!
   const select = root.querySelector('select')!
+  for (const index of landmarks.keys()) select.add(new Option(stationTitle(index), 'ort/' + (index + 1)))
   const note = root.querySelector<HTMLElement>('.note')!
-  const renderer = quickRenderer(canvas)
-  await Promise.all([firstFrame, renderer.load('plaza')])
-  if (location.hash) return false
-  let room: Room = 'plaza',
-    x = 0,
-    z = 32,
-    yaw = 0,
-    pitch = 0.48,
-    quality = 1
+  const renderer = world(surface, events.signal, reduced)
+  const governor = resolutionGovernor()
+  async function loadDestination(next: Room, index?: number) {
+    const tasks = [renderer.load(next)]
+    if (next === 'tower') tasks.push(renderer.load('nave'))
+    if (next === 'crypt') tasks.push(renderer.load('below'))
+    if (index !== undefined && next === 'plaza') tasks.push(renderer.load('plaza-city'), roads(events.signal))
+    if (index === 14 || index === 12) tasks.push(renderer.load('interior'))
+    await Promise.all(tasks)
+  }
+  const original = location.hash
+  let point = original.startsWith('#ort/') ? Number(original.slice(5)) - 1 : undefined
+  let { room, x, y, z, yaw, pitch } =
+    point === undefined ? station(original === '#krypta' ? 'crypt' : 'plaza', reduced) : landmark(point)
+  let flying = point !== undefined && point >= 8 && point <= 11
+  let level = flying ? 0 : y - 1.67
+  select.value = point === undefined ? room : 'ort/' + (point + 1)
+  try {
+    await Promise.all([firstFrame, renderer.load('plaza'), loadDestination(room, point)])
+  } catch (error) {
+    events.abort()
+    throw error
+  }
+  if (location.hash !== original) {
+    events.abort()
+    return false
+  }
+  let quality = 1,
+    dragUntil = 0
+  const pose = () => ({ room, x, y, z, yaw, pitch, level, flying, point, hour: slider.valueAsNumber })
+  surface.classList.add('streaming')
+  surface.dataset.world = 'base'
+  let presenting = false
+  const exterior: Part[] = ['facade', 'plaza-city', 'ornament', 'gardens', 'facade-city']
+  const interior: Part[] = ['interior', 'tower', 'facade']
+  const underground: Part[] = ['below']
+  let busy = false,
+    enabled = false
+  const skipped = new Set<Part>()
+  let roadRequest = false
+  const extend = () => {
+    if (!roadRequest) {
+      roadRequest = true
+      void roads(events.signal).catch(() => {
+        roadRequest = false
+      })
+    }
+  }
+  // Re-evaluate after each download. A change of room or falling frame
+  // rate can supersede the rest of a queue. Critical movement always wins.
+  function refine() {
+    if (busy || !enabled || saving() || events.signal.aborted || presenting || target || document.hidden) return
+    if (governor.strained && (keys.size || held.size || quality < 1)) return
+    const list = room === 'crypt' ? underground : room === 'nave' ? interior : exterior
+    const next = list.find((part) => !renderer.has(part) && !skipped.has(part))
+    if (!next) return
+    busy = true
+    void renderer
+      .load(next)
+      .catch(() => skipped.add(next))
+      .finally(() => {
+        busy = false
+        wake()
+      })
+  }
   let request = 0,
     last = 0,
-    sample = 0,
-    frames = 0,
     target = 0
   const keys = new Set<string>()
   const held = new Map<number, string>()
@@ -115,9 +191,9 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
   let nearby: Room | undefined
   function proximity() {
     const next =
-      room === 'nave' && z < -40
+      room === 'nave' && z < -69
         ? 'crypt'
-        : room === 'nave' && z < -11 && z > -24 && x > 8
+        : room === 'nave' && x > 16 && Math.abs(z + 52) < 6
           ? 'tower'
           : room === 'crypt' || room === 'tower'
             ? 'nave'
@@ -127,7 +203,11 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
     near.hidden = !next
     if (next) {
       near.textContent = (next === 'tower' ? '↑ ' : next === 'crypt' ? '↓ ' : '↩ ') + t[rooms.indexOf(next)]
-      if (!saving()) void renderer.load(next).catch(() => {})
+      if (!saving())
+        void renderer
+          .load(next)
+          .then(wake)
+          .catch(() => {})
     }
   }
   near.onclick = () => {
@@ -135,10 +215,11 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
     select.value = nearby
     select.dispatchEvent(new Event('change'))
   }
+  let retryAt = 0
   let approaching = false,
-    looking = false
+    looking = point !== undefined
   function loadNearEntrance() {
-    if (approaching || renderer.has('nave')) return
+    if (performance.now() < retryAt || approaching || renderer.has('nave')) return
     approaching = true
     renderer
       .load('nave')
@@ -147,65 +228,103 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
         draw()
       })
       .catch(() => {
+        approaching = false
+        retryAt = performance.now() + 4000
         note.textContent = t[8]
       })
   }
-  function clear(u: number, v: number) {
-    if (room === 'tower') return Math.abs(u) < 1.54 && Math.abs(v) < 9.4
-    if (room === 'crypt') return Math.hypot(u, v) < 7.9 && !(Math.abs(u) < 2.4 && Math.abs(v + 6) < 1.2)
-    if (v > 1.6) return Math.abs(u) < 19 && v < 42
-    if (!renderer.has('nave')) return false
-    if (v > -10) return Math.abs(u) < 2.3
-    if (v < -48 || Math.abs(u) > 16.8) return false
-    const dx = Math.min(Math.abs(Math.abs(u) - 5), Math.abs(Math.abs(u) - 13))
-    const dz = v + 14 + 7 * clamp(Math.round((-v - 14) / 7), 0, 5)
-    return dx * dx + dz * dz > 1.25 * 1.25
+  function attempt(u: number, v: number, height: number) {
+    const next = floor(u, v, height)
+    if (next === null) return null
+    const required: Part[] = []
+    if (u < 35 && u > -35 && v > -100 && v < 5 && !renderer.has('nave')) required.push('nave')
+    if (next < 0) {
+      if (!renderer.has('crypt')) required.push('crypt')
+      if (!renderer.has('below')) required.push('below')
+    }
+    if (next > 0 && Math.abs(u) > 23 && !renderer.has('tower')) required.push('tower')
+    if (required.length) {
+      if (performance.now() < retryAt) return null
+      for (const part of required)
+        if (!waiting.has(part)) {
+          waiting.add(part)
+          note.textContent = t[7]
+          renderer
+            .load(part)
+            .then(() => {
+              note.textContent = help
+              wake()
+            })
+            .catch(() => {
+              retryAt = performance.now() + 4000
+              note.textContent = t[8]
+            })
+            .finally(() => waiting.delete(part))
+        }
+      return null
+    }
+    return next
   }
+  const waiting = new Set<Part>()
   function move(dt: number) {
     const forward = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown')
     const side = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft')
-    yaw += dt * 1.5 * (Number(keys.has('KeyL')) - Number(keys.has('KeyJ')))
+    yaw -= dt * 1.5 * (Number(keys.has('KeyL')) - Number(keys.has('KeyJ')))
     pitch = clamp(pitch + dt * (Number(keys.has('KeyI')) - Number(keys.has('KeyK'))), -1.28, 1.44)
-    if (!looking && room === 'plaza' && forward > 0)
-      pitch = Math.min(pitch, 0.08 + 0.4 * clamp((z - 4) / 28, 0, 1))
-    const step = (dt * 6) / Math.max(1, Math.hypot(forward, side))
-    const u = x + step * (side * Math.cos(yaw) + forward * Math.sin(yaw))
-    const v = z + step * (side * Math.sin(yaw) - forward * Math.cos(yaw))
-    if (clear(u, z)) x = u
-    if (clear(x, v)) z = v
-    if (room === 'plaza' || room === 'nave') {
-      if (z < 12 && Math.abs(x) < 8) loadNearEntrance()
-      if (z < 2 && !renderer.has('nave') && approaching && note.textContent !== t[8]) note.textContent = t[7]
-      room = z < 0 ? 'nave' : 'plaza'
-      if (!target && select.value !== room) select.value = room
+    if (!looking && !reduced && room === 'plaza' && forward > 0)
+      pitch = Math.min(pitch, 0.08 + 0.4 * clamp((x - 38) / 28, 0, 1))
+    const step = (dt * (flying ? 11 : 4.5)) / Math.max(1, Math.hypot(forward, side))
+    const dx = step * (side * Math.cos(yaw) - forward * Math.sin(yaw))
+    const dz = step * (-side * Math.sin(yaw) - forward * Math.cos(yaw))
+    if (!forward && !side) return
+    point = undefined
+    if (x < 50 && x > -50 && z > -110 && z < 12) loadNearEntrance()
+    if (x > 70 || x < -23 || z > -9 || z < -90) {
+      extend()
+      if (!renderer.has('plaza-city'))
+        void renderer
+          .load('plaza-city')
+          .then(wake)
+          .catch(() => {})
     }
+    if (flying) {
+      x = clamp(x + dx, -140, 154)
+      z = clamp(z + dz, -177, 68)
+    } else {
+      ;[x, z, level] = walk(x, z, dx, dz, level, attempt)
+      y = level + 1.67
+    }
+    room = level < 0 ? 'crypt' : level > 20 ? 'tower' : Math.abs(x) < 30 && z < 0 && z > -91 ? 'nave' : 'plaza'
+    if (!target && select.value !== room) select.value = room
   }
   function draw() {
-    const parts: Part[] = room === 'crypt' || room === 'tower' ? [room] : ['plaza', 'facade', 'nave']
-    renderer.draw(parts, x, z, yaw, pitch, quality)
-    if (root.dataset.room !== room) root.dataset.room = room
+    if (events.signal.aborted || presenting) return
+    if (renderer.draw(pose(), quality)) wake()
+    const place = point === undefined ? room : 'ort/' + (point + 1)
+    if (root.dataset.place !== place) root.dataset.place = place
+    if (root.dataset.room !== room) {
+      root.dataset.room = room
+    }
     proximity()
+    refine()
   }
   function frame(now: number) {
     request = 0
     const elapsed = last ? now - last : 16
     last = now
-    if (keys.size || held.size) {
-      move(Math.min(60, elapsed) / 1000)
-      // Adjust only under continuous movement. A sleeping view costs no frames.
-      sample += elapsed
-      if (++frames === 18) {
-        quality = clamp(quality + (sample > 680 ? -0.15 : sample < 410 ? 0.05 : 0), 0.55, 1)
-        frames = sample = 0
-      }
-      wake()
-    } else {
-      last = sample = frames = 0
-    }
+    const moving = keys.size || held.size || now < dragUntil
+    if (keys.size || held.size) move(Math.min(60, elapsed) / 1000)
+    const goal = moving ? governor.sample(elapsed) : 1
+    const gap = goal - quality
+    quality =
+      Math.abs(gap) < 0.001 ? goal : quality + gap * (1 - Math.exp(-Math.min(80, elapsed) / (gap < 0 ? 90 : 130)))
+    if (moving || quality !== goal) wake()
+    else last = 0
     draw()
+    if (!presenting) window.sagradaSample?.(x)
   }
   function wake() {
-    if (!request) request = requestAnimationFrame(frame)
+    if (!events.signal.aborted && !request) request = requestAnimationFrame(frame)
   }
   function reset() {
     keys.clear()
@@ -214,19 +333,22 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
   }
   select.onchange = async () => {
     reset()
-    const next = select.value as Room
+    const value = select.value
+    const index = value.startsWith('ort/') ? Number(value.slice(4)) - 1 : undefined
+    const destination = index === undefined ? station(value as Room, reduced) : landmark(index)
+    const next = destination.room
     const token = ++sequence
     target = token
     note.textContent = t[7]
     try {
-      await renderer.load(next)
+      await loadDestination(next, index)
       if (target !== token) return
-      looking = false
-      room = next
-      x = yaw = 0
-      z = room === 'plaza' ? 32 : room === 'nave' ? -12 : room === 'tower' ? 7 : 5
-      pitch = room === 'plaza' ? 0.48 : room === 'nave' ? 0.35 : room === 'tower' ? -0.22 : 0.14
-      if (room === 'tower') yaw = 0.54
+      looking = index !== undefined
+      point = index
+      ;({ room, x, y, z, yaw, pitch } = destination)
+      flying = index !== undefined && index >= 8 && index <= 11
+      level = flying ? 0 : y - 1.67
+      if (Math.abs(level) < 0.0001) level = 0
       note.textContent = help
       draw()
     } catch {
@@ -235,23 +357,21 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
         note.textContent = t[8]
       }
     } finally {
-      if (target === token) target = 0
+      if (target === token) {
+        target = 0
+        refine()
+      }
     }
     canvas.focus()
   }
   let sequence = 0
   const detail = root.querySelector<HTMLButtonElement>('.detail')!
   function fallback() {
-    const hash =
-      room === 'tower'
-        ? 'ort/14'
-        : room === 'crypt'
-          ? 'krypta'
-          : 'karte/' + (z + 34).toFixed(2) + '/' + (-60 - x).toFixed(2)
+    const hash = room === 'tower' ? 'ort/14' : room === 'crypt' ? 'krypta' : mapLink(x, z).slice(1)
     location.assign('?qualitaet=leicht&lang=' + getLang() + '#' + hash)
   }
   root.onkeydown = (e) => {
-    if (e.target === select || e.altKey || e.metaKey || e.ctrlKey) return
+    if (e.target === slider || e.target === select || e.altKey || e.metaKey || e.ctrlKey) return
     if (!directions.includes(e.code) && !/^Key[WASDIJKL]$/.test(e.code)) return
     e.preventDefault()
     if (/^Key[IK]$/.test(e.code)) looking = true
@@ -259,9 +379,26 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
     wake()
   }
   window.addEventListener('keyup', (e) => keys.delete(e.code), opts)
+  window.addEventListener(
+    'hashchange',
+    () => {
+      if (!location.hash || location.hash === '#krypta' || /^#ort\/(?:[1-9]|1[0-5])$/.test(location.hash)) {
+        select.value = location.hash === '#krypta' ? 'crypt' : location.hash.slice(1) || 'plaza'
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      } else location.reload()
+    },
+    opts,
+  )
   window.addEventListener('blur', reset, opts)
   window.addEventListener('resize', wake, opts)
-  document.addEventListener('visibilitychange', reset, opts)
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      reset()
+      if (!document.hidden) wake()
+    },
+    opts,
+  )
   root.querySelectorAll<HTMLButtonElement>('.pad button').forEach((button, i) => {
     button.onpointerdown = (e) => {
       button.setPointerCapture(e.pointerId)
@@ -290,13 +427,14 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
   canvas.onpointermove = (e) => {
     if (!canvas.hasPointerCapture(e.pointerId)) return
     looking = true
-    yaw -= (e.clientX - px) * 0.005
+    dragUntil = performance.now() + 90
+    yaw += (e.clientX - px) * 0.005
     pitch = clamp(pitch + (e.clientY - py) * 0.005, -1.28, 1.44)
     px = e.clientX
     py = e.clientY
     wake()
   }
-  canvas.addEventListener('webglcontextlost', () => location.replace('?modell=1&lang=' + getLang()), opts)
+  surface.addEventListener('webglcontextlost', () => location.replace('?modell=1&lang=' + getLang()), opts)
   document.body.append(root)
   draw()
   canvas.focus()
@@ -304,10 +442,8 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
   if (!saving())
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
-        void renderer
-          .load('facade')
-          .then(draw)
-          .catch(() => {})
+        enabled = true
+        refine()
       }),
     )
   // Do not replace the controls beneath a finger, a held key or an open picker.
@@ -378,9 +514,17 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
         begin()
       }
       detail.onclick = launch
-      if (!saving()) setTimeout(launch, 1400)
+      if (measuring) void import('./walkReport').then(m => m.offerWalk())
+      if (!measuring && plan.automatic && !saving()) {
+        const timer = setTimeout(() => {
+          if (!governor.strained && !saving()) launch()
+        }, plan.delay)
+        events.signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
+      }
     },
     failed() {
+      presenting = false
+      wake()
       observer?.disconnect()
       root.dataset.detail = 'failed'
       detail.textContent = t[4] + ' ↗'
@@ -393,30 +537,29 @@ export async function quickWalk(firstFrame: Promise<void>, saving: () => boolean
         ca: 'Vista completa no disponible · Torna-ho a provar ↗',
       }[getLang()]
     },
-    async pause(signal: AbortSignal) {
+    async prepareFrame(signal: AbortSignal) {
       while (!idle()) {
         signal.throwIfAborted()
-        await new Promise((resolve) => setTimeout(resolve, 100))
+        await new Promise((resolve) => setTimeout(resolve, 60))
       }
       signal.throwIfAborted()
-      return { x, z, yaw, pitch, room, revision }
+      renderer.draw(pose(), 1)
+      presenting = true
+      return { ...pose(), revision, reduced }
     },
     unchanged(version: number) {
-      return idle() && revision === version
+      if (idle() && revision === version) return true
+      presenting = false
+      draw()
+      return false
     },
     finish() {
       observer?.disconnect()
       events.abort()
       cancelAnimationFrame(request)
-      root.inert = true
-      const remove = () => {
-        root.remove()
-        canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()
-      }
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return remove()
-      root
-        .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, fill: 'forwards' })
-        .finished.then(remove, remove)
+      surface.dataset.world = 'lit'
+      surface.classList.remove('streaming')
+      root.remove()
     },
   }
 }

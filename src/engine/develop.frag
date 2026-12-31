@@ -3,7 +3,13 @@
 in vec2 st;
 out vec4 result;
 uniform sampler2D frame,depth,air,glow,shade;
-uniform vec2 pixel;
+uniform vec2 pixel,airSize,glowSize;
+vec2 region(vec2 uv,vec2 size,ivec2 capacity){
+    return clamp(uv*size,vec2(.5),size-.5)/vec2(capacity);
+}
+vec3 hazeAt(vec2 uv){
+    return texture(air,region(uv,airSize,textureSize(air,0))).rgb;
+}
 uniform float exposure,look,nearClip,farClip;
 uniform bool shafts;
 float metres(ivec2 p){
@@ -11,7 +17,7 @@ float metres(ivec2 p){
 }
 vec2 shadows(){
     // Average the noise with neighbours on the same surface.
-    ivec2 p=ivec2(floor(st/pixel)),top=textureSize(shade,0)-1;
+    ivec2 p=ivec2(floor(st/pixel)),top=ivec2(round(1./pixel))-1;
     p=clamp(p,ivec2(0),top);
     float z=metres(p),total=1.;
     vec2 sum=texelFetch(shade,p,0).rg;
@@ -40,7 +46,7 @@ vec3 film(vec3 c){
     return clamp(c,0.,1.);
 }
 void main(){
-    vec4 lit=texture(frame,st);
+    vec4 lit=texelFetch(frame,ivec2(gl_FragCoord.xy),0);
     // One undefined pixel would otherwise spread through glow and history.
     vec3 c=min(max(lit.rgb,vec3(0.)),vec3(200.));
     float share=clamp(lit.a,0.,1.);
@@ -53,10 +59,10 @@ void main(){
     }
     if(shafts){
         // The beams are sampled with a dither. Four soft taps cover its pattern.
-        vec2 o=.9/vec2(textureSize(air,0));
-        c+=.25*(texture(air,st+o).rgb+texture(air,st-o).rgb+texture(air,st+vec2(o.x,-o.y)).rgb+texture(air,st+vec2(-o.x,o.y)).rgb);
+        vec2 o=.9/airSize;
+        c+=.25*(hazeAt(st+o).rgb+hazeAt(st-o).rgb+hazeAt(st+vec2(o.x,-o.y)).rgb+hazeAt(st+vec2(-o.x,o.y)).rgb);
     }
-    c=mix(c,texture(glow,st).rgb,.038);
+    c=mix(c,texture(glow,region(st,glowSize,textureSize(glow,0))).rgb,.038);
     vec2 lens=st*2.-1.;
     float vignette=1.-.15*dot(lens,lens);
     result=vec4(film(c*exposure*vignette),1.);

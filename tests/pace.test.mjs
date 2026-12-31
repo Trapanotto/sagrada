@@ -11,7 +11,7 @@ const vite = await createServer({
 const { pacemaker, frameTimer } = await vite.ssrLoadModule('/src/pace.ts')
 const { quality, advise, shadowPlan, renderSize, workerPlan } = await vite.ssrLoadModule('/src/quality.ts')
 const { languages, getLang, setLang, dict, tr } = await vite.ssrLoadModule('/src/i18n.ts')
-const { studies, cityStarts } = await vite.ssrLoadModule('/src/route.ts')
+const { studies, cityStarts, route } = await vite.ssrLoadModule('/src/route.ts')
 const { sites } = await vite.ssrLoadModule('/src/below.ts')
 const { facadeLight, sunDirection, nightfall, solarAltitude, solarWindow } = await vite.ssrLoadModule('/src/daylight.ts')
 const { photoFrame, croppedFov } = await vite.ssrLoadModule('/src/photoFrame.ts')
@@ -23,6 +23,10 @@ const { Masonry } = await vite.ssrLoadModule('/src/masonry.ts')
 const { Carving } = await vite.ssrLoadModule('/src/carving.ts')
 const { distantGeometry } = await vite.ssrLoadModule('/src/fabric.ts')
 const { releaseUploaded } = await vite.ssrLoadModule('/src/engine/device.ts')
+const { floor } = await vite.ssrLoadModule('/src/worldFloor.ts')
+const { rooms, landmarks, landmark, station, mapLink } = await vite.ssrLoadModule('/src/visitSpace.ts')
+const { decode } = await vite.ssrLoadModule('/src/engine/mesh.ts')
+const { frustum } = await vite.ssrLoadModule('/src/engine/clusters.ts')
 await vite.close()
 
 test('custom JPEG formats crop the viewfinder without exceeding the GPU or 16:9 pixel budget', () => {
@@ -442,4 +446,133 @@ test('local simplification reuses geometry even after an interrupted worker tran
   })
   assert.ok(levels.length > 0)
   assert.deepEqual(source, originals)
+})
+
+test('automatic detail respects mobile memory, CPU and connection limits', async () => {
+  const { visitPlan, resolutionGovernor } = await import('../src/visitPlan.ts')
+  const powerful = { cores: 12, memory: 8, touch: false }
+  assert.equal(visitPlan(powerful).automatic, true)
+  for (const override of [{ memory: 4 }, { cores: 4 }, { touch: true, cores: 6 }, { network: '3g' }, { downlink: 1 }])
+    assert.equal(visitPlan({ ...powerful, ...override }).automatic, false)
+  const governor = resolutionGovernor()
+  for (let i = 0; i < 20; i++) governor.sample(50)
+  assert.equal(governor.strained, true)
+  for (let i = 0; i < 400; i++) governor.sample(16)
+  assert.equal(governor.strained, false)
+  assert.equal(governor.sample(16), 1)
+})
+
+test('landmarks and camera directions use the world coordinate system', () => {
+  const { x, z, yaw } = station('nave')
+  assert.equal(mapLink(x, z), '#karte/22.00/-60.00')
+  assert.equal(yaw, Math.PI / 2)
+  assert.equal(landmarks.length, 15)
+  assert.deepEqual(landmarks, route.map(([, eye, target]) => [eye, target]))
+  for (const room of rooms) {
+    const p = station(room)
+    assert.equal(floor(p.x, p.z, p.y - 1.67), p.y - 1.67)
+  }
+  for (const [i, [origin, [u, v, w]]] of landmarks.entries()) {
+    const p = landmark(i)
+    if (i < 5 || i >= 12) assert.equal(floor(p.x, p.z, p.y - 1.67), p.y - 1.67)
+    assert.deepEqual([p.x, p.y, p.z], origin)
+    const inView = frustum(p.x, p.y, p.z, p.yaw, p.pitch, 1, 1)
+    assert.ok(inView({ x: u, y: v, z: w, radius: 0 }, 500))
+    assert.ok(!inView({ x: 2 * p.x - u, y: 2 * p.y - v, z: 2 * p.z - w, radius: 0 }, 500))
+  }
+})
+
+test('every streamed triangle is inside its culling sphere', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { gunzipSync } = await import('node:zlib')
+  const files = JSON.parse(readFileSync('src/walkFiles.json'))
+  for (const [name, info] of Object.entries(files)) {
+    const bytes = readFileSync('public/pack/' + info.file)
+    assert.equal(bytes.length, info.bytes)
+    const data = gunzipSync(bytes)
+    const { vertices, indices, groups } = decode(name, data)
+    assert.throws(() => decode(name, data.subarray(0, -1)))
+    const xyz = new Int16Array(vertices.buffer)
+    let cursor = 0
+    for (const g of groups) {
+      assert.equal(g.first, cursor)
+      assert.equal(g.end % 3, 0)
+      for (; cursor < g.end; cursor++) {
+        const i = indices[cursor] * 5
+        assert.ok(Math.hypot(xyz[i] / 100 - g.x, xyz[i + 1] / 100 - g.y, xyz[i + 2] / 100 - g.z) <= g.radius + 1e-9)
+      }
+    }
+    assert.equal(cursor, info.indices)
+  }
+})
+
+test('detail reach follows elapsed time and settles without a permanent repaint', async () => {
+  const { detailRange } = await import('../src/visitPlan.ts')
+  const range = detailRange()
+  const before = range(1, 16, false)
+  const half = range(0.5, 16, false)
+  assert.ok(half.moving && half.reach < before.reach && half.reach > 22)
+  const next = range(0.5, 16, false)
+  assert.ok(Math.abs(next.reach - detailRange()(0.5, 32, false).reach) < 1e-8)
+  for (let i = 0; i < 50; i++) range(0.5, 16, false)
+  assert.deepEqual(range(0.5, 16, false), { reach: 22, moving: false })
+  assert.deepEqual(range(1, 16, true), before)
+})
+
+test('render area follows cost continuously and is independent of refresh rate', async () => {
+  const { bufferBudget } = await import('../src/engine/budget.ts')
+  const simulate = (ms, Hz) => {
+    const budget = bufferBudget(20, true)
+    budget.observe(ms, 1, false, false)
+    for (let i = 0; i < Hz / 2; i++) budget.advance(1000 / Hz, false, false, 0.8, 1)
+    return budget
+  }
+  const slow = simulate(30, 60)
+  assert.ok(slow.scale < 0.85 && slow.scale > 0.8)
+  assert.ok(slow.soft < slow.scale)
+  assert.ok(Math.abs(slow.scale - simulate(30, 120).scale) < 1e-8)
+  assert.ok(simulate(29, 60).scale > slow.scale)
+  assert.equal(simulate(19, 60).scale, 1)
+  assert.equal(simulate(NaN, 60).scale, 1)
+  for (let i = 0; i < 12; i++) slow.observe(80, 1, false, false)
+  assert.equal(slow.demand, 0.56)
+  for (let i = 0; i < 12; i++) slow.advance(20, true, false, 0.5, 1)
+  assert.equal(slow.demand, 0.85)
+  for (let i = 0; i < 80; i++) slow.advance(20, true, true, 0.5, 1.25)
+  assert.equal(slow.scale, 1.25)
+  assert.equal(slow.soft, 1)
+  for (let i = 0; i < 20; i++) slow.observe(12, 1, true, false)
+  assert.equal(slow.demand, 1)
+  for (let i = 0; i < 10; i++) slow.observe(12, 1, true, false, 1.25)
+  assert.equal(slow.demand, 1.25)
+  for (let i = 0; i < 80; i++) slow.advance(20, true, false, 1, 1.25)
+  assert.equal(slow.scale, 1.25)
+  assert.equal(slow.soft, 1)
+  slow.observe(33, 1, true, true, 1.25)
+  assert.equal(slow.demand, 1)
+})
+
+test('supersampling respects display, pixel and texture ceilings', async () => {
+  const { peakScale } = await import('../src/engine/budget.ts')
+  assert.equal(peakScale(false, 1920, 1080, 8192), 1)
+  assert.equal(peakScale(true, 1920, 1080, 8192), 1.25)
+  assert.ok(peakScale(true, 3200, 1800, 8192) ** 2 * 3200 * 1800 <= 8300000.01)
+  assert.equal(peakScale(true, 4000, 1000, 4096), 4096 / 4000)
+  assert.equal(peakScale(true, 4096, 900, 4096), 1)
+})
+
+test('sharp mode tolerates a spike, relieves sustained overload and recovers', async () => {
+  const { bufferBudget } = await import('../src/engine/budget.ts')
+  const budget = bufferBudget(20, false)
+  const sample = ms => budget.observe(ms, 1, true, true)
+  sample(60)
+  assert.equal(budget.demand, 0.85)
+  sample(33)
+  sample(60)
+  assert.equal(budget.demand, 0.85)
+  sample(60)
+  sample(60)
+  assert.equal(budget.demand, 0.64)
+  sample(27)
+  assert.equal(budget.demand, 0.85)
 })

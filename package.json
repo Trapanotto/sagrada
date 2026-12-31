@@ -1,13 +1,13 @@
 {
   "name": "sagrada-visit",
   "private": true,
-  "version": "2.0.0",
+  "version": "3.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "test": "node --test tests/plan.test.mjs tests/organ.test.mjs tests/pace.test.mjs",
     "mini": "node tests/mini.mjs",
-    "bake-walk": "node scripts/bake-walk.mjs",
+    "bake-walk": "node scripts/bake-world.mjs",
     "quick-walk": "node tests/quick-walk.mjs",
     "bake-model": "node scripts/bake-model.mjs",
     "build": "tsc && vite build && node scripts/pwa.mjs",
@@ -42,19 +42,22 @@
     "light-compare": "node tests/light-compare.mjs",
     "lighting": "node tests/lighting.mjs",
     "graphics": "node tests/graphics.mjs",
+    "walk-performance": "node tests/walk-performance.mjs",
+    "render-budget": "node tests/render-budget.mjs",
     "device-budget": "node tests/device-budget.mjs",
     "quality": "node tests/quality.mjs",
     "refinement": "node tests/refinement.mjs",
     "recovery": "node tests/recovery.mjs",
     "visit-ui": "node tests/visit-ui.mjs",
-    "startup": "node tests/quick-walk.mjs && node tests/startup.mjs",
+    "startup": "npm run visit-v3 && node tests/quick-walk.mjs && node tests/startup.mjs",
     "startup-compare": "node tests/startup-compare.mjs",
     "smoke": "node tests/visit.mjs",
     "bench": "node tests/benchmark.mjs",
     "reference": "node blender/reference.mjs",
     "atelier": "node blender/reference.mjs --bake",
     "comparison": "node tests/comparison.mjs",
-    "pack": "node scripts/pack.mjs"
+    "pack": "node scripts/pack.mjs",
+    "visit-v3": "node tests/visit-v3.mjs"
   },
   "dependencies": {
     "three": "0.175.0"

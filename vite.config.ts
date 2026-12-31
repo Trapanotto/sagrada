@@ -39,6 +39,7 @@ export default defineConfig({
           if (id.endsWith('/src/depot.ts') || id.includes('vite/preload-helper')) return 'downloads'
           if (id.includes('workshop.worker.ts?worker')) return 'carving'
           if (id.includes('/node_modules/three/')) return 'three'
+          if (/\/src\/(bridgePlan|floorPlan|engine\/stream\.(vert|frag))/.test(id)) return 'world'
           if (id.endsWith('?raw') && id.includes('/src/engine/')) return 'shaders'
           if (id.endsWith('/src/below.ts')) return 'below'
           if (id.endsWith('/src/site.ts')) return 'scene'

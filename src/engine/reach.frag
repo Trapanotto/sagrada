@@ -1,3 +1,4 @@
+uniform vec2 sceneSize;
 // The longest movement within each tile, for the motion blur.
 in vec2 st;
 out vec4 result;
@@ -5,9 +6,10 @@ uniform sampler2D depth,drift;
 uniform mat4 reproject;
 uniform float shutter,aspect,limit;
 vec2 travel(vec2 uv){
-    vec4 q=reproject*vec4(uv*2.-1.,textureLod(depth,uv,0.).r*2.-1.,1.);
+    ivec2 coord=ivec2(clamp(uv*sceneSize,vec2(0.),sceneSize-1.));
+    vec4 q=reproject*vec4(uv*2.-1.,texelFetch(depth,coord,0).r*2.-1.,1.);
     if(q.w<=0.)return vec2(0.);
-    return (q.xy/q.w*.5+.5-uv+textureLod(drift,uv,0.).xy)*shutter;
+    return (q.xy/q.w*.5+.5-uv+texelFetch(drift,coord,0).xy)*shutter;
 }
 void main(){
     vec2 size=vec2(dFdx(st.x),dFdy(st.y)),best=vec2(0.);

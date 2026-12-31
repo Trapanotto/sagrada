@@ -549,7 +549,7 @@ const de: Dict = {
     instrIntro:
       'Eine künstlerische Interpretation der vollendeten Basilika. Die Lichtstimmungen, Skulpturen und Straßenzüge sind frei gestaltet.',
     sharpTitle: 'Scharf',
-    sharpDesc: 'Volle Auflösung, bei Bedarf ruhige 30 Bilder pro Sekunde',
+    sharpDesc: 'Hohe Bildschärfe, bei Bedarf ruhige 30 Bilder pro Sekunde',
     fluidTitle: 'Flüssig',
     fluidDesc: 'Möglichst 60 Bilder pro Sekunde, bei Bedarf weicher',
     motionLabel: 'Bewegung',
@@ -948,7 +948,7 @@ const en: Dict = {
     instrIntro:
       'An artistic interpretation of the completed basilica. Lighting, sculptures and surrounding streets are freely modelled.',
     sharpTitle: 'Sharp',
-    sharpDesc: 'Full resolution, steady 30 fps when needed',
+    sharpDesc: 'Prioritize sharpness, steady 30 fps when needed',
     fluidTitle: 'Fluid',
     fluidDesc: 'Aim for 60 fps, softer when needed',
     motionLabel: 'Motion',
@@ -1346,7 +1346,7 @@ const es: Dict = {
     instrIntro:
       'Una interpretación artística de la basílica terminada. La luz, las esculturas y las calles son recreaciones libres.',
     sharpTitle: 'Nítido',
-    sharpDesc: 'Resolución completa, 30 fps estables si hace falta',
+    sharpDesc: 'Prioriza la nitidez, 30 fps estables si hace falta',
     fluidTitle: 'Fluido',
     fluidDesc: 'Hasta 60 fps, más suave cuando hace falta',
     motionLabel: 'Movimiento',
@@ -1744,7 +1744,7 @@ const ca: Dict = {
     instrIntro:
       'Una interpretació artística de la basílica acabada. La llum, les escultures i els carrers són recreacions lliures.',
     sharpTitle: 'Nítid',
-    sharpDesc: 'Resolució completa, 30 fps estables si cal',
+    sharpDesc: 'Prioritza la nitidesa, 30 fps estables si cal',
     fluidTitle: 'Fluid',
     fluidDesc: 'Fins a 60 fps, més suau quan cal',
     motionLabel: 'Moviment',

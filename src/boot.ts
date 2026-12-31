@@ -1,4 +1,4 @@
-import type { QuickVisit } from './quickWalk'
+import { quickWalk, type QuickVisit } from './quickWalk'
 import { compactModel, quickStart } from './startMode'
 import { choices, curtain, files, interrupt, lifetime, ui } from './landing'
 
@@ -35,29 +35,28 @@ function compact() {
     launch()
   }
 }
+async function walkIn() {
+  const walk = await quickWalk(choices.firstFrame, choices.saving)
+  if (!walk) return launch()
+  choices.stop()
+  // Preserve the normal input gate until the detailed camera is ready.
+  curtain.inert = true
+  curtain.style.display = 'none'
+  walk.prepare(() => {
+    const failed = () => walk.failed()
+    lifetime.signal.addEventListener('abort', failed, { once: true })
+    void start(walk)
+      .catch((error) => {
+        console.warn(error)
+        lifetime.abort()
+      })
+      .finally(() => lifetime.signal.removeEventListener('abort', failed))
+  })
+}
 if (compactModel) compact()
 else if (quickStart) {
-  import('./quickWalk')
-    .then(async ({ quickWalk }) => {
-      const walk = await quickWalk(choices.firstFrame, choices.saving)
-      if (!walk) return launch()
-      choices.stop()
-      // Preserve the normal input gate until the detailed camera is ready.
-      curtain.inert = true
-      curtain.style.display = 'none'
-      walk.prepare(() => {
-        const failed = () => walk.failed()
-        lifetime.signal.addEventListener('abort', failed, { once: true })
-        void start(walk)
-          .catch((error) => {
-            console.warn(error)
-            lifetime.abort()
-          })
-          .finally(() => lifetime.signal.removeEventListener('abort', failed))
-      })
-    })
-    .catch((error) => {
-      console.warn(error)
-      compact()
-    })
+  walkIn().catch((error) => {
+    console.warn(error)
+    compact()
+  })
 } else launch()

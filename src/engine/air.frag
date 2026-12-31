@@ -1,3 +1,4 @@
+uniform vec2 sceneSize;
 in vec2 st;
 out vec4 result;
 uniform sampler2D depth;
@@ -5,15 +6,21 @@ uniform mat4 invVP;
 uniform float noiseOffset;
 // March only up to the first opaque surface. Integrate in metres.
 void main(){
-    vec4 endPoint=invVP*vec4(st*2.-1.,texture(depth,st).r*2.-1.,1.);
+    vec4 endPoint=invVP*vec4(st*2.-1.,texelFetch(depth,min(ivec2(st*sceneSize),ivec2(sceneSize)-1),0).r*2.-1.,1.);
     vec3 ray=endPoint.xyz/endPoint.w-eye;
     float distanceEye=length(ray);
     vec3 dir=ray/max(distanceEye,.001);
     float travel=min(56.,distanceEye);
+    // Stop at the first exit from the glazed volume. Keep the original
+    // sample positions, including their jitter, on the visible segment.
     vec3 stepRay=dir*(travel/float(MARCH));
     float jitter=fract(noiseOffset+52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     vec3 density=vec3(0.);
+    vec3 exitPlane=mix(vec3(-30.,-100.,-75.),vec3(30.,33.,0.),step(vec3(0.),dir));
+    vec3 exitAt=(exitPlane-eye)/(stepRay+mix(vec3(-1.e-7),vec3(1.e-7),step(vec3(0.),dir)));
+    float last=min(exitAt.x,min(exitAt.y,exitAt.z));
     for(int i=0;i<MARCH;i++){
+        if(float(i)+jitter>last)break;
         vec3 p=eye+stepRay*(float(i)+jitter);
         if(p.y>33.||p.z< -75.||p.z>0.||abs(p.x)>30.)continue;
         // Shafts lose their edge on the way from the window: the sun is a disc and the air is never still.

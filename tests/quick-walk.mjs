@@ -11,6 +11,23 @@ try {
   for (const mobile of [true, false]) {
     const context = await browser.createBrowserContext()
     const page = await context.newPage()
+    await page.evaluateOnNewDocument(() => {
+      Object.defineProperty(navigator, 'deviceMemory', { value: 8 })
+      Object.defineProperty(navigator, 'connection', { value: { effectiveType: '4g', downlink: 4 } })
+    })
+    if (!mobile)
+      await page.evaluateOnNewDocument(() => {
+        const extension = WebGL2RenderingContext.prototype.getExtension
+        WebGL2RenderingContext.prototype.getExtension = function (name) {
+          return name === 'WEBGL_multi_draw' ? null : extension.call(this, name)
+        }
+        window.Worker = class extends Worker {
+          constructor(url, options) {
+            if (String(url).includes('/mesh.worker-')) throw Error('Worker unavailable')
+            super(url, options)
+          }
+        }
+      })
     const requests = [],
       errors = []
     page.on('request', (req) => requests.push(req.url()))
@@ -41,7 +58,9 @@ try {
       page.waitForSelector('#quick-walk[data-room="' + name + '"]', { visible: true, timeout: 30000 })
     await room('plaza')
     const metrics = await page.evaluate(() => {
-      const canvas = document.querySelector('#quick-walk canvas')
+      const canvas = document.querySelector('body > canvas')
+      window.surface = canvas
+      window.context = canvas.getContext('webgl2')
       const time = performance.getEntriesByName('walk-ready')[0].startTime
       const bytes = [...performance.getEntriesByType('resource'), ...performance.getEntriesByType('navigation')]
         .filter((e) => e.responseEnd <= time)
@@ -51,13 +70,16 @@ try {
     console.log(mobile ? 'Phone' : '8 threads', metrics)
     assert.ok(!requests.some((r) => renderer.test(r)), 'The quick frame precedes the full renderer')
     assert.ok(metrics.pixels > 0 && metrics.pixels < 925000)
-    assert.ok(metrics.bytes < 350000)
+    assert.ok(metrics.bytes < 150000)
     const parts = () =>
-      requests.filter((r) => r.includes('/pack/walk-')).map((r) => r.split('/walk-')[1].split('-')[0])
+      requests
+        .filter((r) => r.includes('/pack/walk-'))
+        .map((r) => r.split('/walk-')[1].replace(/-[a-f0-9]{12}\.gzbin$/, ''))
+    const required = () => parts().filter((name) => ['plaza', 'facade', 'nave', 'tower', 'crypt'].includes(name))
     await page.waitForFunction(() =>
       performance.getEntriesByType('resource').some((r) => r.name.includes('/walk-facade-')),
     )
-    assert.deepEqual(parts(), ['plaza', 'facade'])
+    assert.deepEqual(required(), ['plaza', 'facade'])
     if (mobile) await checkAccessibility(page, 'Quick walk')
     if (mobile) {
       const { x, y, width, height } = await (await page.$('#quick-walk .pad button')).boundingBox()
@@ -66,17 +88,20 @@ try {
     await room('nave')
     if (mobile) await page.touchscreen.touchEnd()
     else await page.keyboard.up('w')
-    assert.deepEqual(parts(), ['plaza', 'facade', 'nave'])
+    assert.deepEqual(required(), ['plaza', 'facade', 'nave'])
     for (const name of ['tower', 'crypt', 'plaza']) {
       await page.select('#quick-walk select', name)
       await room(name)
     }
-    assert.deepEqual(parts(), ['plaza', 'facade', 'nave', 'tower', 'crypt'])
+    assert.deepEqual(required(), ['plaza', 'facade', 'nave', 'tower', 'crypt'])
+    assert.equal(new Set(parts()).size, parts().length)
     assert.ok(release, 'Detail should start automatically while walking')
     assert.equal(requests.filter((r) => renderer.test(r)).length, 1)
     await page.select('#quick-walk select', 'nave')
     await room('nave')
     if (mobile) {
+      await page.focus('#quick-walk input')
+      await page.keyboard.press('Home')
       await page.evaluate(() => {
         window.sameVisit = true
       })
@@ -85,16 +110,24 @@ try {
         timeout: process.env.CI ? 240000 : 120000,
       })
       await page.waitForSelector('#quick-walk', { hidden: true })
+      assert.equal(await page.$eval('#hour', (el) => el.valueAsNumber), 7)
       assert.match(page.url(), /#karte\/22\.00\/-60\.00/)
       assert.ok(
         await page.evaluate(
           () =>
             window.sameVisit &&
+            window.surface === document.querySelector('body > canvas') &&
+            window.context === window.surface.getContext('webgl2') &&
+            window.context.getError() === 0 &&
+            window.surface.dataset.world === 'lit' &&
             !document.querySelector('main').inert &&
             !document.pointerLockElement &&
             performance.getEntriesByName('detail-ready').length === 1,
         ),
       )
+      const camera = await page.evaluate(() => performance.getEntriesByName('detail-ready')[0].detail)
+      assert.deepEqual(camera.position, [22, 1.67, -60])
+      assert.ok(Math.abs(camera.yaw - Math.PI / 2) < 1e-5 && Math.abs(camera.pitch - 0.24) < 1e-5)
       console.log('Automatic in-page handover OK', page.url())
     } else {
       // Network failures must leave the small renderer operable.

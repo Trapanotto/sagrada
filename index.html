@@ -11,8 +11,11 @@
         const trip = /^#rundgang\/(stadt|licht|krypta|aufstieg|gewoelbe|skulptur)\/([1-5])(?:\/|$)/.exec(hash)
         return trip ? trip[1] + '-' + trip[2] : window.sagradaStops.get(hash ? Number(hash.replace(/^#ort\//, '')) - 1 : 7)
       }
+      const query = new URLSearchParams(location.search)
+      const walk = (!location.hash || /^#(?:ort\/(?:[1-9]|1[0-5])|krypta)$/.test(location.hash)) && query.get('modell') !== '1' &&
+        (query.get('schnell') === '1' || (!query.has('schnell') && !query.has('qualitaet')))
       const firstPhoto = window.sagradaPhoto(location.hash)
-      if (firstPhoto) {
+      if (!walk && firstPhoto) {
         const link = document.createElement('link')
         link.rel = 'preload'
         link.as = 'image'
@@ -21,7 +24,7 @@
         document.head.append(link)
       }
       // Start the exterior model while the landing page modules are in flight.
-      if ((!location.hash || location.hash === '#ort/8') &&
+      if (!walk && (!location.hash || location.hash === '#ort/8') &&
           HTMLCanvasElement.prototype.transferControlToOffscreen && window.DecompressionStream) {
         window.sagradaPreview = fetch('./pack/mini-v2-0.gzbin', { priority: 'low' })
           .then(response => response.ok ? response.arrayBuffer() : null)

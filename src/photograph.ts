@@ -1,6 +1,6 @@
 import { uiText } from './i18n'
 import type { PhotoRequest } from './photoFrame'
-import { light } from './quality'
+import { light, tier } from './quality'
 
 interface PhotoOptions {
   format: HTMLSelectElement
@@ -93,7 +93,7 @@ export function createPhotographer(opts: PhotoOptions) {
     preview()
     opts.onStart()
     cancel.disabled = false
-    progress.max = light ? 24 : 64
+    progress.max = light ? 24 : tier === 'ultra' ? 128 : 64
     progress.value = 0
     let note = opts.toast('saved')
     try {

@@ -475,7 +475,7 @@ export function geometryStore(gl: GL, changed: () => void = () => {}) {
     v.checked = frame
     const c = current!
     const step = Math.hypot(v.x - c.x, v.y - c.y, v.z - c.z)
-    let use = v.edition !== edition || v.pixels !== c.pixels || (v.strict && step > 0) ? 2 : step / stride
+    let use = v.edition !== edition || Math.abs(v.pixels - c.pixels) > .035 * v.pixels || (v.strict && step > 0) ? 2 : step / stride
     for (let k = 0; k < 24 && use < 1; k += 4) {
       const a = v.planes,
         b = c.planes
@@ -493,7 +493,11 @@ export function geometryStore(gl: GL, changed: () => void = () => {}) {
       streamFilled = 0
       chosen.length = 0
       slot = pass
-      frustum.planes.forEach(({ normal: n, constant }, i) => planes.set([n.x, n.y, n.z, constant], i * 4))
+      for (let i=0;i<6;i++){
+        const plane=frustum.planes[i]
+        plane.normal.toArray(planes,i*4)
+        planes[i*4+3]=plane.constant
+      }
       frame++
       current = lens &&
         pass && {
@@ -535,11 +539,12 @@ export function geometryStore(gl: GL, changed: () => void = () => {}) {
           cached.count !== mesh.count ||
           cached.geometry !== g
         ) {
-          const data = new Float32Array(mesh.count * 4)
+          const data = cached && cached.data.length >= mesh.count*4 ? cached.data : new Float32Array(mesh.count * 4)
           for (let i = 0; i < mesh.count; i++) {
             mesh.getMatrixAt(i, matrix)
             sphere.copy(g.boundingSphere!).applyMatrix4(matrix)
-            data.set([sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius], i * 4)
+            sphere.center.toArray(data, i*4)
+            data[i*4+3]=sphere.radius
           }
           cached = { version: mesh.instanceMatrix.version, count: mesh.count, geometry: g, data }
           streamSpheres.set(mesh, cached)
@@ -863,7 +868,7 @@ export function textures(gl: GL) {
   })
 }
 
-export function framebuffer(gl: GL, w: number, h: number, mode: 'shadow' | 'scene' | 'blur', hdr = true, levels = 1, moves = false) {
+export function framebuffer(gl: GL, w: number, h: number, mode: 'shadow' | 'scene' | 'blur' | 'visibility', hdr = true, levels = 1, moves = false) {
   const fbo = gl.createFramebuffer()!
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
   function attach(depth: boolean) {
@@ -871,7 +876,7 @@ export function framebuffer(gl: GL, w: number, h: number, mode: 'shadow' | 'scen
       t = gl.TEXTURE_2D
     gl.bindTexture(t, tex)
     unbound()
-    gl.texStorage2D(t, depth ? 1 : levels, depth ? gl.DEPTH_COMPONENT24 : hdr ? gl.RGBA16F : gl.RGBA8, w, h)
+    gl.texStorage2D(t, depth ? 1 : levels, depth ? gl.DEPTH_COMPONENT24 : mode === 'visibility' ? gl.RG8 : hdr ? gl.RGBA16F : gl.RGBA8, w, h)
     const filter = depth && mode !== 'shadow' ? gl.NEAREST : gl.LINEAR
     gl.texParameteri(t, gl.TEXTURE_MIN_FILTER, !depth && levels > 1 ? gl.LINEAR_MIPMAP_LINEAR : filter)
     gl.texParameteri(t, gl.TEXTURE_MAG_FILTER, filter)
@@ -891,7 +896,7 @@ export function framebuffer(gl: GL, w: number, h: number, mode: 'shadow' | 'scen
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST)
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE)
   }
-  const depth = mode !== 'blur' ? attach(true) : null
+  const depth = mode !== 'blur' && mode !== 'visibility' ? attach(true) : null
   if (!color) {
     gl.drawBuffers([gl.NONE])
     gl.readBuffer(gl.NONE)
@@ -906,15 +911,18 @@ export function framebuffer(gl: GL, w: number, h: number, mode: 'shadow' | 'scen
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0)
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
   }
+  let width = w, height = h
   return {
-    color,
-    depth,
-    motion,
-    w,
-    h,
+    color, depth, motion,
+    get w() { return width },
+    get h() { return height },
+    region(x: number, y: number) {
+      width = Math.min(w, Math.max(1, Math.ceil(x)))
+      height = Math.min(h, Math.max(1, Math.ceil(y)))
+    },
     bind: () => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
-      gl.viewport(0, 0, w, h)
+      gl.viewport(0, 0, width, height)
     },
     /** Fill the coarser levels for blurred reflections. */
     soften: () => {

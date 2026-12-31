@@ -710,12 +710,18 @@ void main(){
     vec3 irradiance=daystar()*direct;
     vec3 sky=skyDiffuse(N);
     if(inside>0.){
-        vec3 stain=projection(point)*softVisibility(daylight,roomMatrix,point+n*.022,.000064,5.5,20);
+        vec3 stain=projection(point);
+        if(max(stain.r,max(stain.g,stain.b))>.0001)
+            stain*=softVisibility(daylight,roomMatrix,point+n*.022,.000064,5.5,20);
         vec3 bounce=mix(vec3(.5,.27,.16),vec3(.17,.31,.5),smoothstep(-6.,6.,point.x));
         float aisle=clamp(abs(point.x)/22.5,0.,1.);
         float ambient=1.+.67*smoothstep(.25,.8,toSun.y);
         vec3 vault=ambient*(vec3(.112,.108,.104)+bounce*(.03+.33*aisle*aisle))*(.86+.21*N.y);
         float entrance=exp(-.19*abs(30.-point.x)-.15*abs(point.z+60.)-.10*point.y);
+#if DETAIL >= 2
+        // Diffuse colour returned by sunlit stone near the foot of the windows.
+        vault+=bounce*(.105*aisle*aisle*day)*(1.-smoothstep(.5,9.,point.y))*(1.-.5*N.y);
+#endif
         vault+=vec3(.304,.267,.202)*entrance*day;
         sky=mix(sky,vault,inside);
         // Glass filters: a patch of sun keeps its hue even where it is bright.

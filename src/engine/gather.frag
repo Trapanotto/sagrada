@@ -3,9 +3,13 @@ in vec2 st;
 out vec4 result;
 uniform sampler2D frame;
 uniform vec2 pixel;
+vec4 readFrame(vec2 uv){
+    vec2 size=round(1./pixel);
+    return texture(frame,clamp(uv*size,vec2(.5),size-.5)/vec2(textureSize(frame,0)));
+}
 uniform bool first;
 vec3 tap(float x,float y){
-    return clamp(texture(frame,st+pixel*vec2(x,y)).rgb,vec3(0.),vec3(48.));
+    return clamp(readFrame(st+pixel*vec2(x,y)).rgb,vec3(0.),vec3(48.));
 }
 vec4 calm(vec3 a,vec3 b,vec3 c,vec3 d){
     vec3 m=.25*(a+b+c+d);

@@ -47,6 +47,7 @@ vec3 past(vec2 uv){
 }
 void main(){
     vec2 at=st/pixel;
+    ivec2 top=ivec2(round(1./pixel))-1;
     vec2 base=floor(at)+.5;
     vec3 color=vec3(0.),mean=vec3(0.),square=vec3(0.),low=vec3(9.),high=vec3(-9.);
     // The softer mean of the same samples, for places without a memory.
@@ -56,7 +57,8 @@ void main(){
     ivec2 nearest=ivec2(base);
     for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
         vec2 q=base+vec2(x,y);
-        vec3 c=toOpponent(textureLod(frame,q*pixel,0.).rgb);
+        ivec2 tap=clamp(ivec2(floor(q)),ivec2(0),top);
+        vec3 c=toOpponent(texelFetch(frame,tap,0).rgb);
         vec2 d=q+offset-at;
         float g=exp(-2.29*dot(d,d)),w=wide?lanczos(d):g;
         soft+=g*c;
@@ -68,8 +70,8 @@ void main(){
         square+=c*c;
         low=min(low,c);
         high=max(high,c);
-        float z=textureLod(depth,q*pixel,0.).r;
-        if(z<near){near=z;nearest=ivec2(q);}
+        float z=texelFetch(depth,tap,0).r;
+        if(z<near){near=z;nearest=tap;}
     }
     color/=total;
     soft/=all;
@@ -81,7 +83,7 @@ void main(){
     vec4 before=reproject*vec4(st*2.-1.,near*2.-1.,1.);
     vec2 uv=before.xy/before.w*.5+.5;
 #ifdef MOVES
-    vec2 own=texelFetch(drift,clamp(nearest,ivec2(0),textureSize(drift,0)-1),0).xy;
+    vec2 own=texelFetch(drift,clamp(nearest,ivec2(0),top),0).xy;
 #else
     const vec2 own=vec2(0.);
 #endif

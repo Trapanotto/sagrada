@@ -80,8 +80,10 @@ function measure(): Tier {
 }
 // The lightweight view is still using the GPU during progressive startup.
 const upgrading = typeof document !== 'undefined' && !!document.getElementById('quick-walk')
-export const selectedTier = known(wish) ?? (upgrading ? 'leicht' : chosen())
-export const tier: Tier = selectedTier ?? measure()
+const modestStart = upgrading && (memory <= 4 || navigator.hardwareConcurrency <= 4 ||
+  (touch && (navigator.hardwareConcurrency <= 6 || !(navigator as { deviceMemory?: number }).deviceMemory)))
+export const selectedTier = known(wish) ?? chosen()
+export const tier: Tier = selectedTier ?? (modestStart ? 'leicht' : measure())
 /** This setting has turned out to be too much. The next visit begins one lower. */
 export function overstrained() {
   if (!selectedTier && tier !== tiers[0]) keep({ ...recall(), tooMuch: tier, when: Date.now() })
@@ -97,8 +99,8 @@ export function renderSize(tier: Tier, touch: boolean, width: number, height: nu
   const display = tier === 'leicht' ? (touch ? 1700000 : 2100000)
     : tier === 'mittel' ? (touch ? 2600000 : 3200000) : 8300000
   const area = Math.max(1, width * height)
-  // The two WebGL surfaces coexist through the fade. Bound the full history
-  // as well as the scene on high-DPI phones, without changing photo exports.
+  // During the fade the initial picture is retained as a texture. Limit
+  // live history on high-DPI phones without changing photo exports.
   const pixels = upgrading && tier === 'leicht' ? Math.min(display, touch ? 1000000 : 1400000) : display
   const ratio = Math.min(dpr, Math.sqrt(pixels / area))
   return { ratio, native: Math.min(1, Math.sqrt(scene / area) / ratio) }
@@ -199,8 +201,8 @@ const ultra: typeof high = {
   ...high,
   anisotropy: 16,
   detail: 1.4,
-  mirror: 0.72,
-  mirrorDetail: 0.8,
+  mirror: 0.82,
+  mirrorDetail: 1,
   trees: 118,
   turf: 16,
   defines: { LAMPS: 32, SLICES: 3, STEPS: 6, CONTACT: 14, MARCH: 38, DETAIL: 3 },

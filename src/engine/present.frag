@@ -2,7 +2,8 @@
 in vec2 st;
 out vec4 result;
 uniform sampler2D frame;
-uniform float crisp;
+uniform float crisp,refinement;
+uniform sampler2D initial;
 void main(){
     ivec2 p=ivec2(gl_FragCoord.xy),top=textureSize(frame,0)-1;
     vec3 c=texelFetch(frame,p,0).rgb;
@@ -16,4 +17,11 @@ void main(){
     vec3 sharp=(c+k*(a+b+d+e))/(1.+4.*k);
     float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
     result=vec4(clamp(sharp,low,high)+grain*.009,1.);
+    if(refinement<1.){
+        // The early sky is a CSS gradient, absent from the copied GL buffer.
+        vec4 base=texture(initial,st);
+        vec3 sky=mix(vec3(.914,.773,.596),vec3(1.,.914,.773),min(1.,st.y/.24));
+        sky=mix(sky,vec3(.318,.545,.761),max(0.,(st.y-.24)/.76));
+        result=mix(vec4(mix(sky,base.rgb,base.a),1.),result,smoothstep(0.,1.,refinement));
+    }
 }

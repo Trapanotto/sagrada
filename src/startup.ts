@@ -1,3 +1,4 @@
+import { quickStart } from './startMode'
 import { miniature } from './mini'
 import { stationTitle, startText } from './startText'
 
@@ -30,7 +31,18 @@ export function startup() {
   const places = [...window.sagradaStops.keys()]
   picker.add(new Option('', original))
   for (const index of places) picker.add(new Option('', '#ort/' + (index + 1)))
+  let delayed = quickStart
+  const timer = quickStart
+    ? setTimeout(() => {
+        delayed = false
+        preview()
+      }, 1200)
+    : undefined
   function preview() {
+    if (delayed && picker.value === original) {
+      photo.hidden = true
+      return
+    }
     const hash = picker.value
     const index = hash ? places.indexOf(Number(hash.replace(/^#ort\//, '')) - 1) : 0
     const name = window.sagradaPhoto(hash)
@@ -43,7 +55,7 @@ export function startup() {
     preview()
   }
   function step(offset: number) {
-    const visible = Array.from(picker.options).filter(option => !option.hidden)
+    const visible = Array.from(picker.options).filter((option) => !option.hidden)
     const index = visible.indexOf(picker.selectedOptions[0])
     picker.selectedIndex = visible[(index + offset + visible.length) % visible.length].index
     picker.dispatchEvent(new Event('change', { bubbles: true }))
@@ -75,5 +87,13 @@ export function startup() {
     const stop = window.sagradaPhoto(picker.value)
     return stop ? '#rundgang/' + stop.replace('-', '/') : ''
   }
-  return { ...miniature(picker, saver), label, saving: () => saver.checked, gallery }
+  const model = quickStart
+    ? {
+        stop() {
+          clearTimeout(timer)
+        },
+        firstFrame: Promise.resolve(),
+      }
+    : miniature(picker, saver)
+  return { ...model, label, saving: () => saver.checked, gallery }
 }

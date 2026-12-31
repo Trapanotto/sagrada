@@ -1,5 +1,5 @@
-import { leapStep, upperStep } from './levels'
-import { lowerStep } from './below'
+import { leapStep } from './levels'
+import { walk, walkFloor } from './walking'
 import type { Ground } from './ground'
 import { onLand } from './land'
 export * from './stations'
@@ -25,20 +25,6 @@ export function leap(x: number, z: number, u: number, v: number, world: Ground, 
   return [x, z, level]
 }
 export function slide(x: number, z: number, u: number, v: number, world: Ground, level = 0) {
-  const count = Math.ceil(Math.hypot(u, v) / 0.11)
-  for (let n = 0; n < count; n++) {
-    for (const [dx, dz] of [
-      [u / count, 0],
-      [0, v / count],
-    ]) {
-      const under = level <= 0 ? lowerStep(x + dx, z + dz, level) : undefined
-      const next = under === undefined ? upperStep(x + dx, z + dz, level) : under
-      if (next !== null && (under !== undefined || next > 0 || free(x + dx, z + dz, world))) {
-        x += dx
-        z += dz
-        level = next
-      }
-    }
-  }
-  return [x, z, level]
+  const clear = (a: number, b: number) => free(a, b, world)
+  return walk(x, z, u, v, level, (a, b, h) => walkFloor(a, b, h, clear))
 }

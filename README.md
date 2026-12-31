@@ -1,26 +1,37 @@
 # Sagrada Família – ein freier Rundgang
 
-Ein frei begehbarer Architekturraum für leistungsfähige Desktoprechner mit 15 Standpunkten. Die [eigene WebGL2-Engine](src/engine/render.ts) zeichnet die Szene, einschließlich aller Licht-, Schatten- und Reflexionsdurchgänge. Three.js liefert CPU-Geometrie, Datenstrukturen, Texturimport und Kameramathematik. Das [Geburtsportal](blender/Portal.blend) und die [zentrale Figurengruppe](blender/Familia.blend) sind in Blender bearbeitbar. Die Auslegung der vollendeten Basilika ist eine künstlerische Annäherung.
+Ein virtueller Besuch für Smartphone und Desktop. Alle Geräte nutzen denselben Bauplan mit 15 Standpunkten, begehbaren Wegen, einer Glockenbrücke und der Krypta. Die [eigene WebGL2-Engine](src/engine/render.ts) zeichnet die Szene, einschließlich aller Licht-, Schatten- und Reflexionsdurchgänge. Three.js liefert CPU-Geometrie, Datenstrukturen, Texturimport und Kameramathematik. Das [Geburtsportal](blender/Portal.blend) und die [zentrale Figurengruppe](blender/Familia.blend) sind in Blender bearbeitbar. Die Auslegung der vollendeten Basilika ist eine künstlerische Annäherung.
 
 ![Vorplatz der Geburtsfassade](docs/vorplatz.jpg)
 
 ## Schneller 3D-Einstieg
 
-Der [begehbare Schnellstart](./index.html?schnell=1) zeigt nach dem Ortsfoto und der Miniatur einen vereinfachten, frei begehbaren Vorplatz. Er läuft beim Aufruf ohne Ziel und ohne Qualitätsvorgabe automatisch auf Geräten mit grobem Hauptzeiger, höchstens acht gemeldeten logischen Prozessoren oder höchstens 4 GB gemeldetem RAM. Mit [Vollansicht](./index.html?schnell=0) oder einem direkten Ortslink startest du die große Szene.
+[Messwerte und Testaufbau für Version 3](docs/V3.md)
 
-Gehe mit WASD, den Pfeiltasten oder den vier Bildschirmtasten. Ziehe zum Umsehen oder nutze J/L und I/K. Gehe durch das mittlere Portal ins Kirchenschiff. Rechts im vorderen Kirchenschiff erscheint der Zugang zur Glockenbrücke, am Altar der zur Krypta. Die Ortsliste führt direkt zu allen vier Bereichen. **Menü** öffnet das drehbare Modell mit Sprachwahl und Datensparmodus. Die **Vollansicht** lädt nach 1,4 Sekunden automatisch in leichter Qualität im Hintergrund. Die Prozentanzeige zeigt den Fortschritt. Sobald du kurz innehältst, übernimmt die Kamera deine Blickrichtung und eine passende begehbare Position. Falls du dich während des ersten Detailbilds bewegst, wird die Position vor dem Überblenden erneut abgeglichen. Auf der Glockenbrücke und in der Krypta sind die beiden Grundrisse unterschiedlich, deshalb wird die Position angepasst. Bei Ladefehlern bleibt das kleine Modell bedienbar.
+[Vorplatz](docs/v3-platz.jpg) · [Kirchenschiff im kompakten Rundgang](docs/v3-mobil.jpg) · [Säulenwald auf Ultra](docs/v3-ultra.jpg)
 
-Mit **Daten sparen** startet die Vollansicht erst auf Knopfdruck. Auch dann kannst du beim Laden weitergehen. Die Menüansicht unter `?modell=1` bleibt unabhängig vom automatischen Nachladen.
+Der [Rundgang](./index.html?schnell=1) beginnt auf dem Vorplatz. Auch Ortslinks von `#ort/1` bis `#ort/15` und `#krypta` starten mit der vereinfachten Geometrie. Wenn der Start länger als 1,2 Sekunden dauert, lädt die Seite ein verfügbares Ortsfoto. Die drehbare Miniatur erreichst du über **Menü**. Mit [Vollansicht](./index.html?schnell=0) oder einer Grafikstufe in der Adresse startest du direkt mit der aufwendigeren Beleuchtung.
 
-Die reduzierte Architekturstudie verwendet fünf getrennte Modelle mit vorberechneten Farben und Schatten. Die Fassade folgt nach dem ersten Bild. Das Kirchenschiff lädt bei Annäherung ans Portal. Brücke und Krypta laden nahe dem Zugang oder bei Auswahl. **Daten sparen** unterdrückt die zusätzliche Fassadenschicht und das Vorladen von Brücke und Krypta. Bereits geladene Modelle werden bei verfügbarem Cache-Speicher anhand ihres Dateinamens wiederverwendet. Die Auflösung passt sich während des Gehens an, im Stillstand ruht der Renderer.
+Gehe mit WASD, den Pfeiltasten oder den vier Bildschirmtasten durch das mittlere Portal. Ziehe zum Umsehen oder nutze J/L und I/K. Die Ortsliste enthält die 15 Standpunkte und vier Abkürzungen. Der Sonnenregler verschiebt das Licht zwischen 7 und 19 Uhr.
 
-Mit `npm run bake-walk` erzeugst du die Modelle samt Dateiliste. Nach dem Build prüft `npm run quick-walk` mobilen Touch, Tastatur, die Sektoren, den Cache und das Startbudget bei 4 Mbit/s und 100 ms Latenz. Die Zeitmessung endet mit dem ersten an WebGL übergebenen Bild.
+### Wie das Bild feiner wird
+
+1. Der [erste Zeichenpass](src/engine/world.ts) braucht am Vorplatz nur 54.514 Byte Geometrie. Er lädt anschließend Fassade, Umgebung und Verzierungen nach. Das Kirchenschiff wird beim Annähern angefordert. Ortswechsel haben Vorrang vor weiteren Details. **Daten sparen** unterbindet optionale Downloads.
+2. Der [Ladeplan](src/visitPlan.ts) begrenzt das Startbild je nach Gerät auf rund 0,55, 0,92 oder 2,07 Millionen Pixel. Beim Gehen und Drehen reagieren Auflösung und Sichtweite kleiner Details auf die gemessene Bilddauer. Steht die Kamera still, kehrt die Schärfe zurück. Anschließend pausiert die Ausgabe bis zur nächsten Änderung.
+3. Auf leistungsfähigen Geräten beginnt der Ausbau zur **Vollansicht** nach 100 ms, auf geeigneten Touchgeräten und Rechnern mit höchstens acht logischen Kernen nach 1,4 Sekunden. Bei wenig Speicher, wenigen Kernen, langsamer Verbindung oder Datensparen bleibt die manuelle Schaltfläche verfügbar. Das gilt auch bei anhaltend langsamen Bildern zum Start.
+4. Die [detaillierte Beleuchtung](src/engine/render.ts) übernimmt Position, Blickwinkel und Uhrzeit auf demselben WebGL2-Canvas, sobald du innehältst. Der Übergang dauert 460 ms und entfällt bei reduzierter Bewegung. Geometriedetail und Reichweite der Kontaktschatten gleiten zwischen den Leistungsstufen. Die [Pufferregelung](src/engine/budget.ts) passt die aktive Fläche von Szene, Spiegelung, Lichtstrahlen und Überstrahlung mit jedem Bild an. Der Speicher bleibt beim Skalieren reserviert. So bleibt die Bildhistorie für die Kantenglättung erhalten.
+
+### Änderungen am Bauwerk
+
+Führe nach Änderungen an Geometrie, Hindernissen oder Standpunkten `npm run bake-walk` mit einem Chromium-Browser aus. [Der Export](scripts/bake-world.mjs) erstellt die Startnetze aus derselben Szene wie die Vollansicht und schreibt Hindernisse, Standpunkte und das Dateiverzeichnis nach `src`. Die komprimierten Netze in `public/pack` enthalten zentimetergenaue Koordinaten der ausgewählten Eckpunkte. [Die Wegberechnung](src/walking.ts) teilt Schritte, Treppen und Ebenen zwischen beiden Zeichenpässen.
+
+Nach dem Build prüft `npm run visit-v3` ein simuliertes Smartphone mit vier Kernen und 2 GB RAM. `npm run quick-walk` testet Touch, Tastatur, Cache, Übergabe und die Grenze von 150 KB bis zum ersten an WebGL übergebenen Bild bei 4 Mbit/s und 100 ms Latenz. Die Messung umfasst keine nachfolgenden Detaildateien. Für den vollständigen Starttest verwende `npm run startup`.
 
 ## Drehbares Außenmodell
 
-Beim Start vor der Geburtsfassade erscheint zuerst ein drehbares Außenmodell. Ziehe mit dem Finger oder der Maus, um das Modell zu drehen und zu neigen. Mit **−** und **+** änderst du die Größe. Mit Tastaturfokus auf dem Modell funktionieren die Pfeiltasten und **Pos1** setzt den Blick zurück.
+Im Menü und beim direkten Laden der Vollansicht vor der Geburtsfassade erscheint ein drehbares Außenmodell. Ziehe mit dem Finger oder der Maus, um das Modell zu drehen und zu neigen. Mit **−** und **+** änderst du die Größe. Mit Tastaturfokus auf dem Modell funktionieren die Pfeiltasten und **Pos1** setzt den Blick zurück.
 
-Die erste Stufe lädt rund 55 KB, die feinere Stufe weitere 228 KB. Beim normalen Start auf Touchgeräten oder Geräten mit höchstens acht logischen Kernen oder 4 GB gemeldetem Arbeitsspeicher lädt die zweite Stufe erst bei der Bedienung des Modells. Im separaten Modellmodus lädt sie automatisch. Beide verwenden vorberechnete Oberflächenpunkte der Basilika im Bauzustand 2026 ohne Baukräne. Die Blickrichtung bleibt beim Verfeinern erhalten. **Daten sparen** überspringt die zweite Stufe. Bei fehlender Browserunterstützung bleibt das Ortsfoto sichtbar.
+Die erste Stufe lädt rund 55 KB, die feinere Stufe weitere 228 KB. Beim direkten Laden der Vollansicht auf Touchgeräten oder Geräten mit höchstens acht logischen Kernen oder 4 GB gemeldetem Arbeitsspeicher lädt die zweite Stufe erst bei der Bedienung des Modells. Im separaten Modellmodus lädt sie automatisch. Beide verwenden vorberechnete Oberflächenpunkte der Basilika im Bauzustand 2026 ohne Baukräne. Die Blickrichtung bleibt beim Verfeinern erhalten. **Daten sparen** überspringt die zweite Stufe. Bei fehlender Browserunterstützung bleibt das Ortsfoto sichtbar.
 
 Für den [separaten Modellmodus](./index.html?modell=1) ergänze die Adresse vor dem Ortsnamen um `?modell=1`. Erst **Begehbare 3D-Ansicht laden** startet dann die große Szene. Mit `?schnell=0` lädt die große Szene automatisch und ersetzt das Außenmodell, sobald der Startbildschirm bereit ist. Die große Szene enthält die vollständige Architektur, Führungen und interaktiven Funktionen.
 
@@ -242,6 +253,8 @@ Das Suchfeld durchsucht alle Bereiche und Details in allen vier Sprachen gleichz
 
 ## Grafik und Licht
 
+In der Vollansicht setzt „Scharf“ beim Gehen normalerweise eine Untergrenze von 85 % der für das Gerät vorgesehenen Kantenlänge. „Flüssig“ erlaubt bei Bedarf 56 % auf Leicht und Mittel sowie 64 % auf Hoch und Ultra. Bei zwei aufeinanderfolgenden Messfenstern über 38 ms darf auch „Scharf“ diese niedrigeren Grenzen nutzen. Im Stand steigt die Auflösung wieder. Auf Ultra nutzt die Engine im Stand und bei genügend Leistungsreserve auch in Bewegung bis zu 125 % je Achse für feinere Kanten. Die interne Szene bleibt auf rund 8,3 Millionen Pixel und die Texturgröße des Geräts begrenzt. Fotoexporte verwenden weiterhin das gewählte Format.
+
 Am [Geburtsportal](docs/phase3-portal.jpg) zeigen die [Figuren](docs/phase3-harfe.jpg) feinere Lidkanten, Handstellungen und Gewandfalten. Auf dem Platz geben zwei bis vier stehende Besucher einen Größenvergleich. Im [Säulenwald](docs/phase3-nave.jpg) verändert die Politur entlang der Laufwege die Spiegelung der Glasfenster.
 
 | Grafikstufe | Zusätzliche Details gegenüber der vorherigen Stufe |
@@ -249,7 +262,7 @@ Am [Geburtsportal](docs/phase3-portal.jpg) zeigen die [Figuren](docs/phase3-harf
 | Leicht | Zwei Besucher, überarbeitete Baumkronen, Glaslicht und Dunst über der Stadt |
 | Mittel | Dritter Besucher, Seitenwind, mineralische Adern und Schatten in Steinvertiefungen |
 | Hoch | Vierter Besucher, Verwitterung, Kristallkorn und blickwinkelabhängige Unschärfe im Boden |
-| Ultra | Feinere Figuren und ein zusätzlicher Reflexionswert für schärfere Fensterkonturen |
+| Ultra | Feinere Figuren, Supersampling und bis zur vollen Ausgabeauflösung berechnete Spiegelungen und Lichtstrahlen. Fotos kombinieren 128 Einzelbilder mit Spiegelungen und Lichtstrahlen in voller Auflösung |
 
 Die Schatten für Basilika, Buntglas und Eingangsbereich behalten ihre Auflösung. Die Karten für Stadt, Horizont, Dächer und die Nahansicht von Skulpturen oder Straßen werden in den beiden kleineren Stufen verkleinert. Dadurch können feinste Schatten dort weicher ausfallen. Auf „Leicht“ wird außerdem die Umgebung für Reflexionen mit 256 × 128 Pixeln berechnet. Die Bildschirmauflösung bleibt gleich.
 
@@ -317,11 +330,11 @@ Oben rechts zeigt eine kleine runde Karte deinen Standort und deine Blickrichtun
 
 Der Kreis unten links bewegt dich, ein zweiter Finger dreht den Blick. Mit zwei Fingern auf dem Bild zoomst du. Im Flug erscheinen rechts Tasten zum Steigen und Sinken.
 
-Beim ersten Start wählt ein kurzer Grafiktest Leicht, Mittel, Hoch oder Ultra. Meldet der Browser weniger als 4 GB Arbeitsspeicher, startet die Automatik direkt mit Leicht. Das gilt auch bei höchstens 4 GB und bis zu vier logischen Prozessoren auf Touchgeräten oder bei einfacher Grafik. Für dieselbe Grafikkarte verwendet der Browser die Messung eine Stunde lang erneut, sofern er sie lokal speichern kann. Ist ein Gerät zu langsam, geben zuerst Spiegelungen, ferne Formen und feine Schatten nach, dann läuft das Bild gleichmäßig mit 30 Bildern pro Sekunde. War eine Stufe längere Zeit zu viel, beginnt der nächste Besuch eine tiefer. Unter „?“ lässt sich die Stufe selbst festlegen und statt „Scharf“ auch „Flüssig“ wählen. `?qualitaet=leicht`, `mittel`, `hoch` oder `ultra` vor dem `#` der Adresse gilt nur für diesen Aufruf.
+Beim direkten Start der Vollansicht wählt ein kurzer Grafiktest Leicht, Mittel, Hoch oder Ultra. Meldet der Browser weniger als 4 GB Arbeitsspeicher, startet die Automatik direkt mit Leicht. Das gilt auch bei höchstens 4 GB und bis zu vier logischen Prozessoren auf Touchgeräten oder bei einfacher Grafik. Für dieselbe Grafikkarte verwendet der Browser die Messung eine Stunde lang erneut, sofern er sie lokal speichern kann. Bei hoher Last sinken die interne Auflösung, die Reichweite feiner Schatten und der Detailgrad entfernter Objekte. „Scharf“ kann dann auf einen gleichmäßigen Takt von 30 Bildern pro Sekunde wechseln. War eine Stufe längere Zeit zu viel, beginnt der nächste Besuch eine tiefer. Unter „?“ lässt sich die Stufe selbst festlegen und statt „Scharf“ auch „Flüssig“ wählen. `?qualitaet=leicht`, `mittel`, `hoch` oder `ultra` vor dem `#` der Adresse gilt nur für diesen Aufruf.
 
 Auf Handys und schwachen Laptops empfiehlt sich **? → Grafikstufe → Leicht**. Bei hoher Pixeldichte zeichnet Leicht die Szene intern mit höchstens rund 1,25 Megapixeln auf Touchgeräten und 1,6 Megapixeln am Computer. Mittel verwendet rund 1,9 bzw. 2,5 Megapixel. Sehr feine Details können dadurch auf dem Bildschirm weicher wirken. Die Auflösung exportierter Fotos bleibt unabhängig davon wählbar.
 
-Bei Leicht und Mittel teilen sich die Rechenaufgaben für Skulpturen und vereinfachte Formen bis zu sechs Hintergrundthreads. Bei ruhender Kamera laufen Umgebungsanimationen nach einer kurzen Beruhigungsphase mit höchstens rund 30 Bildern pro Sekunde. Nach etwa 15 Sekunden Ruhe pausieren sie bis zur nächsten Eingabe. Bewegungen, laufende Zeitraffer und das Orgelspiel bleiben aktiv.
+Bei Leicht und Mittel teilen sich die Rechenaufgaben für Skulpturen und vereinfachte Formen bis zu sechs Hintergrundthreads. Bei ruhender Kamera laufen Umgebungsanimationen nach einer kurzen Beruhigungsphase mit höchstens rund 30 Bildern pro Sekunde. Auf Touchgeräten pausieren sie nach etwa vier Sekunden Ruhe, sonst nach acht Sekunden. Bewegungen, laufende Zeitraffer und das Orgelspiel bleiben aktiv.
 
 ## Prüfen
 
@@ -436,3 +449,12 @@ Für die [Pfeiler und Seitenportale](src/busts.ts) sind Queen Margaret, die Tenn
 16 Materialsätze und ein HDR-Himmel von [Poly Haven unter CC0](https://polyhaven.com/license) liegen in public/materials. [assets.ps1](assets.ps1) enthält die IDs und prüft die MD5-Werte anhand der API. Zum optionalen Nachladen fehlender Dateien PowerShell 7 verwenden.
 
 [Analyse des Ausgangsprojekts](AUDIT.md) · [Sechs Kritikrunden](REVIEW.md)
+
+
+### Bildzeiten auf dem eigenen Gerät messen
+
+[Messgang im schnellen Einstieg](https://trapanotto.github.io/sagrada/?messung=1&lang=de) oder [Messgang mit Ultra](https://trapanotto.github.io/sagrada/?messung=1&lang=de&qualitaet=ultra#ort/8) öffnen, bei Ultra zuerst starten und gegebenenfalls mit Esc die Maus freigeben. Dann „Messgang starten“ wählen und die Ansicht im Vordergrund lassen. Die Messung bleibt lokal. Im schnellen Einstieg pausiert das automatische Nachladen der Vollansicht für diesen Test.
+
+Die FPS ergeben sich aus der Zahl der Zeitabstände zwischen gezeichneten Bildern geteilt durch die Laufzeit. P95 bedeutet, dass 95 % dieser Abstände höchstens so lang waren. Die Messung erfasst die Übergabe der Bilder durch die Anwendung. Die tatsächliche Ausgabe am Display kann davon abweichen.
+
+Für wiederholbare Browserläufe nach `npm run build` den Befehl `npm run walk-performance` verwenden. Die Dateien `.local/walk-*.json` enthalten Einzelbilder, Auswertungen für außen und innen sowie bei verfügbarer WebGL-Erweiterung GPU-Zeitstichproben für jedes zehnte Bild. `TIERS` wählt aus `base leicht ultra`. Die ersten beiden Profile simulieren einen Touchscreen mit 390 × 844 CSS-Pixeln, DPR 2 und vierfacher CPU-Drosselung. Die GPU bleibt die des Testrechners. Die Einstiegsstrecke wird schneller durchlaufen als die geführte Strecke in Leicht und Ultra.

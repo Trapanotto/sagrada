@@ -2,11 +2,21 @@
   position: fixed;
   inset: 0;
   z-index: 20;
-  background: linear-gradient(#589ad0, #ffe9c5 76%, #e9c598);
+
   --pad: clamp(12px, 3vw, 36px);
   user-select: none;
 }
-#quick-walk canvas {
+body > canvas.streaming {
+  background: linear-gradient(#518bc2, #ffe9c5 76%, #e9c598);
+  background-position: left bottom;
+  transform-origin: left bottom;
+  z-index: 19;
+}
+#quick-walk .look {
+  inset:0;
+  touch-action:none;
+  outline:none;
+  cursor:grab;
   position: absolute;
 }
 #quick-walk .bar {
@@ -90,3 +100,31 @@
   color: #231607;
   background: #ffdc96;
 }
+#quick-walk .walk-clock {
+  position: absolute;
+  top: calc(max(var(--pad), env(safe-area-inset-top)) + 54px);
+  left: var(--pad);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  background: #201a15e6;
+  color: #ffe8bd;
+  font: 500 13px system-ui;
+  font-variant-numeric: tabular-nums;
+  border-radius: 24px;
+}
+#quick-walk .walk-clock input {
+  margin: 0;
+  height: 44px;
+  width: clamp(96px, 19vw, 180px);
+  accent-color: #ffdc96;
+}
+#quick-walk .walk-clock span { font-size: 20px }
+#quick-walk .near { top: max(130px, 32%) }
+@media (max-width: 370px) {
+  #quick-walk .walk-clock { top: 113px }
+  #quick-walk .near { top: 166px }
+}
+
+#quick-walk select {max-width: min(36vw, 245px)}
