@@ -8,6 +8,8 @@ import { begin, freeMouse } from './mouse.mjs'
 const browser = await puppeteer.launch({
   executablePath,
   headless: true,
+  // On Mesa the browser protocol must outlive the scene readiness check.
+  protocolTimeout: process.env.CI ? 420000 : undefined,
   args: ['--enable-unsafe-swiftshader'],
 })
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })

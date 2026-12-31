@@ -5,7 +5,13 @@ import { preview } from 'vite'
 import { executablePath } from './browser.mjs'
 import { freeMouse } from './mouse.mjs'
 const server = await preview({ preview: { port: 0, host: '127.0.0.1' } })
-const browser = await puppeteer.launch({ executablePath, headless: true, args: ['--enable-unsafe-swiftshader'] })
+const browser = await puppeteer.launch({
+  executablePath,
+  headless: true,
+  // On Mesa the browser protocol must outlive the scene readiness check.
+  protocolTimeout: process.env.CI ? 420000 : undefined,
+  args: ['--enable-unsafe-swiftshader'],
+})
 try {
   const page = await browser.newPage()
   await freeMouse(page)

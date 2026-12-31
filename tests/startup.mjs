@@ -27,7 +27,13 @@ const server = createServer((req, res) => {
 })
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const url = 'http://127.0.0.1:' + server.address().port + '/'
-const browser = await puppeteer.launch({ executablePath, headless: true, args: ['--enable-unsafe-swiftshader'] })
+const browser = await puppeteer.launch({
+  executablePath,
+  headless: true,
+  // On Mesa the browser protocol must outlive the scene readiness check.
+  protocolTimeout: process.env.CI ? 420000 : undefined,
+  args: ['--enable-unsafe-swiftshader'],
+})
 try {
   const scenarios = [
     [390, false],
