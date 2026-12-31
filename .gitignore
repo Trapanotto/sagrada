@@ -1,6 +1,6 @@
 node_modules/
 dist/
-blender/textures_src/
+.bake/
 __pycache__/
 *.pyc
 .DS_Store

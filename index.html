@@ -2,77 +2,75 @@
 <html lang="de">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
     <title>Sagrada Família</title>
-    <!-- visit-preflight -->
-    <style>
-      * { box-sizing: border-box }
-      body { margin: 0; overflow: hidden; background: #161410; color: #fff7e6 }
-      body > canvas { position: fixed; inset: 0; width: 100%; height: 100% }
-      [hidden] { display: none !important }
-      aside.pending { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center;
-        background: radial-gradient(ellipse at 45% 80%, #463123, #161411 73%); font: 14px system-ui }
-      aside.pending > :not(h2, #gallery-link) { display: none }
-      aside.pending h2 { font: 400 clamp(36px, 7vw, 68px) Georgia, serif; margin: 0 0 24px }
-      aside.pending em, aside.pending a { color: #f5d494 }
-      aside.pending a { order: 1; padding: 12px }
-    </style>
-    <meta name="theme-color" content="#191610" />
+    <meta name="description" content="Ein freier Spaziergang durch die Sagrada Família, direkt im Browser." />
+    <meta name="theme-color" content="#14110d" />
+    <meta property="og:title" content="Sagrada Família" />
+    <meta property="og:description" content="Ein freier Spaziergang durch die Basilika, direkt im Browser." />
+    <meta property="og:image" content="https://trapanotto.github.io/sagrada/preview.jpg" />
+    <link rel="manifest" href="./app.webmanifest" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23201a15'/%3E%3Cpath d='M4 26h24M7 25Q8 1 11 25M13 25Q16 -7 19 25M21 25Q24 1 25 25M16 3v9M13 6h6' stroke='%23f5d494' fill='none' stroke-width='1.6'/%3E%3C/svg%3E" />
+    <!-- preload -->
+    <style>
+      :root { color-scheme: dark; --ink: #fff8ea; --glass: rgb(20 17 13 / 0.58); --line: rgb(255 248 234 / 0.16) }
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
+      html, body { height: 100%; margin: 0; overflow: hidden; background: #14110d; color: var(--ink); font: 500 15px/1.35 system-ui, sans-serif; overscroll-behavior: none }
+      [hidden] { display: none !important }
+      canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; opacity: 0; transition: opacity 0.5s }
+      .ready canvas { opacity: 1 }
+      #title { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; pointer-events: none; transition: opacity 0.9s }
+      h1 { margin: 0; font: 400 clamp(34px, 8vw, 76px)/1 Georgia, 'Times New Roman', serif; letter-spacing: -0.01em; text-shadow: 0 1px 24px rgb(0 0 0 / 0.45) }
+      #bar { width: 132px; height: 2px; border-radius: 2px; overflow: hidden; background: var(--line) }
+      #bar i { display: block; height: 100%; background: #f5d494; transform-origin: 0 50%; transform: scaleX(0.04); transition: transform 0.3s }
+      .away #title { opacity: 0 }
+      .away #bar { visibility: hidden }
+      #hint { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); text-align: center; text-shadow: 0 1px 8px rgb(0 0 0 / 0.75); transition: opacity 0.6s; pointer-events: none }
+      #hint.off { opacity: 0 }
+      nav { position: fixed; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; gap: 8px; opacity: 0; visibility: hidden; transition: opacity 0.4s }
+      .ready nav { opacity: 1; visibility: visible }
+      button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0 }
+      nav button { width: 48px; height: 48px; border-radius: 50%; display: grid; place-content: center; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px) }
+      nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+      nav button[aria-expanded='true'] { background: var(--ink); color: #14110d }
+      :focus-visible { outline: 2px solid #f5d494; outline-offset: 2px }
+      .panel { position: fixed; right: calc(16px + env(safe-area-inset-right)); bottom: calc(76px + env(safe-area-inset-bottom)); width: min(300px, calc(100vw - 32px)); max-height: calc(100dvh - 100px); overflow: auto; overscroll-behavior: contain; padding: 8px; border-radius: 20px; background: rgb(20 17 13 / 0.78); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px) }
+      #places button { display: block; width: 100%; min-height: 44px; padding: 0 14px; border-radius: 13px; text-align: left }
+      #places button:hover, #places button[aria-current] { background: var(--line) }
+      #quality { display: flex; gap: 2px; margin: 8px 6px 4px; padding-top: 10px; border-top: 1px solid var(--line) }
+      #places #quality button { flex: 1 1 auto; width: auto; padding: 0 5px; min-height: 40px; border-radius: 11px; text-align: center; font-size: 13px; opacity: 0.72 }
+      #places #quality button[aria-pressed='true'] { background: var(--line); opacity: 1 }
+      #light { display: flex; align-items: center; gap: 14px; padding: 10px 18px }
+      #light output { font-variant-numeric: tabular-nums; min-width: 42px }
+      input[type='range'] { flex: 1; min-width: 0; height: 44px; margin: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer }
+      input::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(90deg, #30415f, #f3b169 12%, #ffe9bd 42%, #ffd999 62%, #e67846 80%, #1a2440) }
+      input::-moz-range-track { height: 4px; border-radius: 4px; background: linear-gradient(90deg, #30415f, #f3b169 12%, #ffe9bd 42%, #ffd999 62%, #e67846 80%, #1a2440) }
+      input::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%; background: var(--ink) }
+      input::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--ink) }
+      #stick { position: fixed; width: 112px; height: 112px; margin: -56px; border-radius: 50%; border: 1.5px solid rgb(255 248 234 / 0.4); pointer-events: none }
+      #stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: rgb(255 248 234 / 0.5) }
+      #veil { position: fixed; inset: 0; background: #14110d; opacity: 0; pointer-events: none; transition: opacity 0.22s }
+      #veil.on { opacity: 1 }
+      #fault { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; background: #14110d }
+      #fault button { min-height: 44px; padding: 0 20px; border-radius: 22px; background: var(--ink); color: #14110d }
+      @media (prefers-reduced-motion: reduce) { * { transition-duration: 0.01s !important } }
+    </style>
   </head>
   <body>
-    <article id="walk-sheet"></article>
-    <canvas
-      inert
-      tabindex="0"
-      aria-label="Begehbare Basilika. Klicken zum Umsehen, WASD oder Pfeiltasten zum Gehen, Esc für den Mauszeiger."
-    ></canvas>
-    <aside class="pending">
-      <a id="gallery-link" href="./tour.html">2D · Offline</a>
-      <div id="start-lang" role="group" aria-label="Sprache">
-        <button data-lang="de" lang="de" aria-label="Deutsch" title="Deutsch" aria-pressed="true">DE</button>
-        <button data-lang="en" lang="en" aria-label="English" title="English" aria-pressed="false">EN</button>
-        <button data-lang="es" lang="es" aria-label="Español" title="Español" aria-pressed="false">ES</button>
-        <button data-lang="ca" lang="ca" aria-label="Català" title="Català" aria-pressed="false">CA</button>
-      </div>
-      <div id="signature">
-        <svg viewBox="0 0 54 55" aria-hidden="true"><path d="M3 49h48M8 45Q9 16 13 13q4 8 4 21M37 34q0-13 4-21 4 3 5 32M17 45Q19 15 22 9q3 5 3 14M29 23q0-9 3-14 3 6 5 36M21 45q0-10 6-15 6 5 6 15M27 19V3M24 6h6"/><circle cx="13" cy="9" r="1"/><circle cx="41" cy="9" r="1"/></svg>
-        <div><small>Virtueller Rundgang</small><span>Barcelona</span></div>
-      </div>
-      <h2>Sagrada <em>Família</em></h2>
-      <div id="intro" hidden></div>
-      <div id="quick-view">
-        <img id="quick-photo" alt="" fetchpriority="high">
-        <canvas id="mini" tabindex="0" role="img" aria-describedby="mini-hint"></canvas>
-        <div id="mini-tools">
-          <span id="mini-hint"></span>
-          <button type="button" data-magnify="0.8">−</button>
-          <button type="button" data-magnify="1.25">+</button>
-        </div>
-        <button id="quick-prev" type="button">←</button>
-        <button id="quick-next" type="button">→</button>
-      </div>
-      <label id="first-choice"><span id="first-place-label"></span><select id="first-place"></select></label>
-      <label id="data-choice"><input type="checkbox" id="save-data"><span id="save-label"></span></label>
-      <div id="progress" role="progressbar" aria-label="Ladefortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
-      <strong id="percent" aria-hidden="true">0 %</strong>
-      <p role="status">Die Basilika wird aufgebaut</p>
-      <a id="quick-link" hidden></a>
-      <button id="load-visit" hidden></button>
-      <button id="retry" hidden>Erneut versuchen</button>
-      <div id="welcome" hidden>
-        <button id="start" hidden><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
-        <button id="start-tour" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="6" r="2.5"/><path d="M7.5 18H16a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8.5"/></svg><span></span></button>
-        <button id="choose" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg><span></span></button>
-      </div>
-    </aside>
-    <script>
-      if (!window.sagradaWalk) {
-        const photo = window.sagradaPhoto(location.hash)
-        if (photo) document.getElementById('quick-photo').src = './walks/stops/' + photo + '.webp'
-      }
-    </script>
-    <script type="module" src="./src/boot.ts"></script>
+    <canvas id="view" tabindex="0" role="application"></canvas>
+    <div id="veil"></div>
+    <div id="title"><h1>Sagrada Família</h1><div id="bar" role="progressbar" aria-label="Laden" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+    <div id="hint" class="off" role="status"></div>
+    <div id="stick" hidden><i></i></div>
+    <section id="places" class="panel" hidden></section>
+    <section id="light" class="panel" hidden><input id="hour" type="range" min="6" max="22" step="0.05" /><output for="hour"></output></section>
+    <nav>
+      <button id="open-light" aria-expanded="false" aria-controls="light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" /><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M5.4 18.6l1.5-1.5M17.1 6.9l1.5-1.5" /></svg></button>
+      <button id="open-places" aria-expanded="false" aria-controls="places"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s6.8-6.1 6.8-11.2A6.8 6.8 0 0 0 12 3a6.8 6.8 0 0 0-6.8 6.8C5.2 14.900 12 21 12 21z" /><circle cx="12" cy="9.800" r="2.300" /></svg></button>
+    </nav>
+    <div id="fault" hidden><p></p><button></button></div>
+    <noscript><p style="position:fixed;inset:auto 0 30%;text-align:center">JavaScript wird für den Rundgang benötigt.</p></noscript>
+    <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

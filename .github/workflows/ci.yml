@@ -1,109 +1,22 @@
-name: CI (type-check & build)
-
-# Catches a broken build on pull requests before it reaches main.
-# Deployment stays in deploy-pages.yml (push to main only).
+name: CI
 on:
   pull_request:
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
       - run: npm test
-
-      - name: Type-check & production build
-        run: npm run build
-
-      - name: Check startup, controls, accessibility, offline packages and reference images
-        run: npm run release-check
-
-      - name: Verify binoculars, narration and print layout
-        run: npm run sights && npm run narration && npm run walk-print
-
-      - name: Verify guided films and construction timeline
-        run: npm run film && npm run history
-
-      - name: Exercise all viewpoints in Chrome
-        run: npm run smoke
-
-      - name: Check photo crops, JPEG sizes and camera restoration
-        run: npm run photo-formats
-
-      - name: Verify discovery progress and filtered suggestions
-        run: npm run discoveries
-
-      - name: Verify saved tour snapshots and storage fallback
-        run: npm run tour-shelf
-
-      - name: Check personal tours across saved views and on touchscreens
-        run: npm run personal-tour
-
-      - name: Verify saved views, lighting and storage fallback
-        run: npm run bookmarks
-
-      - name: Check tour images, stop selection and keyboard navigation
-        run: npm run itinerary
-
-      - name: Check motion preferences and idle rendering
-        run: npm run motion
-
-      - name: Verify map aiming, zoom and camera position
-        run: npm run map-aim
-
-      - name: Walking route preview
-        run: npm run path-preview
-
-      - name: Check touch flight and accessible controls
-        run: npm run touch
-
-      - name: Verify split light comparison
-        run: npm run light-compare
-
-      - name: Check lighting controls on small screens
-        run: npm run lighting
-
-      - name: Check automatic quality on repeat visits
-        run: npm run quality
-
-      - name: Verify progressive texture loading after isolated failures
-        run: npm run refinement
-
-      - name: Verify startup and graphics recovery
-        run: npm run recovery
-
-      - name: Check both gallery windows during a lateral camera move
-        run: npm run windows
-
-      - name: Verify the camera comparisons
-        run: npm run comparison
-
-      - name: Report bundle sizes
-        if: always()
-        run: |
-          if [ -d dist/assets ]; then
-            echo '### Bundle' >> "$GITHUB_STEP_SUMMARY"
-            echo '```' >> "$GITHUB_STEP_SUMMARY"
-            ls -l dist/assets | awk 'NR>1 {printf "%10d  %s\n", $5, $9}' >> "$GITHUB_STEP_SUMMARY"
-            echo '```' >> "$GITHUB_STEP_SUMMARY"
-          fi
+      - run: npm run build
+      - run: npm run check
+        env: { SOFTWARE: 1 }
